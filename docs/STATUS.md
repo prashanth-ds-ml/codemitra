@@ -13,7 +13,8 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 - **Next, in order:**
   1. Your live test.
   2. The baseline runs on Kaggle (spec benchmark, Polyglot CodeMitra arm, personal trip tasks), on your go.
-  3. Push on your go (release check first).
+  3. Make the Trip round of the personal benchmark again (E-184 made the first one untrustworthy).
+- **Pushed 2026-11-30:** main at 26c0861 + tag baseline-2026-11-30 (09b804b). CI green on Linux and Windows, secrets scan green. The first CI run found E-184 and 3 gitleaks false positives (fake test tokens, now in .gitleaksignore).
 
 **2026-11-26: the LangChain / LangGraph list is DONE (D-088), not committed, not run live.**
 - **Built:**
