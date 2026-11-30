@@ -3,6 +3,10 @@
 All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
 
 ## [Unreleased]
+- **One baseline (D-091):** the LangChain / LangGraph engine with qwen3.5:latest for every role is the baseline every result is measured from (git tag `baseline-2026-11-30`); results from before 2026-11-30 are history.
+- **The spec benchmark's hidden checks no longer look tampered on a fresh Linux clone (E-183):** their hashes ignore line endings.
+- **The personal benchmark no longer drops real bugs (E-184):** a same-size one-token bug planted within a second of the last test run ran Python's cached bytecode, so it looked "not caught"; tests now run without the cache. The first Trip round is to be made again.
+- **CI's secret scan:** the made-up tokens in the redaction tests are listed in `.gitleaksignore`.
 - **A stopped plan resumes (LangGraph checkpoints):** `codemitra solve --plan <file> --resume` continues from the next unfinished task; done tasks and their commits are not redone.
 - **Kaggle stops answering mid-run:** the laptop model takes over (LangChain's ModelFallbackMiddleware), only when the history fits its context and 11 GB of RAM is free.
 - **No key or token is sent to a remote GPU:** before a Kaggle call, secrets in your message or in a file CodeMitra read become `[REDACTED_SECRET]` (LangChain's PIIMiddleware with CodeMitra's patterns).

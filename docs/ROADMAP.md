@@ -15,6 +15,10 @@ everything we need; use the MCP servers that already exist instead of building n
 **The one rule:** a stage starts only when the one before it holds. From Stage 3 on, every stage ends with a number on
 the spec benchmark, on **qwen3.5:9b** (the model CodeMitra uses), 3 repeats.
 
+**The baseline (D-091, 2026-11-30):** the LangChain / LangGraph engine with qwen3.5:latest for every role (D-089,
+D-090), git tag `baseline-2026-11-30`. Every stage's number is measured against its first runs; results from before
+2026-11-30 (classic loop) are history.
+
 ## Stage 1 · Logs and traces that answer every question
 "Complete" means: for **any** task, the logs answer each question below, and each answer is covered by a test.
 
@@ -70,7 +74,7 @@ project: a question, an edit, a new file, a failing test, a false "done", Kaggle
 ## Stage 3 · Specs as the benchmark
 Specs on the demo projects (neon_chomp, Trip_splitter, brick-breaker) plus the 13 skill tasks, each with acceptance
 checks. Scored from the Stage 1 logs on the process (milestones: started, ran, checked) and the result (hidden checks),
-held-out split, 3 repeats, qwen3.5:9b. One number per run; first run = the baseline. Then: fix the top failure in code,
+held-out split, 3 repeats, qwen3.5:9b. One number per run; the first run on the D-091 baseline sets the number. Then: fix the top failure in code,
 with its test, and rerun (the E-142..E-147 method).
 
 **Done when:** the score is stable over 3 repeats, at or above an agreed bar (proposed 0.7), and false "done" is near 0.

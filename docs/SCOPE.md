@@ -249,7 +249,7 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   finish). To check before any run: current version, license, how it runs on Windows / Kaggle. Impact: high
   (visibility + an exam that cannot be memorised). **Status 2026-11-26:**
   - Public layer: the stock Aider arm ran (6/34). The CodeMitra arm is built (`bench/polyglot.py --arm codemitra`, `bench/configs/codemitra-polyglot.toml`) but not run yet.
-  - Personal layer: built (`bench/personal.py make|run|report`). The first round on trip gave 2 tasks (EVALS).
+  - Personal layer: built (`bench/personal.py make|run|report`). The first round on trip gave 2 tasks, but it ran with the E-184 bytecode-cache bug (same-size bugs dropped as "not caught"); to be made again (EVALS).
 - **I-37 Spec-driven development** (user, 2026-11-17: features, their test cases and must-haves written down, and counted: "how many features, how many tasks"). Plan: [SPEC_DRIVEN.md](SPEC_DRIVEN.md). S0 first: the D-065 planner and step runner are reached only by `/plan` since v0.7.0 (0 uses in real logs); a bigger build in the default chat gets a chat-text plan and "yes" starts the free-form change phase (E-125/E-126's path). Then a spec layer (features, acceptance criteria with checks, stable IDs), linked task records (replaces the separate I-32 estimate, §15 Phase 1), `codemitra status`, reading Spec Kit / Kiro files, measured with §15. ~5-7 days. Impact: high (small models do best on one feature, one task, its checks). Waiting for the user's go.
 
 ## Later (not milestones)

@@ -97,6 +97,8 @@ langchain.
 | The full suite | passed on both engines (1,535) before D-090; 1,535 pass on the only engine after it |
 | ERROR_LOG / FIX_LOG / LESSONS / CHANGELOG / README | E-173..E-179, F-168..F-174, L-065, an Unreleased entry, a README paragraph |
 
+Pushed 2026-11-30 (tag `baseline-2026-11-30`), CI green on Linux and Windows.
+
 Still open: the live runs (local and Kaggle, solve, plans, chat paths, night), `trace check` and `trace replay` on
 new-engine records, the first baseline benchmark runs (D-091), the chat's model calls on
 LangChain components, phase 3.

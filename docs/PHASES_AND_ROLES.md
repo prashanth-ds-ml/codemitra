@@ -29,6 +29,7 @@ report (9B). Context: 256K for both by default (user, D-048); option to test: pl
 planner fits.
 
 ## Current choice: one model for every role, qwen3.5:latest (user, 2026-11-30, D-089)
+The "options" columns above are the 2026-11-08 shortlist, kept as history; no other model is screened now.
 The table below is the earlier D-050/D-051 plan, kept for the record; it is no longer used.
 
 ### Superseded: deepseek-r1 thinks, mimo-v2.6 does (user, 2026-11-08, D-050)
