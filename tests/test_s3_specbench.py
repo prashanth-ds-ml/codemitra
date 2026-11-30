@@ -18,6 +18,19 @@ def test_every_hidden_check_is_hashed_and_unchanged():
     assert S.hash_problems() == []
 
 
+def test_a_hidden_checks_hash_is_the_same_with_windows_or_unix_line_endings(tmp_path, monkeypatch):
+    """E-183: a check written on Windows (CRLF) is stored by git as LF; a fresh clone on Kaggle must still match."""
+    (tmp_path / "hidden").mkdir()
+    f = tmp_path / "hidden" / "c.py"
+    monkeypatch.setattr(S, "SPECS", tmp_path)
+    f.write_bytes(b"def test_x():\r\n    assert 1\r\n")
+    crlf = S.hidden_hashes()["hidden/c.py"]
+    f.write_bytes(b"def test_x():\n    assert 1\n")
+    assert S.hidden_hashes()["hidden/c.py"] == crlf
+    f.write_bytes(b"def test_x():\n    assert 2\n")
+    assert S.hidden_hashes()["hidden/c.py"] != crlf  # a real change still shows
+
+
 def test_items_every_spec_passes_the_spec_rules_and_has_its_checks():
     items = S.load_items()
     assert len(items) == 23 and len({i.id for i in items}) == 23

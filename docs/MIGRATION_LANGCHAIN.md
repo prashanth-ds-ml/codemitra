@@ -3,7 +3,7 @@
 **Goal.** Use components the community already uses and tests, wherever one does the job. CodeMitra keeps only
 what no component does (the finish gate and the small-model fixes), written as custom LangChain middleware on top.
 That makes CodeMitra more credible and easier to reproduce. Since D-090 (2026-11-30) it is the only engine: the
-classic loops are deleted, and the last state with both is git tag `classic-baseline` (commit b367ea4).
+classic loops are deleted. Since D-091 this version is the only baseline: no comparison with the old loops.
 
 ## What maps to what
 
@@ -25,12 +25,11 @@ classic loops are deleted, and the last state with both is git tag `classic-base
 |---|---|---|
 | 1 | The solve loop: `codemitra solve`, plans (`--plan`), `night`, `/run` in the chat, `improve`, `practice`, the spec benchmark (`engine_lc.py`) | **done** 2026-11-25, the default (D-087) |
 | 2 | The chat turn, every path (phased, one, explain, reply) (`chat_lc.py`): a LangGraph graph, every classic step a middleware hook, the tools in a hook on the main thread | **done** 2026-11-25, the default (D-087) |
-| 1b | Measure: the spec benchmark, new engine vs the `classic-baseline` tag, same model, same items, 3 repeats each (Kaggle, about 5 GPU hours per arm). A non-inferiority check: within noise means done; clearly worse means a behaviour changed, so find it | next: needs your go |
-| 1c | Delete the classic loops (`loop.solve`, `ChatSession._turn`, `loop.run_plan` bodies) and the engine switch | **done** 2026-11-30, before 1b (D-090) |
+| 1b | ~~Measure: new engine vs the classic loop~~ | dropped (D-091): this version is the baseline; its first spec benchmark run sets the numbers |
+| 1c | Delete the classic loops (`loop.solve`, `ChatSession._turn`, `loop.run_plan` bodies) and the engine switch | **done** 2026-11-30 (D-090) |
 | 3 | More components, each tried and measured on its own: `langchain-mcp-adapters` for the MCP connection, `LLMToolSelectorMiddleware`, `ModelFallbackMiddleware` (Kaggle down: laptop model), `PIIMiddleware` beside `scrub.py`, LangGraph checkpoints for resume | ideas (each changes behaviour, so each gets its own measurement) |
 
-No fallback engine since D-090. The classic arm for 1b: `git worktree add ..\codemitra-classic classic-baseline`, then
-run `bench/specbench.py run --engine classic` there.
+No fallback engine since D-090, and no comparison arm since D-091.
 
 **Why the chat does not use LangGraph's tool node.** The tool node runs a reply's tools in a worker thread (verified:
 the model and the hooks run on the main thread, the tools do not). The chat's tools ask you to approve a diff, and
@@ -95,11 +94,11 @@ langchain.
 | The tool JSON the model gets, classic vs new | byte-identical (3,136 characters) when both existed, so the prompt budget and its CI check still hold; a test keeps the new engine's JSON equal to the measured specs |
 | langchain / langgraph not installed (an update without the reinstall) | an error naming the reinstall command (E-179; until D-090 the classic loop ran instead) |
 | A fresh install from pyproject | resolves cleanly (`uv pip check`) to newer versions (langchain 1.5.2, langgraph 1.2.24, langchain-core 1.8.4); the 71 engine and chat tests pass on them |
-| The full suite | passed on both engines (1,535) at `classic-baseline`; passes on the only engine after D-090 |
+| The full suite | passed on both engines (1,535) before D-090; 1,535 pass on the only engine after it |
 | ERROR_LOG / FIX_LOG / LESSONS / CHANGELOG / README | E-173..E-179, F-168..F-174, L-065, an Unreleased entry, a README paragraph |
 
 Still open: the live runs (local and Kaggle, solve, plans, chat paths, night), `trace check` and `trace replay` on
-new-engine records, the side-by-side benchmark (1b), the chat's model calls on
+new-engine records, the first baseline benchmark runs (D-091), the chat's model calls on
 LangChain components, phase 3.
 
 ## How to test it yourself

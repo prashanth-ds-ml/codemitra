@@ -123,7 +123,8 @@ def load_items(only: set[str] | None = None, split: str = "") -> list[Item]:
 def hidden_hashes() -> dict[str, str]:
     """Every hidden check: the scripts in bench/specs/hidden and the skill tasks' check code."""
     from app.core import skill_tasks
-    out = {f"hidden/{p.name}": hashlib.sha256(p.read_bytes()).hexdigest()
+    # E-183: line endings do not count; git stores LF and a Windows checkout writes CRLF, the same check either way
+    out = {f"hidden/{p.name}": hashlib.sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
            for p in sorted((SPECS / "hidden").glob("*.py"))}
     for tasks in skill_tasks.TASKS.values():
         for t in tasks:

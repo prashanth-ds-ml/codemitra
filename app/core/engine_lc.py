@@ -17,7 +17,7 @@ What no component does stays CodeMitra's own, as two custom middlewares:
                                     (E-166), missing libraries (E-152), the loop guard ladder (Stage 2.5), empty
                                     replies, fresh rounds after repeated failing test runs
 
-The only solve loop since D-090 (the classic loop it replaced is at git tag classic-baseline).
+The only solve loop since D-090; the baseline every result is measured from (D-091).
 """
 from __future__ import annotations
 

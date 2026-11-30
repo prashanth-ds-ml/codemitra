@@ -4,13 +4,15 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
-**2026-11-30: one engine, one model (D-089, D-090).**
+**2026-11-30: one engine, one model, one baseline (D-089, D-090, D-091).**
 - **One model:** every role defaults to qwen3.5:latest; deepseek-r1:8b is out, and the model-screen items X4 and 14f are dropped.
-- **Committed (local, not pushed):** b367ea4 = everything up to here with both engines (1,535 tests on each), tag `classic-baseline`.
+- **Committed (local, not pushed):** b367ea4 = everything up to here with both engines (1,535 tests on each).
 - **Then the classic loops were removed:** solve, chat turn and plan runner bodies, the engine switch and the classic fallback, about 730 lines. Without langchain, CodeMitra now stops with the reinstall command.
+- **Committed:** the removal as 17f3b80 (local). After it, E-183: a hidden check hashed with Windows line endings would have looked tampered on a fresh Linux clone; hashes now ignore line endings, checked on a fresh clone. 1,535 tests pass.
+- **The baseline (D-091):** this version is the only baseline; no old-vs-new benchmark, the `classic-baseline` tag is deleted, earlier results are history. Committed with E-183, tagged `baseline-2026-11-30`.
 - **Next, in order:**
   1. Your live test.
-  2. The benchmark as a non-inferiority check: new engine vs a worktree of `classic-baseline` (Kaggle, on your go).
+  2. The baseline runs on Kaggle (spec benchmark, Polyglot CodeMitra arm, personal trip tasks), on your go.
   3. Push on your go (release check first).
 
 **2026-11-26: the LangChain / LangGraph list is DONE (D-088), not committed, not run live.**

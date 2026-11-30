@@ -11,7 +11,7 @@ thinking = "auto"                     # on for qwen3.5, as Ollama runs it for Ai
 tries = 2                             # try 2 gets the same failing test output + prompts.test_failures, word for word
 test_timeout_s = 180
 wall_cap_s = 3600
-engine = "langgraph"                  # the only loop (D-090); the classic one is at git tag classic-baseline
+engine = "langgraph"                  # the only loop (D-090), the baseline (D-091)
 
 # What CodeMitra does differently, by design (stated with every result):
 # - it decides "done" with tests it writes itself (tests/, the exercise's own tests stay hidden), so every try also

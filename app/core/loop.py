@@ -298,8 +298,7 @@ def solve(
     """Work on `task` in `ws` until `ws.test_command` passes or a limit is hit.
     `edge_cases` (E-166): once, when the check first passes, ask for tests of the rule beyond the task's example.
     `keep_checks` (E-167): (task id, command) of earlier tasks' checks that must still pass before "done".
-    The loop is LangChain's create_agent + CodeMitra's middleware (engine_lc.py, D-086); D-090 removed the classic
-    loop (git tag classic-baseline)."""
+    The loop is LangChain's create_agent + CodeMitra's middleware (engine_lc.py, D-086, the only one since D-090)."""
     return _lc("engine_lc").solve(task, ws, llm, max_steps=max_steps, max_failed_finishes=max_failed_finishes,
                                   num_ctx=num_ctx, on_event=on_event, record_path=record_path, context=context,
                                   call_timeout=call_timeout, fresh_round_after=fresh_round_after,
