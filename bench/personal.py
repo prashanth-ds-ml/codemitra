@@ -93,9 +93,15 @@ def venv_python(ws: Path) -> str:
 
 def run_tests(ws: Path, *paths: str) -> tuple[bool, list[str], str]:
     """(all pass, the failing test ids, output). Paths limit the run (the hidden files when grading)."""
+    # E-184: a one-token bug often keeps the file's size, and planted within the second of the last run it keeps the
+    # mtime Python's bytecode cache checks too: the old .pyc ran and the bug looked "not caught". No cache, ever.
+    for cache in [d for d in ws.rglob("__pycache__") if ".venv" not in d.relative_to(ws).parts]:
+        shutil.rmtree(cache, ignore_errors=True)
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     try:
         p = subprocess.run([python_of(ws), "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rf", *paths], cwd=ws,
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TEST_TIMEOUT_S)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TEST_TIMEOUT_S,
+                           env=env)
         out = p.stdout + p.stderr
         failed = sorted(set(re.findall(r"^FAILED (\S+?)(?: - |$)", out, re.M)))
         return p.returncode == 0, failed, out

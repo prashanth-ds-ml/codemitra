@@ -41,6 +41,7 @@ as history, not compared against. The next spec benchmark, Polyglot and personal
 - **Rules:** same tasks, same model, same context and timeout for every agent; runs repeated N times; failures kept
 
 ## I-39 personal layer: first generated round (2026-11-26, `python -m bench.personal make --project trip --seed 1 --n 10`)
+- **Not trustworthy (E-184, 2026-11-30):** this round ran with a bytecode-cache bug that drops same-size bugs as "not caught"; it must be made again. The original reading, kept as history:
 - **Only 2 tasks came out of up to 120 candidate bugs.** The Trip_splitter snapshot's tests caught 2 planted one-token bugs: + and - swapped in `compute_balances` (utils.py:69), and an off-by-one in `optimize_settlements` (utils.py:97). The rest were not caught by any test.
 - This is a mutation score, and it says the project's own tests miss most small bugs. That matches E-164, where a changed `optimize_settlements` passed every gate.
 - The tasks are in `results/personal/tasks-trip-seed1/tasks.json`. Not run on CodeMitra yet: that needs Kaggle.

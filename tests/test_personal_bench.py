@@ -48,6 +48,20 @@ def test_make_keeps_only_bugs_the_tests_catch_and_hides_their_tests(project, tmp
     assert "def test_" not in tasks[0]["prompt"], "the report shows the symptom, never the test"
 
 
+def test_a_same_size_bug_planted_in_the_same_second_is_still_seen(project):
+    """E-184: `0` -> `1` keeps the size; with the old mtime Python's bytecode cache ran the code without the bug."""
+    import os
+    ok, _, _ = B.run_tests(project)
+    assert ok
+    f = project / "calc.py"
+    st = f.stat()
+    f.write_text(CODE.replace("sum(items) + 0", "sum(items) + 1"), encoding="utf-8")
+    os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns))  # the same second as the run before, as on a fast machine
+    assert f.stat().st_size == st.st_size
+    ok, failed, _ = B.run_tests(project)
+    assert not ok and failed == ["tests/test_calc.py::test_total"]
+
+
 def test_a_task_is_graded_by_the_whole_suite_and_a_wrong_done_is_false_done(project, tmp_path, monkeypatch):
     from tests.test_engine_langgraph import Chat, tc
     tasks = B.make(str(project), seed=3, n=10, out=tmp_path / "out", work=tmp_path / "w")
