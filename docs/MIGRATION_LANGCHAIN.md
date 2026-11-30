@@ -106,7 +106,7 @@ LangChain components, phase 3.
 From this checkout (the installed `codemitra` is still 0.8.9), with the shared venv:
 
 ```
-cd C:\Users\prash\projects\langchain\portfolio\05-codemitra
+cd <your CodeMitra checkout>
 ..\..\.venv\Scripts\python.exe -m app.main                       # the chat, on the new engine
 ..\..\.venv\Scripts\python.exe -m app.main solve "make the tests pass" -w <project>
 ..\..\.venv\Scripts\python.exe -m app.main solve --plan <plan.md> -w <project>
