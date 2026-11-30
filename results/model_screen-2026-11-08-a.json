@@ -1,0 +1,190 @@
+{
+  "deepseek-r1:8b": {
+    "model": "deepseek-r1:8b",
+    "passed": 0,
+    "total": 12,
+    "native_call_failures": 0,
+    "void_cases": 12,
+    "gen_tokens_per_s": null,
+    "prompt_tokens_per_s": null,
+    "seconds": 2107.6,
+    "vram": [
+      {
+        "num_ctx": 32768,
+        "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"
+      },
+      {
+        "num_ctx": 65536,
+        "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"
+      }
+    ],
+    "cases": [
+      {
+        "case": "C01",
+        "passed": false,
+        "why": "infra: timed out",
+        "seconds": 600.0
+      },
+      {
+        "case": "C02",
+        "passed": false,
+        "why": "infra: timed out",
+        "seconds": 600.0
+      },
+      {
+        "case": "C03",
+        "passed": false,
+        "why": "infra: timed out",
+        "seconds": 600.0
+      },
+      {
+        "case": "C04",
+        "passed": false,
+        "why": "infra: [WinError 10054] An existing connection was forcibly closed by the remote host",
+        "seconds": 291.0
+      },
+      {
+        "case": "C05",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.1
+      },
+      {
+        "case": "C06",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.1
+      },
+      {
+        "case": "C07",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.1
+      },
+      {
+        "case": "C08",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.0
+      },
+      {
+        "case": "C09",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.1
+      },
+      {
+        "case": "C10",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.1
+      },
+      {
+        "case": "C11",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.0
+      },
+      {
+        "case": "C12",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.1
+      }
+    ]
+  },
+  "qwen3.5:latest": {
+    "model": "qwen3.5:latest",
+    "passed": 0,
+    "total": 12,
+    "native_call_failures": 0,
+    "void_cases": 12,
+    "gen_tokens_per_s": null,
+    "prompt_tokens_per_s": null,
+    "seconds": 24.5,
+    "vram": [
+      {
+        "num_ctx": 32768,
+        "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"
+      },
+      {
+        "num_ctx": 65536,
+        "error": "<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"
+      }
+    ],
+    "cases": [
+      {
+        "case": "C01",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.0
+      },
+      {
+        "case": "C02",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.1
+      },
+      {
+        "case": "C03",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.1
+      },
+      {
+        "case": "C04",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.0
+      },
+      {
+        "case": "C05",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.0
+      },
+      {
+        "case": "C06",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.1
+      },
+      {
+        "case": "C07",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.0
+      },
+      {
+        "case": "C08",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.0
+      },
+      {
+        "case": "C09",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.1
+      },
+      {
+        "case": "C10",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.0
+      },
+      {
+        "case": "C11",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.1
+      },
+      {
+        "case": "C12",
+        "passed": false,
+        "why": "infra: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>",
+        "seconds": 2.0
+      }
+    ]
+  }
+}

@@ -4,6 +4,42 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-11-26: the LangChain / LangGraph list is DONE (D-088), not committed, not run live.**
+- **Built:**
+  - #3: the chat's model calls go through create_agent's handler.
+  - #4 + #6: plans run as a LangGraph graph with SQLite checkpoints (`solve --plan X --resume`).
+  - #8: ModelFallback puts the laptop model behind Kaggle.
+  - #9: PIIMiddleware redacts secrets before a remote call.
+  - #10: the tricky-inputs checklist, off until measured (`CODEMITRA_CHECKLIST=1`, `specbench --checklist`).
+- **Not adopted:** #5, an interrupt would re-run the reply's earlier tools.
+- **Blocked:** #7, the adapters need mcp < 2 (E-180).
+- **Next, in order:**
+  1. Your live test.
+  2. The side-by-side benchmark (classic vs langgraph), then the checklist on its own.
+  3. Delete the classic loops.
+  4. Commit on your go.
+
+**2026-11-25 (later): MIGRATION phases 1 + 2 DONE (D-087).** The LangChain / LangGraph engine is the default for the solve loop and the chat, and `CODEMITRA_ENGINE=classic` is the fallback. The full suite passes on both engines (1,509). Not run live yet, not committed. **Next:** your test, then the side-by-side benchmark (1b), then delete the classic loops (1c).
+
+**2026-11-25: D-086 phase 1 BUILT, not measured, not committed.**
+- **Migration.** The solve loop runs on LangChain's `create_agent` (LangGraph) with ModelCallLimit, ModelRetry,
+  ContextEditing and Summarization middleware. CodeMitra's finish gate and small-model fixes are custom middleware
+  (`app/core/engine_lc.py`). It's opt-in: `--engine langgraph` / `CODEMITRA_ENGINE=langgraph`. Plan:
+  [MIGRATION_LANGCHAIN.md](MIGRATION_LANGCHAIN.md).
+- **Tests.** The 195 solve-loop tests pass on both engines, and 15 engine tests run with a real LangChain chat
+  model; the full suite is 1,505 passed.
+- **Review.** It found 5 bugs, all fixed before any live run. The biggest: LangGraph ran a reply's tool calls in
+  parallel. The rest of the features are mapped to a component or kept as ours: see MIGRATION_LANGCHAIN.md.
+- **Bench fixes.** E-171 (the marks check now takes SUM/COUNT) and E-172 (the resume folder) are fixed.
+- **Overnight results (EVALS):**
+  - Stock Aider on Polyglot Python: 6/34 (17.6%).
+  - The Stage 3 rerun: 0.604, with false done 14/53 (26%).
+- **Kaggle:** 15.5 h left until Sat 28 Nov.
+- **Next:**
+  1. The user tests the new engine.
+  2. The spec benchmark on both engines (phase 1b).
+  3. Make langgraph the default only if it scores at least as well.
+
 **2026-11-21: STAGE 2 DONE, PUSHED to main (CI green on 1217572; no tag, version still 0.8.9).** 2.7: `codemitra status [--check]` (features, criteria, tasks, drift, outside-task changes, unplanned, cost; F-155) and the plan put back word for word after compaction (F-157). Done line: a 3-task spec built unattended on the 9B (Kaggle), 3/3 with AC-1..3 true and nothing outside the tasks changed, on run 4 (EVALS). Runs 1-3 found and fixed E-162 (unattended spec builds could not write tests), E-163 (own src/ package imports), E-164 (run 2 "passed" but broke optimize_settlements: new finish-gate check `outside_task`), E-165 (a hidden typer usage error). Kaggle stopped (29.1 h left until Sat 28 Nov). Name check: ~55 small CodeMitra repos on GitHub, no trademark found; keep the name. **Next:** Stage 3 (specs as the benchmark); a v0.9.0 tag only on the user's go, release check first (specs as the benchmark).
 
 **2026-11-20 evening: Stage 2.6 evidence report DONE (committed locally; 2.5 + 2.6 not pushed yet).** After every change: Changed (path:lines) / Ran / Not checked, from the records; live 4/4 reports right (E-161 fixed first). Kaggle stopped (16.8 h left). **Next:** 2.7 `codemitra status`, then Stage 2's done line.

@@ -1,0 +1,23 @@
+# Stock Aider on Aider Polyglot, Python part (34 exercises) - I-39 / D-085. Run by bench/polyglot.py --arm aider.
+# Protocol copied from Aider's own harness: references/aider-v0.86.2/benchmark/benchmark.py (run_test_real) and
+# prompts.py (instructions_addendum, test_failures), tag v0.86.2.
+name = "aider-polyglot"
+aider_version = "0.86.2"              # uv tool install, its own Python 3.12 (no Docker)
+exercises_repo = "Aider-AI/polyglot-benchmark"
+exercises_commit = "7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f"   # 2024-12-22
+language = "python"
+model = "ollama_chat/qwen3.5:latest"  # qwen3.5 9.7B Q4_K_M, 6.6 GB; served by CodeMitra's Kaggle Ollama (T4)
+num_ctx = 32768                       # the same as the 2026-04 published 9B run; Aider's default is lower
+edit_format = "whole"                 # Aider's benchmark default for this class of model
+temperature = 0                       # Aider's default
+tries = 2                             # try 2 sees the failing test output
+test_timeout_s = 180                  # as benchmark.py
+request_timeout_s = 1800              # Aider's default is 600 s; raised as in the published 9B run
+wall_cap_s = 3600                     # per exercise, as in the published 9B run
+num_predict = 8192                    # output cap per model call (thinking + answer); the published run added one too
+stream = true                         # E-168: benchmark.py uses false; non-streamed answers hit Cloudflare 524 after ~100 s
+
+# Differences from the official harness (stated with every result):
+# - no Docker; Aider driven through its Python API (Coder.create, the same arguments as benchmark.py)
+# - test files kept off the disk between tries (Aider never reads them; CodeMitra could, so both arms get the same)
+# - pytest from the shared root .venv (the exercises need only the standard library)

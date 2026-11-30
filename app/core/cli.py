@@ -57,8 +57,21 @@ def _tool_name(name: str) -> str:
     return _NAMES.get(name, name)
 
 
+def _laptop_fallback(cfg: dict, model: str):
+    """D-086 #8: while a remote GPU is the backend (`_local` keeps the laptop's settings, E-082), the laptop model
+    as the fallback for ModelFallbackMiddleware; (None, 0) when the laptop itself is the backend."""
+    local = cfg.get("_local")
+    if not local:
+        return None, 0
+    ctx = int(local.get("num_ctx") or 32768)
+    llm = get_local_llm(model, num_ctx=ctx, reasoning=thinking_setting(cfg.get("thinking")),
+                        base_url=local.get("ollama_local_base_url") or "http://localhost:11434")
+    return llm, ctx
+
+
 def cmd_solve(task: str = "", *, test: str = "python -m pytest -q", plan: str = "", workspace: str = ".",
-              model: str = "", max_steps: int | None = None, as_json: bool = False, write_tests: bool = False) -> int:
+              model: str = "", max_steps: int | None = None, as_json: bool = False, write_tests: bool = False,
+              resume: bool = False) -> int:
     console = ui.apply(Console())
     cfg = config.load()
     from app import remote
@@ -79,6 +92,7 @@ def cmd_solve(task: str = "", *, test: str = "python -m pytest -q", plan: str = 
     ws.spill_dir = runs / "output"
     llm = get_local_llm(model, num_ctx=num_ctx, reasoning=thinking_setting(cfg.get("thinking")),
                         base_url=cfg.get("ollama_local_base_url"))  # codemitra.toml or a remote (D-060); was always local
+    fallback, fallback_ctx = _laptop_fallback(cfg, model)  # D-086 #8: Kaggle stops answering: the laptop goes on
     printer = None if as_json else EventPrinter(console)
     if not as_json:
         console.print(Text(f"✻ CodeMitra solve · {model} · {num_ctx // 1024}K context · {ws.root}", style="m.dim"))
@@ -91,7 +105,8 @@ def cmd_solve(task: str = "", *, test: str = "python -m pytest -q", plan: str = 
         spec = specs_mod.parse(plan_text, fid)  # Stage 2.3: a spec (it has criteria) runs fail-first, unattended too
         ctx = {"plan": Path(plan).name, **({"spec": Path(plan).name, "feature": fid} if fid else {})}
         out = run_plan(plan_text, ws, llm, full_test_command=test, max_steps=max_steps, on_event=printer,
-                       record_dir=runs, num_ctx=num_ctx, fail_first=bool(spec.criteria), record_ctx=ctx)
+                       record_dir=runs, num_ctx=num_ctx, fail_first=bool(spec.criteria), record_ctx=ctx,
+                       resume=resume, fallback_llm=fallback, fallback_ctx=fallback_ctx)
         if spec.criteria:
             out["criteria"] = specs_mod.verify(spec, ws)
             out["criteria_line"] = specs_mod.verdict_line(out["criteria"])
@@ -117,7 +132,7 @@ def cmd_solve(task: str = "", *, test: str = "python -m pytest -q", plan: str = 
         console.print("[m.err]Give a task, or --plan <file>.[/m.err]")
         return 2
     res = solve(task, ws, llm, max_steps=max_steps, on_event=printer, record_path=runs / "run.jsonl",
-                num_ctx=num_ctx)
+                num_ctx=num_ctx, fallback_llm=fallback, fallback_ctx=fallback_ctx)
     if as_json:
         print(json.dumps(res.to_json(), indent=2))
     else:

@@ -9,14 +9,16 @@ from app.core import chat as C
 from app.core import roles as R
 
 
-def test_defaults_follow_d051_and_fall_back_to_the_chat_model(monkeypatch):
+def test_every_role_defaults_to_one_model_and_falls_back_to_the_chat_model(monkeypatch):
+    """D-089: one model for all roles, even with other models installed."""
     monkeypatch.setattr(config, "load_last_model", lambda: "qwen3.5:latest")
     have = {"qwen3.5:latest", "mimo-v2.6:9b", "deepseek-r1:8b"}
-    assert R.resolve("planner", {}, have) == ("deepseek-r1:8b", "default")
-    assert R.resolve("builder", {}, have) == ("qwen3.5:latest", "default")
+    assert {R.resolve(r, {}, have)[0] for r in R.ROLES} == {"qwen3.5:latest"}
+    assert R.resolve("planner", {}, have) == ("qwen3.5:latest", "default")
     assert R.resolve("chat", {}, have) == ("qwen3.5:latest", "chat model")
-    model, source = R.resolve("planner", {}, {"qwen3.5:latest"})  # not downloaded yet: nothing breaks
-    assert model == "qwen3.5:latest" and "not installed" in source
+    monkeypatch.setattr(config, "load_last_model", lambda: "qwen3.5:4b")
+    model, source = R.resolve("planner", {}, {"qwen3.5:4b"})  # default not downloaded: nothing breaks
+    assert model == "qwen3.5:4b" and "not installed" in source
 
 
 def test_your_choice_and_codemitra_toml_win(monkeypatch):

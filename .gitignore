@@ -31,3 +31,6 @@ results/ollama-bench.log
 .mitra/runs/
 .codemitra/output/
 .mitra/output/
+
+# setuptools build output
+build/

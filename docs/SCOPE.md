@@ -236,6 +236,20 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   a 1-2 h probe (5 host-testable tasks: ring buffer, CRC16, debounce, UART frame parser, GPIO driver on mock
   registers; hidden Unity-style tests with gcc + cppcheck; qwen3.5:9b, 3 tries), and a language-neutral finish gate in
   Stage 2 (spec checks are commands: make test, ceedling, cppcheck). PARKED for discussion (user, 2026-11-18).
+- **I-39 Hybrid benchmark: a personal layer to improve, a public layer to show** (user, 2026-11-24 brainstorm: "hybrid";
+  "i want to market it and make my work visible"). Personal layer (the keep/drop exam of Stage 5): the Stage 3 spec
+  items plus tasks generated from the user's own repos (break a working function, hide its tests, CodeMitra finds and
+  fixes it; SWE-smith idea): fresh every round, unseen by the model, fixed learn / held-out split. Public layer (once
+  per release, for posts): Aider Polyglot, Python part first, run as stock Aider + qwen3.5 9B and CodeMitra + the same
+  9B, which also closes PLAN M0 "baseline runs" and kill check 1 (D-003: a stock-agent win is published too); later a
+  small SWE-bench Lite subset on Kaggle (needs Docker on Linux). Report pass rate and false "done" rate side by side.
+  Keep rule: a change must help the personal held-out set and not drop the public score. Other candidates noted:
+  EvalPlus (stronger hidden tests; likely in the training data), LiveCodeBench (problems after the cutoff; self-repair
+  track), SWT-bench / TestGenEval (agent-written tests), public agent trajectories (mine the step before a false
+  finish). To check before any run: current version, license, how it runs on Windows / Kaggle. Impact: high
+  (visibility + an exam that cannot be memorised). **Status 2026-11-26:**
+  - Public layer: the stock Aider arm ran (6/34). The CodeMitra arm is built (`bench/polyglot.py --arm codemitra`, `bench/configs/codemitra-polyglot.toml`) but not run yet.
+  - Personal layer: built (`bench/personal.py make|run|report`). The first round on trip gave 2 tasks (EVALS).
 - **I-37 Spec-driven development** (user, 2026-11-17: features, their test cases and must-haves written down, and counted: "how many features, how many tasks"). Plan: [SPEC_DRIVEN.md](SPEC_DRIVEN.md). S0 first: the D-065 planner and step runner are reached only by `/plan` since v0.7.0 (0 uses in real logs); a bigger build in the default chat gets a chat-text plan and "yes" starts the free-form change phase (E-125/E-126's path). Then a spec layer (features, acceptance criteria with checks, stable IDs), linked task records (replaces the separate I-32 estimate, §15 Phase 1), `codemitra status`, reading Spec Kit / Kiro files, measured with §15. ~5-7 days. Impact: high (small models do best on one feature, one task, its checks). Waiting for the user's go.
 
 ## Later (not milestones)

@@ -1,0 +1,1 @@
+{"arm": "aider", "exercise": "proverb", "model": "qwen3.5:latest", "num_ctx": 32768, "tests_outcomes": [false, true], "duration": 69.0, "tokens_in": 4203, "tokens_out": 1461, "malformed": 0, "exhausted": 0, "detail": "", "seconds": 81, "passed": true, "pass_1": false}

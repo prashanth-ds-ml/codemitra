@@ -143,10 +143,11 @@ def test_fail_first_stops_a_check_that_passes_before_the_work(tmp_path):
 def test_fail_first_lets_a_failing_check_run(tmp_path):
     m = Invoked(AIMessage(content="", tool_calls=[tc("write_file", 1, path="tests/test_ac1.py",
                                                      content="def test_ok():\n    assert True\n")]),
-                AIMessage(content="", tool_calls=[tc("finish", 2, summary="done")]))
+                AIMessage(content="", tool_calls=[tc("finish", 2, summary="done")]),
+                AIMessage(content="", tool_calls=[tc("finish", 3, summary="edge cases tested")]))  # E-166 round
     out = L.run_plan(PLAN_OK, T.Workspace(tmp_path, read_only=()), m, full_test_command="python -m pytest -q",
                      git=False, fail_first=True)
-    assert out["tasks"]["T1"]["status"] == "passed" and out["check_passes"] == []
+    assert out["tasks"]["T1"]["status"] == "passed" and out["check_passes"] == [] and m.calls == 3
 
 
 def test_without_fail_first_nothing_changes(tmp_path):

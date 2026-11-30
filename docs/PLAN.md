@@ -26,7 +26,7 @@ Work top to bottom. Each line points to its plan; the milestone lists below keep
 - [ ] X1. Score night 1 with the hidden judge (`brick-breaker-night-judge/JUDGE.md`); first registry entry by hand
 - [ ] X2. `codemitra judge` + `codemitra night` write registry entries automatically
 - [ ] X3. Dashboard "Experiments" section: table, side-by-side comparisons, "what chose this default"
-- [ ] X4. Model screen re-run (qwen3.5 / mimo-v2.6:9b / deepseek-r1:8b --think on), entry in the registry
+- [x] X4. ~~Model screen re-run (qwen3.5 / mimo-v2.6:9b / deepseek-r1:8b --think on)~~ dropped: one model for all roles (D-089)
 - [ ] X5. E-048: status line inside the prompt (no empty block in tall terminals)
 
 **A. Every session, now** ([SESSION_GAINS_PLAN.md](SESSION_GAINS_PLAN.md), I-7 + I-11 tools)
@@ -39,15 +39,15 @@ Work top to bottom. Each line points to its plan; the milestone lists below keep
 - [ ] 7. **You:** use CodeMitra daily on small real tasks with tests and mark turns, about a week (person task)
 
 **Planning first (moved ahead of B, user 2026-11-07: breaking work down is the key differentiator; [FIRST_TWO_WEEKS.md](FIRST_TWO_WEEKS.md))**
-- [ ] 13. `/plan`: CodeMitra writes plan.md with a test per task (9B, thinking on); you approve or edit it
-- [ ] 14. Plan check: every task has a test, and each test **fails before** the task and **passes after** (red-then-green, so tests cannot be fake)
-- [ ] 14b. Re-plan a failing step: retry with the error, then split it or fix an earlier step, then "needs help"
+- [x] 13. `/plan`: CodeMitra writes plan.md with a test per task (9B, thinking on); you approve or edit it (done: the D-065 planner, Stage 2.1)
+- [x] 14. Plan check: every task has a test, and each test **fails before** the task and **passes after** (red-then-green, so tests cannot be fake) (done: fail-first, Stage 2.2/2.3, E-151)
+- [ ] 14b. Re-plan a failing step: retry with the error, then split it or fix an earlier step, then "needs help" (partly: failed steps are re-planned once, planner.py `replan_failed`; split / fix an earlier step not built)
 - [ ] 14c. Planner experiment: level 02 with the hand-written plan vs CodeMitra's own plan (hidden tests decide)
 - [ ] 14d. Planning numbers on the dashboard: first-try tasks, re-plans, needs help, plan edited before approval
 - [x] 14e-1. Role routing: model, max context, tools, MCP servers, thinking, read-only paths per role; `/role`, live `/model use`, `/model role`; route rows (D-052, 2026-11-08)
 - [ ] 14e-0. Decide I-19: build the phase loop as a LangGraph pipeline (checkpoints, approval interrupt, code-decided edges) — [PIPELINES.md](PIPELINES.md); experiment 12 confirms
 - [ ] 14e. Phases and roles ([PHASES_AND_ROLES.md](PHASES_AND_ROLES.md)): planner + tester phases (tests first, from the PRD), builder with tests read-only, debugger with `inspect` and `run_tests(path -k -x)`, reviewer (per task + final); tools and MCP servers per phase; filesystem MCP off
-- [ ] 14f. Model screen for the roles (downloaded 2026-11-08): **mimo-v2.6:9b** (builder etc.), **deepseek-r1:8b** (planner), D-051; then Level 01 with mimo vs qwen3.5 and the planner eval; ornith-1.5 only if these fall short
+- [x] 14f. Dropped (D-089: qwen3.5:latest for every role). ~~Model screen for the roles (downloaded 2026-11-08): **mimo-v2.6:9b** (builder etc.), **deepseek-r1:8b** (planner), D-051; then Level 01 with mimo vs qwen3.5 and the planner eval; ornith-1.5 only if these fall short~~
 
 **B. Memory that lasts** ([HANDOFF_VAULT_PLAN.md](HANDOFF_VAULT_PLAN.md), I-10, I-9, D-043)
 - [ ] 8. Vault basics: `MitraVault`, `CodeMitra/` layout, safe writes, import of old `.codemitra/` memory
@@ -58,7 +58,7 @@ Work top to bottom. Each line points to its plan; the milestone lists below keep
 
 **C. CodeMitra plans and builds by itself** (M3, I-12)
 - [ ] 15. Runner tools: `start_program` / `stop_program` (games, servers in the background), `setup_env` (project venv via uv)
-- [ ] 16. `codemitra run plan.md` unattended: branch, commit per task, RAM guard, stop/resume, "needs help" briefs, report
+- [x] 16. `codemitra run plan.md` unattended: branch, commit per task, RAM guard, stop/resume, "needs help" briefs, report (done: `night` + `solve --plan`: branch, commit per task, needs-help briefs, the report; LangGraph checkpoints + `--resume`, and a RAM guard that pauses a laptop run below 3 GB, D-088)
 - [x] 16a. Overnight stopgap: `codemitra night` / `/run [plan] [hours]` (keep-awake, time limit, NIGHT_REPORT.md, --write-tests) (D-053, 2026-11-08)
 - [ ] 16b. Overnight mode (I-16, [OVERNIGHT_MODE.md](OVERNIGHT_MODE.md)): `/prd`, full-access profile inside the project, keep-awake, one model all night (qwen3.5:latest at 256K, evening memory check), deploy + health check, morning report; first trials: level 02 from a PRD, night A (9B only, 256K) vs night B (9B plans + 4B builds, both 256K), D-048
 
@@ -115,7 +115,7 @@ Work top to bottom. Each line points to its plan; the milestone lists below keep
 The same loop runs the terminal assistant (M2), the plan runner (M3) and the benchmark.
 - [x] ~~Built on LangGraph~~ A plain Python loop with LangChain chat models (D-037: simpler, testable with a scripted model); our own short prompts
 - [x] Headless command `codemitra solve "task" --test "pytest ..." --json` (exit 0/1) (2026-11-06; also `--plan` runs a plan task by task)
-- [ ] Prompt + tool descriptions under ~3K tokens, checked in CI
+- [x] Prompt + tool descriptions under ~3K tokens, checked in CI (tests/test_prompt_budget.py)
 - [ ] Procedure vs knowledge split: system prompt says only how to work; SDK quirks and project facts are skills loaded on demand (I-3, Harness² INV/DOM)
 - [ ] AGENTS.md loaded with a byte budget; most specific file kept, broader files dropped first (dsh `agent-instructions`)
 - [ ] `docs/MODEL_VIEW.md`: for every feature, the exact text the model sees and its token cost (dsh "Model Experience" convention)

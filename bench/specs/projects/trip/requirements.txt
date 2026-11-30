@@ -1,0 +1,8 @@
+streamlit
+pymongo
+dnspython
+pandas
+matplotlib
+typer
+toml
+mongomock

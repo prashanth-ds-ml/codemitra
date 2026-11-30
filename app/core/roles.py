@@ -1,7 +1,7 @@
 """Which model does which job (phases and roles, D-049..D-051; PHASES_AND_ROLES.md).
 
-Defaults follow D-051 and D-072 (deepseek-r1:8b thinks, qwen3.5:latest does; mimo-v2.6:9b replaced on
-2026-11-11, it turned conversation into builds); the live chat keeps the model you picked last.
+Defaults: one model for every role, qwen3.5:latest (D-089; it replaced the D-051 split where deepseek-r1:8b planned
+and reviewed); the live chat keeps the model you picked last.
 Your choices (`/model role <role> <model>`) are kept in ~/.codemitra/roles.json and win over the defaults; codemitra.toml
 `[roles]` wins over both. A role whose model is not installed falls back to the chat model, so nothing breaks
 before a download. Every switch is recorded, so the dashboard can compare models per role.
@@ -15,11 +15,11 @@ from app import config
 
 ROLES = ("chat", "planner", "tester", "builder", "debugger", "reviewer", "deployer", "reporter")
 
-# D-051 (pending the screen): planner + final reviewer think; the tool-heavy phases do.
+# D-089: one model for all roles; the planner and the debugger still think (THINKING below).
 DEFAULTS: dict[str, str | None] = {
     "chat": None,            # = the model you picked last (/model use)
-    "planner": "deepseek-r1:8b",
-    "reviewer": "deepseek-r1:8b",
+    "planner": "qwen3.5:latest",
+    "reviewer": "qwen3.5:latest",
     "tester": "qwen3.5:latest",
     "builder": "qwen3.5:latest",
     "debugger": "qwen3.5:latest",

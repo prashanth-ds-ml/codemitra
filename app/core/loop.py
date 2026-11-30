@@ -240,6 +240,52 @@ def handoff_note(task: str, ws: T.Workspace, last: T.TestRun | None, round_no: i
             f"Test command: {ws.test_command}")
 
 
+ENGINES = ("langgraph", "classic")
+DEFAULT_ENGINE = "langgraph"  # D-086: LangChain / LangGraph components; "classic" = this file's loop, the fallback
+
+
+def engine() -> str:
+    """D-086: which loop runs the solve loop and the chat turn: "langgraph" (engine_lc.py / chat_lc.py: create_agent
+    + middleware, the default) or "classic" (this file and ChatSession._turn, kept as the fallback and for the
+    side-by-side benchmark). Set by CODEMITRA_ENGINE (or `--engine`); an unknown value means the default."""
+    import os
+    value = (os.environ.get("CODEMITRA_ENGINE") or DEFAULT_ENGINE).strip().lower()
+    value = value if value in ENGINES else DEFAULT_ENGINE
+    if value == "langgraph" and not langgraph_available():  # E-179: an update pulled without the reinstall
+        _warn_missing()
+        return "classic"
+    return value
+
+
+_LANGGRAPH: bool | None = None   # whether langchain + langgraph import (a fact about this install, not run state)
+_WARNED = False
+
+
+def langgraph_available() -> bool:
+    global _LANGGRAPH
+    if _LANGGRAPH is None:
+        try:
+            import langchain.agents  # noqa: F401
+            import langgraph.graph  # noqa: F401
+            import langgraph.checkpoint.sqlite  # noqa: F401  (plan checkpoints, D-086 #4)
+            _LANGGRAPH = True
+        except ImportError:
+            _LANGGRAPH = False
+    return _LANGGRAPH
+
+
+def _warn_missing() -> None:
+    """Once per process: the new engine needs packages this install does not have yet."""
+    global _WARNED
+    if _WARNED:
+        return
+    _WARNED = True
+    import sys
+    from app.update import REINSTALL
+    print("CodeMitra: langchain / langgraph are not installed here, so the classic loop runs. To get the new engine, "
+          f"run `{REINSTALL}` in CodeMitra's folder (or the setup script again).", file=sys.stderr)
+
+
 def run_tool(ws: T.Workspace, name: str, args: dict) -> tuple[str, T.TestRun | None]:
     """Run one tool; mistakes come back as text starting with ✗ (never an exception)."""
     args = args or {}
@@ -302,8 +348,22 @@ def solve(
     rollback: bool = False,
     harness=None,
     record_ctx: dict | None = None,
+    edge_cases: bool = False,
+    keep_checks: list[tuple[str, str]] | None = None,
+    fallback_llm=None,
+    fallback_ctx: int = 0,
 ) -> RunResult:
-    """Work on `task` in `ws` until `ws.test_command` passes or a limit is hit."""
+    """Work on `task` in `ws` until `ws.test_command` passes or a limit is hit.
+    `edge_cases` (E-166): once, when the check first passes, ask for tests of the rule beyond the task's example.
+    `keep_checks` (E-167): (task id, command) of earlier tasks' checks that must still pass before "done".
+    D-086: with CODEMITRA_ENGINE=langgraph the same task runs on LangChain's create_agent + middleware instead."""
+    if engine() == "langgraph":
+        from app.core import engine_lc
+        return engine_lc.solve(task, ws, llm, max_steps=max_steps, max_failed_finishes=max_failed_finishes,
+                               num_ctx=num_ctx, on_event=on_event, record_path=record_path, context=context,
+                               call_timeout=call_timeout, fresh_round_after=fresh_round_after, max_rounds=max_rounds,
+                               rollback=rollback, harness=harness, record_ctx=record_ctx, edge_cases=edge_cases,
+                               keep_checks=keep_checks, fallback_llm=fallback_llm, fallback_ctx=fallback_ctx)
     emit = on_event or (lambda e: None)
     h = harness if harness is not None else H.load()
     max_steps = max_steps or h.limit("solve_max_steps")
@@ -318,7 +378,7 @@ def solve(
     from app.core import runinfo
     rec.write("start", task=task, test_command=ws.test_command, workspace=str(ws.root), max_steps=max_steps,
               harness_version=h.version, code_version=runinfo.code_version(), ram_free_gb=runinfo.ram_free_gb(),
-              model=str(getattr(llm, "model", "") or ""), num_ctx=num_ctx)
+              model=str(getattr(llm, "model", "") or ""), num_ctx=num_ctx, engine="classic")
 
     files = T.list_files(ws)
     user = (f"Task:\n{task}\n\n" + (f"{context}\n\n" if context else "")
@@ -346,6 +406,36 @@ def solve(
         emit(Event("note", {"text": "also changed " + ", ".join(n for _, n, _ in items) + ", which the task does "
                                     "not name: asked to undo it or say why", "ok": False}))
         return FG.scope_note(items)
+
+    edge_asked = False
+
+    def before_done(scoped: bool = False) -> str:
+        """Everything that must hold before a passing task counts as done; the first note that applies, or ""."""
+        nonlocal edge_asked
+        if scoped and plan_task:  # a planned run of one file or keyword passed: the whole check must pass too
+            full = T.run_tests(ws)
+            result.tests = full
+            if not full.passed:
+                return (f"[CodeMitra: that selection passes, but the task's check `{ws.test_command}` fails "
+                        f"({full.summary}).\n\n{full.output}\n\nFix it, then run_tests.]")
+        for tid, command in keep_checks or []:  # first: a broken earlier criterion is the bigger fault
+            run = T.run_tests(ws, command=command)
+            if not run.passed:
+                rec.write("gate", check="earlier_check", step=result.steps, task=tid, command=command,
+                          summary=run.summary)
+                emit(Event("note", {"text": f"{tid}'s check fails now ({run.summary}): sent back", "ok": False}))
+                return FG.earlier_note(tid, command, run.summary, run.output)
+        note = scope_check()
+        if note:
+            return note
+        if edge_cases and not edge_asked:
+            edge_asked = True
+            tests = sorted({ws.rel(T.Path(e["path"])) for e in ws.journal[journal_start:]
+                            if T.Path(e["path"]).name.startswith("test")})
+            rec.write("gate", check="edge_cases", step=result.steps, tests=tests)
+            emit(Event("note", {"text": "check passes: asked for tests of other inputs before done"}))
+            return FG.edge_note(tests)
+        return ""
     round_no = 1
     if ws.journal is None:
         ws.journal = []
@@ -454,8 +544,8 @@ def solve(
                 emit(Event("tests", {"passed": run.passed, "summary": run.summary}))
                 rec.write("tests", passed=run.passed, summary=run.summary, full=run.full_path)
                 if run.passed:
-                    note = scope_check()
-                    if note:  # E-164: once, before "done": undo the change outside the task, or say why
+                    note = before_done()
+                    if note:  # E-164 scope, E-167 earlier checks, E-166 edge cases: before "done"
                         messages.append(ToolMessage(content=note, tool_call_id=tc["id"]))
                         continue
                     messages.append(ToolMessage(content="Tests pass. Done.", tool_call_id=tc["id"]))
@@ -508,8 +598,11 @@ def solve(
                 result.tests = run
                 emit(Event("tests", {"passed": run.passed, "summary": run.summary}))
                 if run.passed:
-                    pending_note = scope_check()
+                    pending_note = before_done(scoped=bool(args.get("path") or args.get("keyword")
+                                                           or args.get("folder")))
                     if not pending_note:
+                        if result.tests is not run:  # the task's whole check ran after a scoped run
+                            emit(Event("tests", {"passed": True, "summary": result.tests.summary}))
                         return finish_with("passed", text or f"Tests pass: {run.summary}")
                     continue
                 failing_runs += 1
@@ -596,10 +689,20 @@ def needs_help(task: "PlanTask", res: RunResult, files: list[str]) -> str:
 def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, max_steps: int | None = None,
              on_event: Callable[[Event], None] | None = None, record_dir: Path | None = None,
              num_ctx: int = 65536, git: bool = True, rollback: bool = True, harness=None,
-             record_ctx: dict | None = None, fail_first: bool = False) -> dict:
+             record_ctx: dict | None = None, fail_first: bool = False, resume: bool = False,
+             fallback_llm=None, fallback_ctx: int = 0) -> dict:
     """For each task: implement until its 'Done when' command passes; then run the full tests.
     `fail_first` (Stage 2.2, E-151): run each task's check before the task; one that already passes tests nothing
-    about it, so the task is not built (status "check_passes") and the plan goes back to be fixed."""
+    about it, so the task is not built (status "check_passes") and the plan goes back to be fixed. A spec build
+    (fail_first) also gets the edge-case round (E-166); every plan keeps earlier tasks' checks passing (E-167).
+    D-086 #6: with the langgraph engine the plan runs as a LangGraph graph with checkpoints (plan_lc.py), and
+    `resume` continues a stopped run from its next task; the classic runner (below, the fallback) starts over."""
+    if engine() == "langgraph":
+        from app.core import plan_lc
+        return plan_lc.run_plan(plan_text, ws, llm, full_test_command=full_test_command, max_steps=max_steps,
+                                on_event=on_event, record_dir=record_dir, num_ctx=num_ctx, git=git,
+                                rollback=rollback, harness=harness, record_ctx=record_ctx, fail_first=fail_first,
+                                resume=resume, fallback_llm=fallback_llm, fallback_ctx=fallback_ctx)
     emit = on_event or (lambda e: None)
     t0 = time.monotonic()
     header, tasks = parse_plan(plan_text)
@@ -612,6 +715,7 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
         emit(Event("note", {"text": f"working on branch {branch}" if branch else f"no git branch ({why})"}))
     if ws.journal is None:
         ws.journal = []
+    kept: list[tuple[str, str]] = []
     for task in tasks:
         if any(results.get(n) is None or results[n].status != "passed" for n in task.needs):
             emit(Event("note", {"text": f"{task.id} skipped: needs {', '.join(task.needs)}", "ok": False}))
@@ -636,8 +740,11 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
         res = solve(f"{task.id}: {task.title}\n{task.body}", ws, llm, max_steps=max_steps,
                     on_event=on_event, record_path=rec, context=f"The plan's shared notes:\n{header}",
                     num_ctx=num_ctx, rollback=rollback, harness=harness,
-                    record_ctx={**(record_ctx or {}), "task_id": task.id})
+                    record_ctx={**(record_ctx or {}), "task_id": task.id}, edge_cases=fail_first,
+                    keep_checks=[(k, c) for k, c in kept if c != task.test_command])
         results[task.id] = res
+        if res.status == "passed" and task.test_command:  # E-167: its check must still pass after later tasks
+            kept.append((task.id, task.test_command))
         files = sorted({T.Path(e["path"]).resolve().relative_to(ws.root).as_posix() for e in ws.journal[start:]}
                        | set(res.changed))
         if res.status == "passed" and branch:

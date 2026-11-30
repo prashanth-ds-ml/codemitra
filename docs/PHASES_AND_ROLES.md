@@ -28,7 +28,10 @@ A night-B run swaps ~3-6 times: plan + tests (9B) → build (4B) → [stuck: re-
 report (9B). Context: 256K for both by default (user, D-048); option to test: planner phases at ~64K so a bigger
 planner fits.
 
-## Current choice: deepseek-r1 thinks, mimo-v2.6 does (user, 2026-11-08, D-050; pending the screen)
+## Current choice: one model for every role, qwen3.5:latest (user, 2026-11-30, D-089)
+The table below is the earlier D-050/D-051 plan, kept for the record; it is no longer used.
+
+### Superseded: deepseek-r1 thinks, mimo-v2.6 does (user, 2026-11-08, D-050)
 | Phase | Model | Note |
 |---|---|---|
 | Planner | **deepseek-r1:8b** (5.2 GB, the newer R1-0528 distill of Qwen3-8B; user picked it over :14b, D-051) | plan taken from its reply text; CodeMitra writes plan.md, so no tool calls needed; 128K context (enough for planning); always thinks, slow but rare |

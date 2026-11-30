@@ -36,6 +36,74 @@ Method and every result, whatever it shows. Raw results live in `results/` and a
 - **Metrics:** pass rate, fixed prompt tokens, broken tool calls, turns, wall time; from M3: frontier tokens, ₹, GPU Wh
 - **Rules:** same tasks, same model, same context and timeout for every agent; runs repeated N times; failures kept
 
+## I-39 personal layer: first generated round (2026-11-26, `python -m bench.personal make --project trip --seed 1 --n 10`)
+- **Only 2 tasks came out of up to 120 candidate bugs.** The Trip_splitter snapshot's tests caught 2 planted one-token bugs: + and - swapped in `compute_balances` (utils.py:69), and an off-by-one in `optimize_settlements` (utils.py:97). The rest were not caught by any test.
+- This is a mutation score, and it says the project's own tests miss most small bugs. That matches E-164, where a changed `optimize_settlements` passed every gate.
+- The tasks are in `results/personal/tasks-trip-seed1/tasks.json`. Not run on CodeMitra yet: that needs Kaggle.
+
+## Stock Aider 0.86.2 on Aider Polyglot, Python, 34 exercises (2026-11-24, Kaggle T4, qwen3.5 9B Q4_K_M, num_ctx 32768, `python -m bench.polyglot run --arm aider`)
+**Config:** `bench/configs/aider-polyglot.toml`. Whole-file edit format, 2 tries with the test output, stream on
+(E-168), num_predict 8192. The prompts are the official harness's, word for word.
+**Result** (`results/polyglot/20261124-210916-aider.jsonl`):
+- **pass@2 6/34 (17.6%) · pass@1 3/34 (8.8%)**
+- 0 errors, 0 Cloudflare 524
+- 1.93 h, 272K tokens
+- Passed: affine-cipher, list-ops and two-bucket on try 1; grade-school, phone-number and proverb on try 2.
+- **The harness is validated.** The published stock Aider run with the same model (Itay Inbar, Apr 2026, all 6
+  languages) scored 19.1% (43/225), and this Python-only run is close to it. little-coder is about 53% on Python.
+  This is the bar for the CodeMitra arm (not built yet).
+- Earlier attempts are kept as INVALID files: the 524 errors (E-168) and the queue (E-169).
+
+## Stage 3 rerun after F-161/F-162: the spec benchmark, 23 items x 3 repeats (2026-11-24/25, Kaggle T4, qwen3.5 9B 256K, resumed from `results/specbench/20261124-125704.jsonl`)
+**Result** (69 runs, 4.8 h, 7.0M tokens):
+- **Score 0.604** (repeats 0.682 / 0.565 / 0.565, spread 0.117, not stable).
+- Learn 0.548 · held-out 0.692 · projects 0.65.
+- **False "done": 14 of 53 claims (0.264)**, against 0.324 at the baseline. Process 0.995 and 1 setup error.
+- Done line (>= 0.7, stable, false done <= 5%): **not met**.
+
+**What the false "done" claims were:**
+- **Real misses the edge round did not catch:**
+
+  | Item | What was wrong |
+  |---|---|
+  | price-parser (r2, r3) | 'INR' prefix |
+  | expenses | amounts written as text |
+  | add-rows | Total row not last |
+  | delete-rows | zero rows kept |
+  | leap-days r3 | year spans |
+  | discount r3 | a mutant not caught |
+  | inventory-value r3 | |
+  | neon-scores (r2, r3) | |
+  | trip-summary r2 | |
+
+- **A checker bug:** marks (r1, r2) used SUM/COUNT, which is a correct average, but the check accepts only AVERAGE
+  (E-171). Without it, false "done" would be 12/53 (0.226).
+- **A harness bug:** the setup error, brick-levels r1 on resume, failed with WinError 183 (E-172).
+
+F-161/F-162 helped only a little: brick-stats is now 3/3, and false "done" went from 0.324 to 0.264. The agent's
+own edge tests still do not find the cases the hidden checks test.
+
+## Stage 3 baseline: the spec benchmark, 23 items x 2 repeats (2026-11-23, Kaggle T4, qwen3.5 9B 256K, `python -m bench.specbench run`, code before E-166/E-167)
+**Benchmark** (`bench/specbench.py`, `bench/specs/`): 7 project items (3 of the user's projects: trip, neon, brick;
+features from written specs, judged by hashed hidden checks plus the project's own tests) and 16 skill tasks turned
+into one-task specs. Split learn / held-out. Each item is built unattended with `codemitra solve --plan`.
+**Result** (`results/specbench/20261123-150739.jsonl`, 46 runs): repeat 3 not run, because the run was stopped when
+the laptop ran out of memory.
+| | Repeat 1 | Repeat 2 |
+|---|---|---|
+| Score (hidden checks pass) | 0.565 | 0.565 |
+- Learn 0.536 · held-out 0.611 · projects 0.571 · skills 0.562 · spread 0.0
+- **False "done": 12 of 37 claims (0.324).** Done line (>= 0.7, stable over 3, false done <= 5%): not met.
+- Process 1.0: every run started, ran a check, and checked after its last change. 2.7 h, 4.2M tokens.
+- Passed both repeats: trip-validate, neon-reachable, brick-levels, greet-cli, stats-empty, csv-total, slugify, stack,
+  cart-coupon, config-keyerror, design-shop. Failed both: neon-scores (argument order of save_table), add-rows.
+- **Causes.** (1) Its own test tried only the request's example, so it claimed "done" on a wrong rule: price-parser,
+  leap-days, expenses, delete-rows, discount (a mutant not caught) in both repeats, and trip-summary and trip-shares
+  in repeat 2 (E-166). (2) A later task broke an earlier criterion (brick-stats r1; E-167). (3) Misread a
+  signature (neon-scores). (4) Gave up honestly (marks r1, add-rows).
+- **Fixes:** F-161 (one edge-case round before a spec task is done) and F-162 (earlier tasks' checks must still
+  pass). Rerun pending.
+
 ## Stage 2 done-line check: one feature spec, 3 tasks, unattended (2026-11-21, Kaggle T4, qwen3.5 9B 256K, `codemitra solve --plan specs/F-001-...` on a Trip_splitter copy with its own .venv)
 Spec F-001 (trip summary + settlements CSV): AC-1 `settlements_to_csv`, AC-2 `person_summary`, AC-3 a typer
 `summary` command (T3 needs T1, T2), AC-4 you check. Every run: each check failed first (fail-first). The 2 failing

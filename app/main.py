@@ -363,12 +363,23 @@ def cmd_solve(
                                   "setting, 40 by default)."),
     as_json: bool = typer.Option(False, "--json", help="Print a JSON result instead of progress."),
     write_tests: bool = typer.Option(False, "--write-tests", help="Let CodeMitra write tests/ (tests-first plans)."),
+    engine: str = typer.Option("", "--engine", help="The loop: langgraph (LangChain create_agent + middleware, "
+                               "the default, D-086) or classic (the fallback). Default: CODEMITRA_ENGINE, else "
+                               "langgraph."),
+    resume: bool = typer.Option(False, "--resume", help="With --plan: continue a stopped run from its next "
+                                "task (the langgraph engine keeps a checkpoint after every task)."),
 ) -> None:
     """Work on a task until its tests pass (the core loop, M1). Exit 0 = tests pass."""
     from app.core.cli import cmd_solve as _solve
 
+    if engine:
+        if engine not in ("classic", "langgraph"):
+            raise typer.BadParameter("--engine must be classic or langgraph")
+        os.environ["CODEMITRA_ENGINE"] = engine
+
     raise typer.Exit(_solve(task, test=test, plan=plan, workspace=workspace, model=model,
-                            max_steps=max_steps or None, as_json=as_json, write_tests=write_tests))
+                            max_steps=max_steps or None, as_json=as_json, write_tests=write_tests,
+                            resume=resume))
 
 
 def cmd_night(

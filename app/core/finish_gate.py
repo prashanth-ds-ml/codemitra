@@ -200,3 +200,81 @@ def outside_task(journal: list[dict], root: Path, task_text: str) -> list[tuple[
 def scope_note(items: list[tuple[str, str, int]]) -> str:
     names = ", ".join(f"`{n}` ({p}:{line})" for p, n, line in items[:4])
     return SCOPE_NOTE.format(names=names)
+
+
+# E-166 (Stage 3 baseline): 12 of 37 "done" claims were false. The task's own test tried only the example in the
+# request ('Feb 28 -> Mar 1') and the run ended the moment it passed, so the rule itself was never tested (a whole
+# leap year, 'INR 2,50,000.25', amounts kept as text). One round, once per task, before "done".
+EDGE_NOTE = ("[CodeMitra: the check passes, but one step is left before done. A test that tries only the example in "
+             "the task can pass while the rule is still wrong for other inputs. Next: list 3-5 inputs the task's rule "
+             "must also handle that no test tries yet (other formats and prefixes, boundaries, a longer range, empty "
+             "or zero, the exact values and types the output must have), add a test for each to {where}, and "
+             "run_tests. If one fails, fix the code, not the test. Keep the existing tests. If every such case is "
+             "already tested, call finish.]")
+
+# E-167 (Stage 3 baseline, brick-stats): T2/T3 passed, but T1's criterion was false at the end: a later task broke an
+# earlier one and nothing ran the earlier check again.
+EARLIER_NOTE = ("[CodeMitra: not done yet. This task's check passes, but {task}'s check `{command}` passed before "
+                "and fails now ({summary}): this task's change broke it.\n\n{output}\n\nNext: fix the code so both "
+                "checks pass (do not change {task}'s test), then run_tests.]")
+
+
+def edge_note(test_files: list[str]) -> str:
+    where = ", ".join(f"`{p}`" for p in test_files[:3]) if test_files else "the task's test file"
+    return EDGE_NOTE.format(where=where)
+
+
+# D-086 #10 (Stage 3 rerun: false done 14/53, the edge round alone did not find the hidden cases): a checklist of the
+# tricky inputs the task's own words point to, and a test for each before done. Built by code, not by the model.
+CHECKLIST_RULES = [
+    (r"price|amount|money|currency|cost|total|₹|\brs\b|inr|rupee",
+     "amounts written other ways: a currency sign or word before them (₹, Rs., INR), thousands separators "
+     "(1,250.50 and Indian 1,00,000), spaces around"),
+    (r"date|day|month|year|leap",
+     "dates across a month end, a leap year (2024, 2000), a century that is not a leap year (1900), a whole year"),
+    (r"xlsx|excel|sheet|workbook|csv|row|column|spreadsheet",
+     "the file's layout kept: the header row, a Total row that stays last with a formula over every item row, and "
+     "numbers stored as numbers, not text"),
+    (r"delete|remove|drop|filter",
+     "several matching rows next to each other, and the first and the last row"),
+    (r"average|mean|median|sum|count|list|items|empty",
+     "an empty input and a single item"),
+    (r"percent|discount|limit|range|between|boundary|minimum|maximum|\bmin\b|\bmax\b|at least|at most|valid",
+     "both edges of every allowed range, and a value just outside it (it must be refused)"),
+    (r"\bpars|\bstrings?\b|\btext\b|\bslug|\bnames?\b|\bformat",
+     "leading and trailing spaces, upper and lower case, punctuation"),
+]
+CHECKLIST_NOTE = ("[CodeMitra: the check passes, but one step is left before done: test the inputs this kind of task "
+                  "usually gets wrong. Add at least one test for each item to {where}, then run_tests:\n{items}\n"
+                  "If a new test fails, fix the code, not the test. Keep the existing tests.]")
+CHECKLIST_SHORT = ("[CodeMitra: not done yet: the checklist has {n} items, and {added} new test(s) were added. Add a "
+                   "test for each item that has none, then run_tests.]")
+
+
+def input_checklist(text: str) -> list[str]:
+    """The checklist for a task, from its own words (and its spec's): every matching rule, then one input the task
+    does not show (so a task no rule matches still gets one item)."""
+    low = (text or "").lower()
+    items = [item for pattern, item in CHECKLIST_RULES if re.search(pattern, low)]
+    return items[:4] + ["one input the task does not show at all, chosen by you"]
+
+
+def checklist_note(items: list[str], test_files: list[str]) -> str:
+    where = ", ".join(f"`{p}`" for p in test_files[:3]) if test_files else "the task's test file"
+    return CHECKLIST_NOTE.format(where=where, items="\n".join(f"{i}. {x}" for i, x in enumerate(items, 1)))
+
+
+def count_tests(root: Path, files: list[str]) -> int:
+    """The test functions in these files (`def test_...`), 0 for a file that cannot be read."""
+    n = 0
+    for f in files:
+        try:
+            n += len(re.findall(r"^\s*(?:async\s+)?def test_", (root / f).read_text(encoding="utf-8"), re.M))
+        except OSError:
+            pass
+    return n
+
+
+def earlier_note(task_id: str, command: str, summary: str, output: str) -> str:
+    tail = "\n".join((output or "").splitlines()[-30:])
+    return EARLIER_NOTE.format(task=task_id, command=command, summary=summary, output=tail)

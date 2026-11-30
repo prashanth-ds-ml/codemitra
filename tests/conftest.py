@@ -12,3 +12,10 @@ def _isolated_harness(tmp_path, monkeypatch):
     monkeypatch.setenv("CODEMITRA_NO_UPDATE_CHECK", "1")  # D-084: nor ask GitHub for releases
     for old in ("MITRA_HOME", "MITRA_HARNESS"):
         monkeypatch.delenv(old, raising=False)
+    # the plan runner's RAM guard (PLAN 16) reads this machine's real free RAM; tests run with it off, and its own
+    # test turns it on with a fake reading
+    try:
+        from app.core import plan_lc
+        monkeypatch.setattr(plan_lc, "MIN_RUN_RAM_GB", 0.0)
+    except ImportError:  # langgraph not installed: the classic runner has no guard
+        pass

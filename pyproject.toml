@@ -12,7 +12,10 @@ dependencies = [
     "rich>=15.0,<16",
     "prompt-toolkit>=3.0.53,<4",
     "langchain-ollama>=1.1,<2",
-    "langchain-core>=1.7,<2",
+    "langchain-core>=1.6,<2",
+    "langchain>=1.4.2,<2",  # D-086: create_agent + middleware (the langgraph engine)
+    "langgraph>=1.2.12,<2",  # D-086
+    "langgraph-checkpoint-sqlite>=3.1,<4",  # D-086 #4: plans resume from a checkpoint
     "tomli_w>=1.2,<2",
     "typer>=0.29,<1",
     "ollama>=0.6.2,<0.7",
@@ -44,6 +47,10 @@ app = ["builtin_skills/*/*"]  # v0.9.0: the built-in skills ship with every inst
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "test"]
+
+[tool.ruff]
+# the spec benchmark's base projects are snapshots of other code, kept as they were (Stage 3)
+extend-exclude = ["bench/specs/projects"]
 
 [tool.ruff.lint]
 # CI gate: syntax errors and undefined names only (real bugs, see E-004).

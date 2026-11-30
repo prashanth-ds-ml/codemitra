@@ -1,0 +1,46 @@
+[
+  {
+    "id": "trip-a982137a",
+    "project": "trip",
+    "split": "learn",
+    "seed": 1,
+    "site": {
+      "file": "src/trip_splitter/utils.py",
+      "line": 69,
+      "col": 34,
+      "old": "-",
+      "new": "+",
+      "function": "compute_balances",
+      "kind": "arithmetic"
+    },
+    "failing": [
+      "tests/test_trip_splitter.py::test_compute_balances"
+    ],
+    "hidden_files": [
+      "tests/test_trip_splitter.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_compute_balances fails with:\n\nassert total == 300.0\nE       assert 400.0 == 200.0\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  },
+  {
+    "id": "trip-5d721f9e",
+    "project": "trip",
+    "split": "learn",
+    "seed": 1,
+    "site": {
+      "file": "src/trip_splitter/utils.py",
+      "line": 97,
+      "col": 53,
+      "old": "2",
+      "new": "3",
+      "function": "optimize_settlements",
+      "kind": "off_by_one"
+    },
+    "failing": [
+      "tests/test_trip_splitter.py::test_compute_balances"
+    ],
+    "hidden_files": [
+      "tests/test_trip_splitter.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_compute_balances fails with:\n\nassert total == 300.0\nE       assert 400.0 == 200.0\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  }
+]

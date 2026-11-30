@@ -73,6 +73,13 @@ few tools, tolerant parsing, every change checked by your tests, and it learns f
 
 > On an 8 GB consumer GPU, how much everyday coding work can a small model do when the agent is built for it?
 
+**Built on [LangChain](https://docs.langchain.com/oss/python/langchain/overview) and
+[LangGraph](https://docs.langchain.com/oss/python/langgraph/overview).** The loop is LangChain's `create_agent`, and
+community-tested middleware handles step limits, retries, clearing old tool output and summarizing a full context.
+CodeMitra adds only what no component does, as its own middleware: a finish gate that accepts "done" only when the
+checks pass, handling for tool calls a small model writes as text, a loop guard, and full local records
+([how](docs/MIGRATION_LANGCHAIN.md)).
+
 Built in public: the rest of [docs/](docs/) is the build log ([status](docs/STATUS.md),
 [decisions](docs/DECISIONS.md), [changelog](CHANGELOG.md)). Starts from
 [local-codex](https://github.com/prashanth-ds-ml/local-codex); ideas from deepseek-harness, Google Research

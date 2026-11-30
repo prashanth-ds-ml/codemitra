@@ -31,6 +31,8 @@ HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrad
 
 
 KEEPALIVE_S = 30  # E-141: well under Cloudflare's ~100 s and CodeMitra's 300 s read timeout
+WATCH_S = 2.0  # E-169: how often a waiting request checks that its caller is still there
+BUSY_TOUCH_S = 60  # E-170: how often a running request marks the session as in use
 
 
 def streamed_chat(command: str, tail: str, body: bytes | None) -> str | None:
@@ -62,6 +64,19 @@ def error_line(status: int, raw: bytes) -> bytes:
         msg = None
     text = msg or (raw.decode("utf-8", "replace").strip()[:300] or f"ollama answered {status}")
     return (json.dumps({"error": text}) + "\n").encode()
+
+
+def hang_up(conn) -> None:
+    """Close an upstream connection now, even while another thread reads from it (close() alone waits for the
+    reader to let go of the socket, so Ollama would not see the hang-up)."""
+    import socket
+    sock = getattr(conn, "sock", None)
+    if sock is not None:
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+    conn.close()
 
 
 def _touch(path: str) -> None:
@@ -116,15 +131,18 @@ def make_handler(token: str, upstream: str, state_dir: str | None = None, search
             headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
             model = streamed_chat(self.command, tail, body)
             if model is not None:  # E-141: keep the tunnel open while a long tool call is being written
+                self._quiet = False
                 self._forward_chat(headers, tail, body, model)
                 return
             if tail.split("?")[0] == "/search":  # must-have 10: web search by SearXNG on this machine
                 conn = http.client.HTTPConnection(s_host, int(s_port or 8888), timeout=60)
             else:
                 conn = http.client.HTTPConnection(host, port_n, timeout=3600)  # a long generation is normal
+            self._quiet = tail.split("?")[0] in QUIET
             try:
-                conn.request(self.command, tail, body=body, headers=headers)
-                resp = conn.getresponse()
+                resp = self._wait_for(conn, tail, body, headers)
+                if resp is None:  # E-169: the caller hung up while Ollama worked; it is stopped, nothing to send
+                    return
                 self.send_response(resp.status)
                 for k, v in resp.getheaders():
                     if k.lower() not in HOP:
@@ -135,6 +153,7 @@ def make_handler(token: str, upstream: str, state_dir: str | None = None, search
                     chunk = resp.read1(65536)
                     if not chunk:
                         break
+                    self._busy()  # E-170
                     self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
                     self.wfile.flush()
                 self.wfile.write(b"0\r\n\r\n")
@@ -156,15 +175,61 @@ def make_handler(token: str, upstream: str, state_dir: str | None = None, search
             self.wfile.write(b"%x\r\n%s\r\n" % (len(data), data))
             self.wfile.flush()
 
+        _quiet = False
+        _busy_at = 0.0
+
+        def _busy(self) -> None:
+            """E-170: a request still being answered is use, not idleness: touch last_request while it runs."""
+            if state_dir is None or self._quiet or time.time() - self._busy_at < BUSY_TOUCH_S:
+                return
+            self._busy_at = time.time()
+            _touch(os.path.join(state_dir, "last_request"))
+
+        def _client_gone(self) -> bool:
+            """True when the caller closed its side (a readable socket with nothing to read)."""
+            import select
+            import socket
+            try:
+                readable, _, _ = select.select([self.connection], [], [], 0)
+                return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
+            except (OSError, ValueError):
+                return True
+
+        def _wait_for(self, conn, tail: str, body, headers):
+            """Send the request and wait for Ollama's response headers. E-169: when the caller hangs up meanwhile
+            (Cloudflare's 524 after ~100 s, then a retry), close the upstream connection so Ollama stops that
+            generation instead of finishing it for nobody while new requests queue behind it. None = gone."""
+            box: dict = {}
+
+            def call() -> None:
+                try:
+                    conn.request(self.command, tail, body=body, headers=headers)
+                    box["resp"] = conn.getresponse()
+                except BaseException as exc:  # noqa: BLE001 - handed to the waiting thread
+                    box["exc"] = exc
+
+            t = threading.Thread(target=call, daemon=True)
+            t.start()
+            while t.is_alive():
+                t.join(WATCH_S)
+                if t.is_alive():
+                    self._busy()
+                    if self._client_gone():
+                        hang_up(conn)
+                        return None
+            if "exc" in box:
+                raise box["exc"]
+            return box["resp"]
+
         def _forward_chat(self, headers: dict, tail: str, body: bytes, model: str) -> None:
             """E-141: a streamed /api/chat. Ollama sends a tool call only when it is complete and sends no headers until
             its first chunk, so a whole file written as one tool call was silent for minutes and Cloudflare's tunnel
             closed it (524 after ~100 s). Headers go out at once, then an empty chunk every KEEPALIVE_S while Ollama is
             silent; an upstream failure arrives as an {"error": ...} line, which Ollama's client raises."""
             q: queue.Queue = queue.Queue()
+            conn = http.client.HTTPConnection(host, port_n, timeout=3600)
 
             def pump() -> None:
-                conn = http.client.HTTPConnection(host, port_n, timeout=3600)
                 try:
                     conn.request(self.command, tail, body=body, headers=headers)
                     resp = conn.getresponse()
@@ -189,22 +254,28 @@ def make_handler(token: str, upstream: str, state_dir: str | None = None, search
                 self.send_header("Transfer-Encoding", "chunked")
                 self.end_headers()
                 self.wfile.flush()
-                at_line_start = True
+                at_line_start, last_sent = True, time.time()
                 while True:
                     try:
-                        kind, data = q.get(timeout=KEEPALIVE_S)
+                        kind, data = q.get(timeout=min(WATCH_S, KEEPALIVE_S))
                     except queue.Empty:
-                        if at_line_start:
+                        self._busy()  # E-170
+                        if self._client_gone():
+                            raise ConnectionResetError("the caller hung up") from None
+                        if at_line_start and time.time() - last_sent >= KEEPALIVE_S:
                             self._chunk(keepalive_line(model))
+                            last_sent = time.time()
                         continue
                     if kind == "end":
                         break
+                    self._busy()
                     self._chunk(data)
+                    last_sent = time.time()
                     at_line_start = data.endswith(b"\n")
                 self.wfile.write(b"0\r\n\r\n")
                 self.wfile.flush()
             except OSError:
-                pass  # CodeMitra went away; the pump thread ends with Ollama's reply
+                hang_up(conn)  # E-169: the caller went away: stop Ollama's generation instead of finishing it
 
         do_GET = do_POST = do_DELETE = do_PUT = _forward
 

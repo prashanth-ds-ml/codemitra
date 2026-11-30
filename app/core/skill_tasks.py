@@ -216,8 +216,11 @@ XLSX = [
           "assert sorted(rows[1:]) == sorted([['Asha', 91, 84], ['Ravi', 78, 88], ['Meena', 85, 79]]), rows\n"
           "fs = [str(c.value).replace(' ', '').upper() for r in wb['Summary'].iter_rows() for c in r\n"
           "      if isinstance(c.value, str) and c.value.startswith('=')]\n"
-          "assert any('AVERAGE(STUDENTS!B2:B4)' in f.replace('$', '') for f in fs), fs\n"
-          "assert any('AVERAGE(STUDENTS!C2:C4)' in f.replace('$', '') for f in fs), fs\n"),
+          "def avg(col, f):  # E-171: AVERAGE(...) or the same average written as SUM(...)/COUNT(...)\n"
+          "    f, r = f.replace('$', ''), f'STUDENTS!{col}2:{col}4'\n"
+          "    return f'AVERAGE({r})' in f or (f'SUM({r})/COUNT({r})' in f) or (f'SUM({r})/COUNTA({r})' in f)\n"
+          "assert any(avg('B', f) for f in fs), fs\n"
+          "assert any(avg('C', f) for f in fs), fs\n"),
     _task("xlsx", "inventory-value",
           "In inventory.xlsx add a column Value (Qty times Price) as a formula for every item row, with the header "
           "Value. Keep everything else in the file as it is.",

@@ -1,0 +1,20 @@
+# CodeMitra on Aider Polyglot, Python part (34 exercises) - I-39 / D-085. Run by bench/polyglot.py --arm codemitra.
+# The same exercises, prompts, model, context, answer cap and tries as aider-polyglot.toml, so the two are comparable.
+name = "codemitra-polyglot"
+exercises_repo = "Aider-AI/polyglot-benchmark"
+exercises_commit = "7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f"   # 2024-12-22
+language = "python"
+model = "qwen3.5:latest"              # the same 9.7B Q4_K_M, the same Kaggle Ollama (T4)
+num_ctx = 32768                       # the same as the Aider arm (CodeMitra's own default on Kaggle is 256K)
+num_predict = 8192                    # the same output cap per model call
+thinking = "auto"                     # on for qwen3.5, as Ollama runs it for Aider
+tries = 2                             # try 2 gets the same failing test output + prompts.test_failures, word for word
+test_timeout_s = 180
+wall_cap_s = 3600
+engine = "langgraph"                  # the default (D-087); CODEMITRA_ENGINE=classic runs the old loop for comparison
+
+# What CodeMitra does differently, by design (stated with every result):
+# - it decides "done" with tests it writes itself (tests/, the exercise's own tests stay hidden), so every try also
+#   records whether it claimed done; a claim the hidden tests fail is a false "done" (reported next to the pass rate)
+# - the prompt adds one paragraph after Aider's: the tests are hidden, write your own in tests/ (OWN_TESTS)
+# - its own loop, tools and finish gate; the step limit is the harness's solve_max_steps

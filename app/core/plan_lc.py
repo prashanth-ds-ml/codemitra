@@ -1,0 +1,205 @@
+"""The plan runner as a LangGraph graph with checkpoints (D-086 #4 + #6, docs/MIGRATION_LANGCHAIN.md).
+
+Same contract as `loop.run_plan` (same arguments, same report), plus `resume`:
+
+    start ──> task ──(more tasks)──> task ... ──> final ──> END
+
+* `start`  the git branch (once; a resumed run keeps the branch it started on)
+* `task`   one plan task: skip when a needed task did not pass, the fail-first check, `solve`, the commit, the
+           needs-help brief; earlier tasks' checks are kept (E-167)
+* `final`  the full tests and the report (report.json, needs-help.md)
+
+LangGraph saves the state after every node in `<project>/.codemitra/checkpoints.sqlite` (SqliteSaver), one thread per
+plan text. When a run stops in the middle (the laptop sleeps, Kaggle ends, ctrl+c), `codemitra solve --plan <file>
+--resume` continues from the next task not finished: the done tasks and their commits are not redone. A task that
+was cut off in the middle runs again from its start; a fresh run (no --resume) starts the plan over.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import operator
+import sqlite3
+import time
+from pathlib import Path
+from typing import Annotated, Any, Callable, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from app.core import loop as L
+from app.core import tools as T
+
+
+MIN_RUN_RAM_GB = 3.0  # D-040: below this the laptop thrashes; a run on this machine pauses (PLAN 16 RAM guard)
+
+
+class PlanPaused(Exception):
+    """A task did not start: the plan stops at its last checkpoint, to go on with --resume."""
+
+
+class PlanState(TypedDict, total=False):
+    idx: int                      # the next task to run
+    results: dict                 # task id -> RunResult.to_json() + "status"
+    kept: list                    # [task id, check] of passed tasks (E-167)
+    helps: Annotated[list, operator.add]
+    commits: dict
+    branch: str
+    t0: float
+    report: dict
+
+
+def checkpoint_path(ws: T.Workspace) -> Path:
+    return ws.root / ".codemitra" / "checkpoints.sqlite"
+
+
+def thread_of(plan_text: str) -> str:
+    return "plan-" + hashlib.sha1(plan_text.encode("utf-8")).hexdigest()[:16]
+
+
+def _result(d: dict) -> L.RunResult:
+    """A task's result from its saved form (enough for the report and the needs check)."""
+    return L.RunResult(status=d.get("status", ""), summary=d.get("summary", ""), steps=d.get("steps", 0),
+                       tokens_in=d.get("tokens_in", 0), tokens_out=d.get("tokens_out", 0),
+                       seconds=d.get("seconds", 0.0), changed=list(d.get("changed") or []),
+                       record_path=d.get("record", ""), needs=d.get("needs", ""))
+
+
+def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, max_steps: int | None = None,
+             on_event: Callable[[L.Event], None] | None = None, record_dir: Path | None = None,
+             num_ctx: int = 65536, git: bool = True, rollback: bool = True, harness=None,
+             record_ctx: dict | None = None, fail_first: bool = False, resume: bool = False,
+             fallback_llm=None, fallback_ctx: int = 0) -> dict:
+    emit = on_event or (lambda e: None)
+    header, tasks = L.parse_plan(plan_text)
+    if ws.journal is None:
+        ws.journal = []
+
+    def start(state: PlanState) -> dict:
+        branch = ""
+        if git:
+            branch, why = L.start_branch(ws)
+            emit(L.Event("note", {"text": f"working on branch {branch}" if branch else f"no git branch ({why})"}))
+        return {"idx": 0, "results": {}, "kept": [], "commits": {}, "branch": branch, "t0": time.time()}
+
+    def task_node(state: PlanState) -> dict:
+        idx = state["idx"]
+        task = tasks[idx]
+        from app.core import engine_lc, runinfo
+        free = runinfo.ram_free_gb()
+        if not engine_lc.is_remote(llm) and free is not None and free < MIN_RUN_RAM_GB:
+            raise PlanPaused(f"only {free} GB RAM is free on this machine (at least {MIN_RUN_RAM_GB:.0f} GB while a "
+                             f"model runs here); paused before {task.id}")
+        results = dict(state.get("results") or {})
+        kept = [tuple(x) for x in state.get("kept") or []]
+        commits = dict(state.get("commits") or {})
+        out: dict[str, Any] = {"idx": idx + 1}
+        if any(results.get(n) is None or results[n]["status"] != "passed" for n in task.needs):
+            emit(L.Event("note", {"text": f"{task.id} skipped: needs {', '.join(task.needs)}", "ok": False}))
+            return out
+        emit(L.Event("task", {"id": task.id, "title": task.title}))
+        ws.test_command = task.test_command or full_test_command
+        rec = (record_dir / f"{task.id}.jsonl") if record_dir else None
+        if fail_first and task.test_command:
+            before = T.run_tests(ws)
+            emit(L.Event("note", {"text": f"{task.id} check before the work: "
+                                          f"{'passes already' if before.passed else 'fails, as it should'}",
+                                  "ok": not before.passed}))
+            if before.passed:
+                res = L.RunResult(
+                    "check_passes", f"Its check `{task.test_command}` passes before the work ({before.summary}), "
+                    "so it does not test this task. Give it a check that fails now: a new test the task writes "
+                    "first.", tests=before)
+                results[task.id] = {**res.to_json(), "status": res.status}
+                return {**out, "results": results, "helps": [
+                    f"### {task.id}: {task.title}: its check passes before the work\n- Check: "
+                    f"`{task.test_command}` ({before.summary})\n"]}
+        start_j = len(ws.journal)
+        res = L.solve(f"{task.id}: {task.title}\n{task.body}", ws, llm, max_steps=max_steps, on_event=on_event,
+                      record_path=rec, context=f"The plan's shared notes:\n{header}", num_ctx=num_ctx,
+                      rollback=rollback, harness=harness, record_ctx={**(record_ctx or {}), "task_id": task.id},
+                      edge_cases=fail_first, keep_checks=[(k, c) for k, c in kept if c != task.test_command],
+                      fallback_llm=fallback_llm, fallback_ctx=fallback_ctx)
+        results[task.id] = {**res.to_json(), "status": res.status}
+        if res.status == "passed" and task.test_command:
+            kept.append((task.id, task.test_command))
+        files = sorted({T.Path(e["path"]).resolve().relative_to(ws.root).as_posix() for e in ws.journal[start_j:]}
+                       | set(res.changed))
+        helps = []
+        if res.status == "passed" and state.get("branch"):
+            commits[task.id] = L.commit_task(ws, files, f"codemitra: {task.id} {task.title}")
+        elif res.status == "needs_env":
+            helps.append(f"### {task.id}: {task.title}: needs `{res.needs}` installed\n- {res.summary}\n"
+                         f"- Its work is kept: {', '.join(files) or 'no files'}\n")
+        elif res.status != "passed":
+            helps.append(L.needs_help(task, res, files))
+        return {**out, "results": results, "kept": [list(k) for k in kept], "commits": commits, "helps": helps}
+
+    def final(state: PlanState) -> dict:
+        results = {k: _result(v) for k, v in (state.get("results") or {}).items()}
+        helps = list(state.get("helps") or [])
+        ws.test_command = full_test_command
+        last = T.run_tests(ws)
+        emit(L.Event("tests", {"passed": last.passed, "summary": last.summary, "final": True}))
+        report = {"tasks": dict(state.get("results") or {}),
+                  "passed_tasks": sum(1 for v in results.values() if v.status == "passed"),
+                  "total_tasks": len(tasks), "final_tests_passed": last.passed, "final_tests": last.summary,
+                  "needs_help": helps, "branch": state.get("branch", ""), "commits": state.get("commits") or {},
+                  "check_passes": [k for k, v in results.items() if v.status == "check_passes"],
+                  "needs_env": {k: v.needs for k, v in results.items() if v.status == "needs_env"},
+                  "seconds": round(time.time() - float(state.get("t0") or time.time())),
+                  "tokens_in": sum(v.tokens_in for v in results.values()),
+                  "tokens_out": sum(v.tokens_out for v in results.values()),
+                  "engine": "langgraph", "resumed": bool(resume)}
+        if record_dir:
+            record_dir.mkdir(parents=True, exist_ok=True)
+            (record_dir / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+            if helps:
+                (record_dir / "needs-help.md").write_text("# Needs help\n\n" + "\n".join(helps), encoding="utf-8")
+        return {"report": report}
+
+    def more(state: PlanState) -> str:
+        return "task" if state["idx"] < len(tasks) else "final"
+
+    g = StateGraph(PlanState)
+    g.add_node("start", start)
+    g.add_node("task", task_node)
+    g.add_node("final", final)
+    g.add_edge(START, "start")
+    g.add_conditional_edges("start", more, {"task": "task", "final": "final"})
+    g.add_conditional_edges("task", more, {"task": "task", "final": "final"})
+    g.add_edge("final", END)
+
+    from langgraph.checkpoint.sqlite import SqliteSaver
+    db = checkpoint_path(ws)
+    db.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db), check_same_thread=False)
+    try:
+        saver = SqliteSaver(conn)
+        app = g.compile(checkpointer=saver)
+        config = {"configurable": {"thread_id": thread_of(plan_text)}, "recursion_limit": len(tasks) * 2 + 10}
+        snap = app.get_state(config)
+        unfinished = bool(snap and snap.values and snap.next)
+        try:
+            if resume and unfinished:
+                done = sorted((snap.values.get("results") or {}).keys())
+                emit(L.Event("note", {"text": f"resuming the plan: {len(done)} task(s) already done "
+                                              f"({', '.join(done) or 'none'}), next {tasks[snap.values['idx']].id}"
+                                              if snap.values.get("idx", 0) < len(tasks) else "resuming: final tests"}))
+                final_state = app.invoke(None, config)
+            else:
+                if resume:
+                    emit(L.Event("note", {"text": "nothing to resume for this plan: starting it", "ok": False}))
+                saver.delete_thread(thread_of(plan_text))
+                final_state = app.invoke({}, config)
+            return final_state["report"]
+        except PlanPaused as exc:  # PLAN 16 RAM guard: stopped at the last checkpoint, nothing half-done
+            emit(L.Event("note", {"text": f"{exc}. Free some memory, then run the same command with --resume",
+                                  "ok": False}))
+            done = (app.get_state(config).values or {}).get("results") or {}
+            return {"tasks": done, "passed_tasks": sum(1 for v in done.values() if v.get("status") == "passed"),
+                    "total_tasks": len(tasks), "final_tests_passed": False, "final_tests": "", "needs_help": [],
+                    "branch": "", "commits": {}, "check_passes": [], "needs_env": {}, "seconds": 0,
+                    "tokens_in": 0, "tokens_out": 0, "engine": "langgraph", "resumed": bool(resume),
+                    "paused": str(exc)}
+    finally:
+        conn.close()

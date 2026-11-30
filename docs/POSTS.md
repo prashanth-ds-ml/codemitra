@@ -20,8 +20,36 @@ One image, ~200 words, no hype words.
 | 3 | v0.2 | Same model, five agents: the table | planned | - | - |
 | 4 | v0.3 | % solved on my GPU, and what the cloud cost for the rest | planned | - | - |
 | 5 | v1.0 | Article: method, results, honest limits | planned | - | - |
+| 6 | Stage 3 | My coding agent said "done" 12 times when it wasn't | draft | - | - |
 
 ## Drafts
+
+### Stage 3 · draft (2026-11-24) · "My coding agent said 'done' 12 times when it wasn't"
+
+My coding assistant, CodeMitra, runs on a 9B model. I gave it 23 tasks from written specs: features in 3 of my own
+projects plus small coding tasks. Each one was judged by hidden checks it never sees. Twice each.
+
+Score: 0.565 on both runs. That isn't the number that worried me.
+
+Of the 37 times it said "built", 12 were wrong (32%).
+
+The steps were right in every run: it wrote a test first, saw it fail, changed the code, ran the test again. So I
+read the failures. In almost every one, its own test tried only the example in my request.
+- I said "Feb 28 to Mar 1 should be 2 days". It tested exactly that. A whole leap year still came out as 365.
+- I said "parse '₹1,234.50'". 'INR 2,50,000.25' came back as 0.0.
+
+The test passed, the run stopped, and it said "done".
+
+Lesson: "the tests pass" means only as much as the tests. A small model writes the narrowest test that passes.
+
+The fix: before "done", it gets one extra round to test the inputs beyond the example. It also re-runs the checks
+of tasks it finished earlier, because one feature broke an earlier one. The rerun is next. I'll post the new
+number either way.
+
+[link] · Next: the same 9B with a stock agent on a public benchmark.
+
+Numbers: results/specbench/20261123-150739.jsonl, EVALS.md (Stage 3 baseline). Repeat 3 was not run (the laptop
+ran out of memory); the two repeats agree exactly. Update the post with the rerun before posting.
 
 ### v0.8.0 · draft (2026-11-14) · "I pasted a game spec and my assistant asked me 'should I start?' six times"
 

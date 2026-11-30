@@ -83,6 +83,34 @@ def scrub(text: str) -> str:
     return text
 
 
+def secret_spans(text: str) -> list[dict]:
+    """D-086 #9: secrets in text that is about to be SENT to a remote model, as PIIMiddleware matches
+    ({type, value, start, end}). Stricter than scrub(): only known token formats, Bearer values and env-style
+    UPPER_CASE assignments (.env lines), never code like `token = "abc"` in a test the model has to read."""
+    if not text:
+        return []
+    out: list[dict] = []
+    for pattern in _TOKEN_PATTERNS:
+        out += [{"type": "secret", "value": m.group(0), "start": m.start(), "end": m.end()}
+                for m in pattern.finditer(text)]
+    for m in _BEARER.finditer(text):
+        out.append({"type": "secret", "value": m.group(0)[len(m.group(1)):], "start": m.start() + len(m.group(1)),
+                    "end": m.end()})
+    for m in _ASSIGN.finditer(text):
+        if m.group(1).isupper() and _mask_assign(m) != m.group(0):
+            value = m.group(3).strip("\"'")
+            if value:
+                start = m.start(3) + (1 if m.group(3)[:1] in "\"'" else 0)
+                out.append({"type": "secret", "value": value, "start": start, "end": start + len(value)})
+    out.sort(key=lambda x: x["start"])
+    kept, end = [], -1
+    for x in out:  # overlapping matches (a token inside an assignment) count once
+        if x["start"] >= end:
+            kept.append(x)
+            end = x["end"]
+    return kept
+
+
 def scrub_obj(obj):
     """Scrub every string inside dicts/lists/tuples; blank values under secret-looking keys.
 

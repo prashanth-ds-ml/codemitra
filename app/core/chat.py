@@ -928,7 +928,8 @@ class ChatSession:
                     model=str(getattr(self.llm, "model", "") or ""), num_ctx=self.num_ctx,
                     code_version=runinfo.code_version(), ram_free_gb=runinfo.ram_free_gb(), role=self.role,
                     request_kind=self.request_kind, path=self.path, backend=self.backend_kind,
-                    thinking=self.thinking, notes_version=self._notes_version, files=self._start_files, **self.work)
+                    thinking=self.thinking, notes_version=self._notes_version, files=self._start_files,
+                    engine=core_loop.engine(), **self.work)  # D-086: which loop ran this turn
 
     def _end_facts(self, text: str, journal: list, *, last_test_ok: bool | None = None, stop_reason: str = "",
                    outcome: str = "") -> dict:
@@ -1706,6 +1707,9 @@ class ChatSession:
         return res
 
     def _turn(self, messages: list, res: TurnResult, max_steps: int) -> TurnResult:
+        if core_loop.engine() == "langgraph":  # D-086 phase 2: the same turn on a LangGraph graph + middleware
+            from app.core import chat_lc
+            return chat_lc.turn(self, messages, res, max_steps)
         self.approve_all = False
         self.ws.journal = res.journal
         self.ws.before_write = self._before_write

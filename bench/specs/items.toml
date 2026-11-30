@@ -1,0 +1,58 @@
+# Stage 3: the spec benchmark's project items (python -m bench.specbench). The skill tasks in
+# app/core/skill_tasks.py are added as one-task specs. A hidden check is bench/specs/hidden/<id>.py; a reference
+# solution is bench/specs/reference/<id>/ref.py (selftest only). split: "learn" items may guide fixes; "held_out"
+# items are only measured.
+# The bases in projects/ are snapshots (2026-11-23) of the demo projects: Trip_splitter (MIT, the author's own; the
+# Streamlit tests and db_app.py left out: they need Streamlit and a database), neon_chomp and brick-breaker (built
+# with CodeMitra in earlier runs; the manual pygame window script left out).
+
+[projects.trip]
+packages = ["typer", "toml", "pytest"]
+
+[projects.neon]
+packages = ["pygame", "pytest"]
+
+[projects.brick]
+packages = ["pygame", "pytest"]
+
+[[items]]
+id = "trip-summary"
+project = "trip"
+spec = "features/trip/F-001-trip-summary-export.md"
+split = "learn"
+
+[[items]]
+id = "trip-validate"
+project = "trip"
+spec = "features/trip/F-002-check-expenses.md"
+split = "learn"
+
+[[items]]
+id = "trip-shares"
+project = "trip"
+spec = "features/trip/F-003-unequal-shares.md"
+split = "held_out"
+
+[[items]]
+id = "neon-scores"
+project = "neon"
+spec = "features/neon/F-002-high-score-table.md"
+split = "learn"
+
+[[items]]
+id = "neon-reachable"
+project = "neon"
+spec = "features/neon/F-001-reachable-pellets.md"
+split = "held_out"
+
+[[items]]
+id = "brick-stats"
+project = "brick"
+spec = "features/brick/F-001-score-combos.md"
+split = "learn"
+
+[[items]]
+id = "brick-levels"
+project = "brick"
+spec = "features/brick/F-002-text-levels.md"
+split = "held_out"
