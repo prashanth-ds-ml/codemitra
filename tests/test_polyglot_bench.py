@@ -57,6 +57,7 @@ def test_the_run_refuses_the_real_home(tmp_path, monkeypatch, capsys):
     assert "never ~/.codemitra" in capsys.readouterr().out
 
 
+@needs_set
 def test_the_codemitra_arm_gets_aiders_instructions_and_reports_false_done(tmp_path, monkeypatch):
     """The CodeMitra arm (D-085): same instructions and tries as Aider; a try it called done but the hidden tests
     fail is a false "done"."""
