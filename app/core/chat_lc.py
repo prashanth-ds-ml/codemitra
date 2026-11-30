@@ -13,8 +13,8 @@ the turn runs as a `langchain.agents.create_agent` graph, and every step of the 
                      the tests after every change
 
 The chat binds and streams the model itself (the screen shows every token), so LangChain's model-call middleware
-(retry, limits) is not used here: its retries are the chat's own, which know about Kaggle. Chosen with
-CODEMITRA_ENGINE=langgraph, like the solve loop.
+(retry, limits) is not used here: its retries are the chat's own, which know about Kaggle. The only chat turn since
+D-090.
 """
 from __future__ import annotations
 

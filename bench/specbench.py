@@ -429,8 +429,6 @@ def _remote_ok(home: Path) -> str:
 
 def cmd_run(args) -> int:
     home = Path(args.home).resolve()
-    if getattr(args, "engine", ""):  # D-086: the build subprocess inherits it
-        os.environ["CODEMITRA_ENGINE"] = args.engine
     if getattr(args, "checklist", False):  # D-086 #10: measured on its own
         os.environ["CODEMITRA_CHECKLIST"] = "1"
     if home == (Path.home() / ".codemitra").resolve():
@@ -473,8 +471,8 @@ def cmd_run(args) -> int:
 
 
 def _engine() -> str:
-    from app.core.loop import engine
-    return engine()
+    from app.core.loop import ENGINE
+    return ENGINE
 
 
 def _version() -> str:
@@ -527,8 +525,6 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--split", default="", choices=["", "learn", "held_out"])
     r.add_argument("--resume", default="")
     r.add_argument("--work", default="")
-    r.add_argument("--engine", default="", choices=["", "classic", "langgraph"],
-                   help="the solve loop to measure (D-086); default: CODEMITRA_ENGINE, else langgraph")
     r.add_argument("--checklist", action="store_true",
                    help="turn on the tricky-inputs checklist before a spec task is done (D-086 #10)")
     rp = sub.add_parser("report")

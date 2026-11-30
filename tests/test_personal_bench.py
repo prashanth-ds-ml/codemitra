@@ -50,7 +50,6 @@ def test_make_keeps_only_bugs_the_tests_catch_and_hides_their_tests(project, tmp
 
 def test_a_task_is_graded_by_the_whole_suite_and_a_wrong_done_is_false_done(project, tmp_path, monkeypatch):
     from tests.test_engine_langgraph import Chat, tc
-    monkeypatch.setenv("CODEMITRA_ENGINE", "langgraph")
     tasks = B.make(str(project), seed=3, n=10, out=tmp_path / "out", work=tmp_path / "w")
     task = tasks[0]  # a bug the tests catch (a flipped `<` in clamp is not caught here, so make drops it)
     own = "import calc\n\n\ndef test_imports():\n    assert calc\n"

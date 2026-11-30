@@ -190,7 +190,7 @@ def codemitra_one(name: str, ws: Path, base_url: str, num_ctx: int, llm=None) ->
             break
         message = last + TEST_FAILURES.format(file_list=file_list)
     return {"tests_outcomes": outcomes, "claimed": claimed, "statuses": statuses, "duration": round(dur, 1),
-            "tokens_in": tokens_in, "tokens_out": tokens_out, "steps": steps, "engine": L.engine(),
+            "tokens_in": tokens_in, "tokens_out": tokens_out, "steps": steps, "engine": L.ENGINE,
             "false_done": [c and not o for c, o in zip(claimed, outcomes)],
             "detail": last[-600:] if not outcomes[-1] else ""}
 

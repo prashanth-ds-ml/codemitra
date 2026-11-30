@@ -8,6 +8,7 @@ again.
 
 | ID | Date | Fixes | Title | Files | Regression test | Result |
 |---|---|---|---|---|---|---|
+| F-177 | 2026-11-30 | E-182 | `SLOW_FRACTION` put back; every top-level and class-level line removed against `classic-baseline` checked to be old-loop code; the E-179 test hides only `langchain.agents` (None in sys.modules) | `app/core/chat.py`, `tests/test_engine_langgraph.py` | tests/test_status_bar.py::test_speed_comes_from_ollamas_timing_and_slow_is_relative_to_this_machine (failed without the fix) | fixed |
 | F-176 | 2026-11-26 | E-181 | The install command is built after `uv venv`, from `venv_python`, which refuses when the project has no .venv instead of falling back to this Python | `bench/personal.py` | tests/test_personal_bench.py::test_a_projects_packages_go_into_its_own_venv_never_this_python | fixed |
 | F-175 | 2026-11-25 | E-180 | The adapters were uninstalled and mcp 2.3.0 put back (`uv pip check` clean apart from the old langgraph-api pin); #7 stays on our own client (D-088) | dev venv only | tests/test_mcp.py (27 pass on mcp 2.3.0) | fixed |
 | F-174 | 2026-11-25 | E-179 | `loop.engine()` checks once that langchain + langgraph import; if not, the classic loop runs and one line on stderr names the reinstall command | `app/core/loop.py` | tests/test_engine_langgraph.py::test_without_langchain_installed_the_classic_loop_runs_with_one_note | fixed |

@@ -170,16 +170,6 @@ def test_step_limit(ws):
     assert res.status == "stopped" and "Step limit" in res.summary and model.calls == 4
 
 
-def test_old_tool_output_is_dropped_when_context_fills():
-    from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
-    msgs = [SystemMessage(content="s"), HumanMessage(content="u")]
-    for i in range(12):
-        msgs += [AIMessage(content="", tool_calls=[{"name": "t", "args": {}, "id": f"i{i}"}]),
-                 ToolMessage(content="big output " * 100, tool_call_id=f"i{i}")]
-    dropped = L._compact(msgs)
-    assert dropped == 8 and msgs[-1].content.startswith("big output")
-
-
 # ── the plan runner ──────────────────────────────────────────────────────────
 
 PLAN = textwrap.dedent("""\

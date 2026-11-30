@@ -22,10 +22,6 @@ Done when: `python -m pytest -q tests/test_two.py`
 """
 
 
-@pytest.fixture(autouse=True)
-def engine(monkeypatch):
-    monkeypatch.setenv("CODEMITRA_ENGINE", "langgraph")
-
 
 def _project(tmp_path):
     (tmp_path / "tests").mkdir()

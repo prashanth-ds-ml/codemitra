@@ -62,7 +62,6 @@ def test_the_codemitra_arm_gets_aiders_instructions_and_reports_false_done(tmp_p
     fail is a false "done"."""
     from langchain_core.messages import AIMessage
     from tests.test_engine_langgraph import Chat, tc
-    monkeypatch.setenv("CODEMITRA_ENGINE", "langgraph")
     name = "two-bucket"
     sol = P.files_of(name)["solution"][0]
     wrong = "def measure(bucket_one, bucket_two, goal, start_bucket):\n    return (1, 'one', 0)\n"

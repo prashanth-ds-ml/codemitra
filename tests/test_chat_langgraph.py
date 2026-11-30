@@ -11,10 +11,6 @@ from app.core import chat as C
 from tests.test_chat_core import Model, call, fake_hooks, msgs, project, tc
 
 
-@pytest.fixture(autouse=True)
-def engine(monkeypatch):
-    monkeypatch.setenv("CODEMITRA_ENGINE", "langgraph")
-
 
 def _rows(s):
     return [json.loads(x) for x in s.rec.path.read_text(encoding="utf-8").splitlines()]

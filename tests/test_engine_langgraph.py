@@ -56,23 +56,16 @@ def _ws(tmp_path, code="def f():\n    return 1\n"):
     return T.Workspace(tmp_path, test_command="python -m pytest -q tests")
 
 
-@pytest.fixture(autouse=True)
-def engine(monkeypatch):
-    monkeypatch.setenv("CODEMITRA_ENGINE", "langgraph")
-
 
 def _rows(p):
     return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()]
 
 
-def test_the_engine_is_chosen_by_the_environment_and_langgraph_is_the_default(monkeypatch):
-    assert L.engine() == "langgraph"
+def test_langgraph_is_the_only_engine_and_the_switch_is_gone(monkeypatch):
+    """D-090: the classic loop is removed; an old CODEMITRA_ENGINE=classic in someone's shell changes nothing."""
+    assert L.ENGINE == "langgraph" and not hasattr(L, "engine")
     monkeypatch.setenv("CODEMITRA_ENGINE", "classic")
-    assert L.engine() == "classic"
-    monkeypatch.setenv("CODEMITRA_ENGINE", "nonsense")
-    assert L.engine() == "langgraph"
-    monkeypatch.delenv("CODEMITRA_ENGINE")
-    assert L.engine() == "langgraph"
+    assert L._lc("engine_lc").__name__ == "app.core.engine_lc"
 
 
 def test_a_real_chat_model_edits_through_langgraphs_tool_node_and_passes(tmp_path):
@@ -244,21 +237,18 @@ def test_the_summary_call_is_traced_with_a_timeout_model(tmp_path):
     assert any(t.get("kind") == "call" and t.get("purpose") == "compact" for t in traces)
 
 
-def test_without_langchain_installed_the_classic_loop_runs_with_one_note(tmp_path, monkeypatch, capsys):
-    """E-179: `codemitra update` pulls the code; the new packages need a reinstall the user may not have done."""
-    monkeypatch.setattr(L, "_LANGGRAPH", False)
-    monkeypatch.setattr(L, "_WARNED", False)
-    assert L.engine() == "classic" and L.engine() == "classic"
-    err = capsys.readouterr().err
-    assert err.count("classic loop runs") == 1 and "uv tool install --reinstall" in err
-    ws = _ws(tmp_path, code="def f():\n    return 2\n")
-    rec = tmp_path / "r.jsonl"
-    res = L.solve("check it", ws, Chat(script=[AIMessage(content="", tool_calls=[tc("run_tests", 0)])], seen=[]),
-                  record_path=rec)
-    assert res.status == "passed" and _rows(rec)[0]["engine"] == "classic"
+def test_without_langchain_installed_codemitra_says_what_to_run(tmp_path, monkeypatch):
+    """E-179 / D-090: `codemitra update` pulls the code; the new packages need a reinstall the user may not have done.
+    With no classic loop left to fall back to, the error names the command instead of a traceback."""
+    import sys
+    ws, model = _ws(tmp_path), Chat(script=[], seen=[])
+    monkeypatch.setitem(sys.modules, "langchain.agents", None)  # None in sys.modules: the import fails
+    monkeypatch.delitem(sys.modules, "app.core.engine_lc", raising=False)
+    with pytest.raises(RuntimeError, match="uv tool install --reinstall"):
+        L.solve("check it", ws, model)
 
 
-def test_the_model_gets_the_same_tool_json_on_both_engines():
+def test_the_model_gets_exactly_the_tool_json_the_prompt_budget_measures():
     """The prompt budget (CI) measures CodeMitra's specs; the new engine must send exactly those."""
     from langchain_core.utils.function_calling import convert_to_openai_tool
     from types import SimpleNamespace

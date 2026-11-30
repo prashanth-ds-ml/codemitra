@@ -258,7 +258,7 @@ def solve_task(task: dict, ws: Path, llm=None, num_ctx: int = 65536) -> dict:
     claimed = res.status == "passed"
     return {"id": task["id"], "project": task["project"], "split": task["split"], "status": res.status,
             "claimed": claimed, "passed": passed, "false_done": claimed and not passed, "steps": res.steps,
-            "tokens": res.tokens_in + res.tokens_out, "seconds": round(time.time() - t0), "engine": L.engine(),
+            "tokens": res.tokens_in + res.tokens_out, "seconds": round(time.time() - t0), "engine": L.ENGINE,
             "kind": task["site"]["kind"], "detail": detail[:400]}
 
 

@@ -1,7 +1,6 @@
 """D-086 #10: the tricky-inputs checklist before a spec task is done (off unless CODEMITRA_CHECKLIST=1)."""
 import json
 
-import pytest
 from langchain_core.messages import AIMessage
 
 from app.core import finish_gate as FG
@@ -15,10 +14,6 @@ MORE1 = "\n\ndef test_spaces():\n    assert parse_price(' 99 ') == 99.0\n"
 MORE2 = ("\n\ndef test_big():\n    assert parse_price('1,00,000') == 100000.0\n\n\n"
          "def test_zero():\n    assert parse_price('0') == 0.0\n")
 
-
-@pytest.fixture(autouse=True)
-def engine(monkeypatch):
-    monkeypatch.setenv("CODEMITRA_ENGINE", "langgraph")
 
 
 def _rows(p):
