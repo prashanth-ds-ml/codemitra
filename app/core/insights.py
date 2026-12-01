@@ -650,7 +650,7 @@ def _why_out(turn: Turn, calls: list[dict]) -> str:
     if turn.verdict == "good":
         return ""  # your 👍 makes it usable even without tests (user, 2026-11-07), marked untested in the export
     if turn.outcome not in USABLE_OUTCOMES:
-        return {"answered": "no tests run", "tests_failed": "tests failed", "stopped_by_user": "stopped by you",
+        return {"answered": "no tests run", "untested": "no test covers the change", "tests_failed": "tests failed", "stopped_by_user": "stopped by you",
                 "interrupted": "interrupted", "error": "error"}.get(turn.outcome, turn.outcome or "unknown")
     return ""
 

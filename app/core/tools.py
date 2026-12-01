@@ -599,6 +599,40 @@ def has_tests(root: Path, max_depth: int = 4) -> bool:
     return False
 
 
+def _test_files(root: Path, max_depth: int = 4) -> list[Path]:
+    out = []
+    for d, dirs, names in os.walk(root):
+        rel = Path(d).relative_to(root)
+        if len(rel.parts) >= max_depth:
+            dirs[:] = []
+        dirs[:] = [x for x in dirs if x not in _TEST_SKIP and not x.startswith(".")]
+        out += [Path(d) / n for n in names if n.endswith(".py") and (n.startswith("test_") or n.endswith("_test.py"))]
+    return out
+
+
+_NOT_COVERABLE = {"__init__.py", "conftest.py", "setup.py", "__main__.py"}
+
+
+def uncovered(root: Path, changed: list[str], max_depth: int = 4) -> list[str]:
+    """E-186: the changed Python files (not tests) that no test file names, as import or word. A passing run says
+    nothing about them: in a live chat, problems 2-5 were "passed" by problem 1's test. `changed`: paths relative to
+    `root`; returns those uncovered, in order."""
+    root = Path(root)
+    code = [c for c in dict.fromkeys(changed) if c.lower().endswith(".py")
+            and Path(c).name not in _NOT_COVERABLE and not Path(c).name.startswith("test_")
+            and not c.lower().endswith("_test.py")]
+    if not code:
+        return []
+    texts = []
+    for f in _test_files(root, max_depth):
+        try:
+            texts.append(f.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+    blob = "\n".join(texts)
+    return [c for c in code if not re.search(rf"\b{re.escape(Path(c).stem)}\b", blob)]
+
+
 _PROJECT_MARKS = ("pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini", "conftest.py", "tests", "test")
 
 

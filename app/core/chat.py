@@ -75,15 +75,14 @@ library, tool or technology that is not part of this project (qwen3.5, pandas, O
 what you know. A WhatsApp or chat message: no Subject line and no Markdown; WhatsApp bold is *one star*."""
 
 # D-071 one CodeMitra: one conversational loop; the model decides whether to talk, look or change (all tools offered)
-ONE_PROMPT ="""You are CodeMitra, the user's thinking partner and coder, running on their own machine, in their project
+ONE_PROMPT ="""You are CodeMitra, the user's coding partner, running on their own machine, in their project
 folder (its files are listed below).
 
-Talk like a person and react to what the user actually said. Most messages are conversation: greetings,
-thinking out loud, ideas, choices, opinions, questions: answer those directly. Format every answer in Markdown so it reads well in the terminal: **bold** for the key point, `code` for
-names, files and commands, numbered steps, bullet lists, a table for a comparison, and short ## headings
-when an answer has several parts. When the user is
-deciding or an idea is still open, end with one short question that helps them decide. In small talk, do not bring
-up the project. """ + PARTNER + """
+Talk like a person and react to what the user actually said; short and plain, no emojis or filler. Most messages are conversation: greetings,
+thinking out loud, ideas, choices, opinions, questions: answer those directly. Format answers in Markdown: **bold** for the key point, `code` for names and
+files, lists, a table to compare, short ## headings for an answer with parts. Only when the user is
+deciding or an idea is still open, end with one short question that helps them decide.
+Work asked for or agreed to: do it, never just describe it; pick small details yourself and say which. Several items: do them in order, each with its own test, without waiting for a yes. In small talk, do not bring up the project. """ + PARTNER + """
 
 A message that names something in this project (a file, a folder, or a part such as the game, the API, the tests)
 is about this project, even if the words could mean something else in general: look at the code before you answer.
@@ -135,15 +134,14 @@ def project_outline(root: Path, max_files: int = OUTLINE_MAX_FILES) -> str:
 # D-071 phased (decide, then act): the first call has no real tools, only these three phase switches; the model
 # answers in text (talk) or picks a phase, and only then gets that phase's tools (A/B 2026-11-11: with every tool
 # from the first step, a 9B built a whole app from "either the snake game or a web app").
-PHASED_PROMPT = """You are CodeMitra, the user's thinking partner and coder, running on their own machine, in their project
+PHASED_PROMPT = """You are CodeMitra, the user's coding partner, running on their own machine, in their project
 folder (its files are listed below).
 
-Talk like a person and react to what the user actually said. Most messages are conversation: greetings,
-thinking out loud, ideas, choices, opinions, general questions: answer those yourself, directly. Format every answer in Markdown so it reads well in the terminal: **bold** for the key point, `code` for
-names, files and commands, numbered steps, bullet lists, a table for a comparison, and short ## headings
-when an answer has several parts.
-When the user is deciding or an idea is still open, end with one short question that helps them decide. In small
-talk, do not bring up the project. """ + PARTNER + """
+Talk like a person and react to what the user actually said; short and plain, no emojis or filler. Most messages are conversation: greetings,
+thinking out loud, ideas, choices, opinions, general questions: answer those yourself, directly. Format answers in Markdown: **bold** for the key point, `code` for names and
+files, lists, a table to compare, short ## headings for an answer with parts.
+Only when the user is deciding or an idea is still open, end with one short question that helps them decide.
+Work asked for or agreed to: do it, never just describe it; pick small details yourself and say which. Several items: do them in order, each with its own test, without waiting for a yes. In small talk, do not bring up the project. """ + PARTNER + """
 
 You have no file tools until you choose a phase. The phases are your own switches: never name them to the user
 (say "I'll look at the code", not "look_at_code"). Choose one only when the message needs it:
@@ -157,8 +155,7 @@ You have no file tools until you choose a phase. The phases are your own switche
   pasted a spec, PRD or requirements for something to build (plan what it describes; do not just comment on it).
 When the user says yes or go ahead to work you offered, start it now with its phase. Never ask the same question
 twice.
-Deciding between options, opinions and ideas are conversation: answer them yourself. But ideas or opinions about
-this project's code (make the game harder, improve the API, review it) need look_at_code first.
+Ideas or opinions about this project's code (make the game harder, improve the API, review it) need look_at_code first.
 """ + SELF_AND_TECH + """
 
 A mail or message the user wants drafted: you write it FOR the user, as the user, never as CodeMitra. A mail has a
@@ -352,6 +349,31 @@ def promised(text: str) -> str:
 
 def promises_action(text: str) -> bool:
     return bool(promised(text))
+
+
+# E-187 (live chat 2026-12-01, practice problems 6-8): "complete all the remaining 1 by 1 by yourself"; each turn did
+# one problem, tested it, answered "Now moving to Problem 7 (Fibonacci Nth Term)..." and the turn ended there, three
+# times. An answer that ends by moving on to the next item is not an end: the change phase goes on
+_NEXT_ITEM = re.compile(r"\b(moving|continuing|proceeding)\s+(on\s+)?(to|with)\b|\b(going|carrying)\s+on\s+(to|with)\b"
+                        r"|\bnext\s*(up)?\s*[:-]"
+                        r"\s*\w|\bon to (the next|problem|task|item|step|part|file)\b|\bstarting (on\s+)?(the next|"
+                        r"problem|task|item|step|part)\b", re.IGNORECASE)
+CONTINUE_NOTE = ("[CodeMitra: you wrote \"{said}\" and stopped. Go on now with the tools: do that item with its own "
+                 "test and run the tests, then the next, in order. Answer in text only when all are done or you are "
+                 "stuck.]")
+MAX_CONTINUES = 12
+
+
+def announced_next(text: str) -> str:
+    """E-187: the sentence at the end of an answer that moves on to the next item ("Continuing to Problem 9..."), or
+    ""; never when the answer ends with a question to the user."""
+    tail = _MARKDOWN.sub("", text or "").strip()
+    if not tail or tail.rstrip().endswith("?"):
+        return ""
+    for sentence in [s for s in re.split(r"(?<=[.!])\s+|\n", tail[-300:]) if s.strip()][-2:]:
+        if _NEXT_ITEM.search(sentence):
+            return sentence.strip()
+    return ""
 
 
 def asks_only(text: str) -> bool:
@@ -594,6 +616,8 @@ def turn_outcome(res) -> str:
     if res.stopped:
         return "stopped_by_user" if "esc" in (res.stop_reason or "") else "stopped"
     if res.tests_run:
+        if res.last_test_ok and getattr(res, "uncovered", None):
+            return "untested"  # E-186: the tests passed, but none of them covers a changed file
         return "tests_passed" if res.last_test_ok else "tests_failed"
     return "answered"
 
@@ -765,6 +789,7 @@ class TurnResult:
     unverified: list = field(default_factory=list)  # E-110: claims no tool result of the turn backs
     switch_to: str = ""  # E-114: the phase a phase handed over to (look -> change / plan)
     plan_goal: str = ""  # Stage 2.1: the request goes to the real planner and step runner (main runs it)
+    uncovered: list = field(default_factory=list)  # E-186: changed code files no test names (passed = unchecked)
 
 
 def _merged(first: TurnResult, then: TurnResult) -> TurnResult:
@@ -786,6 +811,9 @@ class ChatSession:
         self.harness = harness if harness is not None else H.load()
         self.ws = T.Workspace(Path(workspace), read_only=())  # in the chat the user may ask for test edits
         self.read_outside = True  # must-have 12; off for score runs (nobody to ask)
+        # I-41: .codemitra/memory.md kept after work turns (the terminal chat turns it on; tests and score runs
+        # leave it off). memory_llm: () -> the model for the one short "Where we are" call
+        self.keep_memory, self.memory_llm = False, None
         self.ws.before_read_outside = self._before_read_outside  # must-have 12 (every path, explain included)
         self.ws.spill_dir = self.ws.root / ".codemitra" / "output"
         # every step of every turn, scrubbed, one file per day: follow a session live, replay it later (D-022)
@@ -958,6 +986,8 @@ class ChatSession:
                 last_run = max((i for i, n in enumerate(kinds) if n in ("run_tests", "run_command")), default=-1)
                 self.last_evidence = EV.report(rows, tools_run, found, args_of=runs,
                                                has_tests=T.has_tests(self.ws.root),
+                                               uncovered=T.uncovered(self.ws.root, [r["rel"] for r in rows
+                                                                                   if r.get("via") != "command"]),
                                                ran_after_last_change=last_run > last_change or last_change < 0)
                 if self.last_evidence:
                     self.rec.write("evidence", turn=self.turn_no, text=self.last_evidence)
@@ -1042,6 +1072,35 @@ class ChatSession:
         return (f"[CodeMitra: we are working on {self.focus}/ (the project changed or named last). Read and change "
                 f"files there; {', '.join(o + '/' for o in others[:4])} are other projects: touch them only if the "
                 "user names them.]")
+
+    def _remember_asked(self, user: str) -> None:
+        """I-41: "remember that I use uv" is saved by code, not left to the model."""
+        if not self.keep_memory:
+            return
+        from app.core import project_memory as PM
+        fact = PM.asked_to_remember(user)
+        if fact:
+            try:
+                self.rec.write("remembered", turn=self.turn_no, fact=fact,
+                               saved=PM.remember(self.ws.root, fact, "auto")[:200])
+            except OSError:
+                pass
+
+    def _keep_memory(self, res: TurnResult, user: str, outcome: str, where: bool = True) -> None:
+        """I-41: after a turn that changed files, the Files lines (from the record) and, with one short model call,
+        "Where we are". Never breaks a turn."""
+        if not (self.keep_memory and res.journal):
+            return
+        from app.core import project_memory as PM
+        try:
+            PM.record_files(self.ws.root, [e["path"] for e in res.journal], outcome)
+            if where and self.memory_llm is not None:
+                llm = self.memory_llm() if self.backend_kind == "laptop" else self.llm
+                with self.hooks.working("Updating project memory"):
+                    ok = PM.update_where(self.ws.root, llm, user, res.text or "", self._turn_facts(res))
+                self.rec.write("memory", turn=self.turn_no, where_updated=ok)
+        except Exception as exc:  # noqa: BLE001
+            self.rec.write("memory", turn=self.turn_no, error=f"{type(exc).__name__}: {exc}"[:300])
 
     def _turn_facts(self, res: TurnResult) -> str:
         """What this turn really did, from its tool results: files changed, refused changes, the last test run."""
@@ -1411,6 +1470,26 @@ class ChatSession:
             budget = self.harness.limit(phase["budget"]) if phase["budget"] else 1
             more = self._turn(messages, TurnResult(journal=acted.journal), budget)
             acted = _merged(acted, more)
+        return self._continue_items(messages, acted, user)
+
+    def _continue_items(self, messages: list, acted: TurnResult, user: str) -> TurnResult:
+        """E-187: the change phase answered "Now moving to Problem 7..." after a change whose tests did not fail: it
+        goes on in the same turn, one round per item, until it answers without moving on, stops changing files, a
+        test fails, the user stops it, or MAX_CONTINUES rounds."""
+        rounds, seen, progressed = 0, len(acted.journal), bool(acted.journal)
+        while (rounds < MAX_CONTINUES and self.last_phase == "make_change" and progressed and not acted.stopped
+               and not acted.remote_gone and acted.last_test_ok is not False and not asks_only(user)):
+            said = announced_next(acted.text)
+            if not said:
+                break
+            rounds += 1
+            self.rec.write("continue", turn=self.turn_no, step=acted.steps, round=rounds, said=said[:200])
+            self.allowed_tools, self._gate_done = PHASES["make_change"]["tools"], set()
+            messages.append(HumanMessage(content=CONTINUE_NOTE.format(said=said[:200])))
+            more = self._turn(messages, TurnResult(journal=acted.journal),
+                              self.harness.limit(PHASES["make_change"]["budget"]))
+            acted = _merged(acted, more)
+            progressed, seen = len(acted.journal) > seen, len(acted.journal)
         return acted
 
     def _finish_gate(self, text: str, res: TurnResult, step: int) -> str:
@@ -1551,8 +1630,14 @@ class ChatSession:
         self.turn_tools.append(("run_tests", ok, out))
         self._tool_row(step, "run_tests", {"folder": folder} if folder else {}, ok, out, after_change=True)
         self._last_auto = (out, ok)
+        res.uncovered = T.uncovered(self.ws.root, self._turn_changed(res))
         if ok:
             self._test_fails = 0
+            if res.uncovered:  # E-186: a passing run that tests none of the changed files checked nothing
+                names = ", ".join(f"`{u}`" for u in res.uncovered[:3])
+                return (f"[CodeMitra: the tests ran after your change and passed ({summary}), but no test covers "
+                        f"{names}, so that change is untested. Write a test for it with the expected results and "
+                        "run it, or tell the user plainly that it is untested. Never call it tested or passed.]")
             return (f"[CodeMitra: the tests ran after your change and passed ({summary}). When you are done, tell the "
                     "user what you changed and this result.]")
         self._test_fails += 1
@@ -1563,6 +1648,16 @@ class ChatSession:
         return (f"[CodeMitra: the tests ran after your change and failed ({summary}). Round {self._test_fails} of "
                 f"{rounds}. The failures:\n{out.strip()[:1500]}\nRead the failing line, fix the cause, and the tests "
                 "run again after your next change.]")
+
+    def _turn_changed(self, res: TurnResult) -> list[str]:
+        """The files this turn wrote, relative to the workspace (E-186)."""
+        out = []
+        for e in res.journal:
+            try:
+                out.append(Path(e["path"]).resolve().relative_to(self.ws.root.resolve()).as_posix())
+            except (KeyError, ValueError, OSError):
+                continue
+        return out
 
     def _nothing_to_read(self, name: str, out: str) -> str:
         """E-124 (first practice run: 2 of 20 tasks): asked to write solution.py in an empty folder, the model chose to
@@ -1655,6 +1750,7 @@ class ChatSession:
         self._test_fails, self._no_tests_said, self._last_auto = 0, False, None
         self._check_corrections(of_turn=self.turn_no - 1)  # attributed to the turn they correct
         self.rec.write("turn_start", **self._start_row(str(user)))
+        self._remember_asked(str(user))
         try:
             res = (body or self._turn)(messages, res, max_steps)
         except RemoteGone as exc:  # D-062 B3: not the model's failure; the chat switches to the laptop and reports
@@ -1668,6 +1764,7 @@ class ChatSession:
                            **self._end_facts("", res.journal, last_test_ok=res.last_test_ok,
                                              stop_reason=res.stop_reason, outcome="kaggle_ended"))
             self._remember_left(res.journal)
+            self._keep_memory(res, str(user), "kaggle_ended")
             self.turn_log.append({"no": self.turn_no, "user": str(user)[:300], "outcome": "kaggle_ended",
                                   "files": [e["path"] for e in res.journal]})
             return res
@@ -1683,6 +1780,7 @@ class ChatSession:
             if isinstance(exc, KeyboardInterrupt):
                 self.signal("interrupt", steps=res.steps)
             self._remember_left(res.journal)
+            self._keep_memory(res, str(user), "interrupted", where=False)
             raise
         claims = grounding.unbacked(res.text, self.turn_tools, changed=bool(res.journal)) if res.text else []
         if claims:  # E-110: a "confirmed" / "tests pass" no tool result of this turn backs
@@ -1701,6 +1799,7 @@ class ChatSession:
                        **self._end_facts(res.text or "", res.journal, last_test_ok=res.last_test_ok,
                                          stop_reason=res.stop_reason, outcome=turn_outcome(res)))
         self._remember_left(res.journal)
+        self._keep_memory(res, str(user), turn_outcome(res))
         self.turn_log.append({"no": self.turn_no, "user": str(user)[:300], "outcome": turn_outcome(res),
                               "files": [e["path"] for e in res.journal]})
         self._last_answer_text, self._last_did_work = res.text or "", bool(res.journal or res.tests_run)

@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 MAX_CHARS = 2500
-OUTCOMES = {"tests_passed": "✓ tests passed", "tests_failed": "✗ tests failed", "answered": "answered",
+OUTCOMES = {"tests_passed": "✓ tests passed", "untested": "? passed, but no test covers the change", "tests_failed": "✗ tests failed", "answered": "answered",
             "stopped": "stopped", "stopped_by_user": "stopped by you", "interrupted": "interrupted",
             "error": "error", "kaggle_ended": "cut off: Kaggle ended"}
 SKIP = {".git", ".venv", "venv", "node_modules", "__pycache__", ".codemitra", ".mitra"}

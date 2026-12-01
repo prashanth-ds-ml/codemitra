@@ -87,7 +87,7 @@ select{background:var(--panel);color:var(--text);border:1px solid var(--line)}
 .t8{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
 """
 
-_OUTCOME_CLS = {"tests_passed": "ok", "answered": "", "passed": "ok", "tests_failed": "bad", "failed": "bad",
+_OUTCOME_CLS = {"tests_passed": "ok", "untested": "bad", "answered": "", "passed": "ok", "tests_failed": "bad", "failed": "bad",
                 "stopped_by_user": "bad", "interrupted": "bad", "error": "bad", "stopped": "bad"}
 
 

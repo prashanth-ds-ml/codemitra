@@ -67,7 +67,7 @@ def test_the_score_runs_one_codemitra_through_converse(tmp_path):
     out = S.run_behaviour(r, only={"B1_hello"})
     assert [(c.id, c.passed) for c in out] == [("B1_hello", True)]
     assert m.tool_names                                                          # tools offered, none used
-    assert r.system().content.startswith("You are CodeMitra, the user's thinking partner")
+    assert r.system().content.startswith("You are CodeMitra, the user's coding partner")
 
 
 def test_one_codemitra_in_the_real_chat_loop(harness, capsys):  # noqa: F811
@@ -164,3 +164,12 @@ def test_project_outline_lists_the_folder(tmp_path):
     (tmp_path / "serve.py").write_text("x", encoding="utf-8")
     out = C.project_outline(tmp_path)
     assert out.endswith("Files: serve.py, snake/game.py") and ".git" not in out
+
+
+def test_both_chat_prompts_share_the_coding_partner_rules():
+    """D-092: the phased and the one-loop chat get the same work and tone rules, so their A/B measures the design."""
+    for p in (C.PHASED_PROMPT, C.ONE_PROMPT):
+        assert "the user's coding partner" in p and "thinking partner" not in p
+        assert "no emojis or filler" in p
+        flat = " ".join(p.split())
+        assert "without waiting for a yes" in flat and "Only when the user is deciding" in flat

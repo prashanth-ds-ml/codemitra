@@ -251,6 +251,16 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   - Public layer: the stock Aider arm ran (6/34). The CodeMitra arm is built (`bench/polyglot.py --arm codemitra`, `bench/configs/codemitra-polyglot.toml`) but not run yet.
   - Personal layer: built (`bench/personal.py make|run|report`). The first round on trip gave 2 tasks, but it ran with the E-184 bytecode-cache bug (same-size bugs dropped as "not caught"); to be made again (EVALS).
 - **I-37 Spec-driven development** (user, 2026-11-17: features, their test cases and must-haves written down, and counted: "how many features, how many tasks"). Plan: [SPEC_DRIVEN.md](SPEC_DRIVEN.md). S0 first: the D-065 planner and step runner are reached only by `/plan` since v0.7.0 (0 uses in real logs); a bigger build in the default chat gets a chat-text plan and "yes" starts the free-form change phase (E-125/E-126's path). Then a spec layer (features, acceptance criteria with checks, stable IDs), linked task records (replaces the separate I-32 estimate, §15 Phase 1), `codemitra status`, reading Spec Kit / Kiro files, measured with §15. ~5-7 days. Impact: high (small models do best on one feature, one task, its checks). Waiting for the user's go.
+- **I-40 One behaviour contract for the chat and the solve loop** (user, 2026-11-30, after a live chat on the
+  installed 0.8.9: 5 practice problems "solved, 0 errors, all tests passed", but only problem 1 had a test; it asked
+  questions after "yes"; small talk and emojis). The contract: (1) evidence before claims: "passed" only when a test
+  covers the changed file; (2) coding work in the chat goes through the strict path (planner, checks, finish gate);
+  (3) multi-step work becomes a plan with a tracker built from the records, never counts the model makes up; (4) act,
+  don't ask, once a plan is agreed; (5) short, plain, engineer tone; (6) say limits up front (RAM, no tests, unsure).
+  Much of it exists since Stage 2 (2.1 planner routing, 2.6 evidence report, 1.5 claim verdicts); the plan is to
+  measure the baseline on a fixed chat scenario (the 12-problem practice file) first, then close the gaps one at a
+  time, each measured. Design note: [ONE_AGENT.md](ONE_AGENT.md) (one agent, two modes; no phases; todo list from the records; MCP tools direct). The coverage gap (a changed code file no test imports counts as tested) is a bug in the
+  baseline too: `chat._test_after_change` and `evidence.not_checked`. Waiting for the user's go.
 
 ## Later (not milestones)
 Data pack, CodeMitra as an MCP server, debug-brief experiment, escalation ladder,

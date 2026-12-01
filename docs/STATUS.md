@@ -4,6 +4,19 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-11-30 (later): CodeMitra as one simple coding partner (I-40, [ONE_AGENT.md](ONE_AGENT.md), D-092).**
+- **Found in your live chat:** the installed 0.8.9 reported practice problems 2-5 "solved, all tests passed" when only
+  problem 1 had a test (E-186, in the baseline too). It also asked questions after "yes" and talked like a "thinking
+  partner".
+- **Built:**
+  - E-186 fixed (a pass counts only when a test names the changed file);
+  - both chat prompts made a coding partner (D-092, 2,627 of 3,000 tokens);
+  - `bench/chatscenario.py`, the practice file as a fixed scenario through the real chat loop.
+- **Designed, not built:** one agent with two modes (interactive / unattended), no phases, a todo list from the
+  records, MCP tools shown directly.
+- **Next:** step 1 on Kaggle: `python -m bench.chatscenario run --arch phased one --repeats 3 --home <s3home>` (about
+  3 GPU h), then the refactor steps, each measured.
+
 **2026-11-30: one engine, one model, one baseline (D-089, D-090, D-091).**
 - **One model:** every role defaults to qwen3.5:latest; deepseek-r1:8b is out, and the model-screen items X4 and 14f are dropped.
 - **Committed (local, not pushed):** b367ea4 = everything up to here with both engines (1,535 tests on each).

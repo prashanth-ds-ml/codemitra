@@ -98,7 +98,8 @@ def _summary(first: str, out: str) -> str:
 
 
 def not_checked(rows: list[dict], tools: list[tuple[str, bool, str]], claims: list[dict], *,
-                has_tests: bool = True, ran_after_last_change: bool = True) -> list[str]:
+                has_tests: bool = True, ran_after_last_change: bool = True,
+                uncovered: list[str] | None = None) -> list[str]:
     out = []
     changed = [r for r in rows if r.get("via") != "command"]
     if changed and not ran_after_last_change:
@@ -111,6 +112,8 @@ def not_checked(rows: list[dict], tools: list[tuple[str, bool, str]], claims: li
         out.append("this project has no tests: the change is untested")
     elif changed and not tests and ran_after_last_change:
         out.append("no tests ran this turn")
+    if has_tests and uncovered:  # E-186: the tests ran, but none of them names this file
+        out.append(", ".join(f"`{u}`" for u in uncovered[:3]) + " has no test that covers it: untested")
     plain = [r.get("rel", "") for r in changed if not str(r.get("rel", "")).lower().endswith(CODE_EXT)
              and not _is_test(str(r.get("rel", "")))]
     if plain:
@@ -124,7 +127,7 @@ def not_checked(rows: list[dict], tools: list[tuple[str, bool, str]], claims: li
 
 
 def report(rows: list[dict], tools: list[tuple[str, bool, str]], claims: list[dict], *, args_of=None,
-           has_tests: bool = True, ran_after_last_change: bool = True) -> str:
+           has_tests: bool = True, ran_after_last_change: bool = True, uncovered: list[str] | None = None) -> str:
     """The Markdown block for the end of a change turn ("" when nothing changed and nothing ran)."""
     if not rows and not any(n in ("run_tests", "run_command") for n, _, _ in tools):
         return ""
@@ -134,6 +137,7 @@ def report(rows: list[dict], tools: list[tuple[str, bool, str]], claims: list[di
         lines.append(f"- Changed: {ch}")
     ran = ran_line(tools, args_of)
     lines.append(f"- Ran: {ran}" if ran else "- Ran: nothing")
-    gaps = not_checked(rows, tools, claims, has_tests=has_tests, ran_after_last_change=ran_after_last_change)
+    gaps = not_checked(rows, tools, claims, has_tests=has_tests, ran_after_last_change=ran_after_last_change,
+                       uncovered=uncovered)
     lines.append("- Not checked: " + ("; ".join(gaps) if gaps else "nothing left open that CodeMitra can see"))
     return "\n".join(lines)

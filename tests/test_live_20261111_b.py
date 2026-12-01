@@ -131,7 +131,7 @@ def test_start_up_gets_one_line_naming_changed_files(tmp_path):
 
 def test_answers_are_formatted_and_mail_drafts_stay_plain():
     for prompt in (C.PHASED_PROMPT, C.ONE_PROMPT):
-        assert "Format every answer in Markdown" in prompt and "Never use headings" not in prompt
+        assert "Format answers in Markdown" in prompt and "Never use headings" not in prompt
         assert "plain text" in prompt and "no Markdown" in prompt          # a mail is copied into a mail
     case = {"expect": "talk", "max_words": 60}
     assert S.check_behaviour(case, "## Short\nFine, **thanks**! What's next?", None, tools=[], changed=[]) == ""

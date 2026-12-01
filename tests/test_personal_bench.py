@@ -110,3 +110,22 @@ def test_a_projects_packages_go_into_its_own_venv_never_this_python(tmp_path, mo
     assert ".venv" in target and target != sys.executable
     with pytest.raises(RuntimeError, match="refusing to install"):
         B.venv_python(tmp_path / "nowhere")
+
+
+def test_a_run_stops_when_its_remote_does_not_answer_never_falls_back_to_this_machine(tmp_path, monkeypatch, capsys):
+    """E-185: a dead Kaggle address would have sent the task to this laptop's Ollama, unmarked in the numbers."""
+    from types import SimpleNamespace
+    from app import config, remote
+    tasks = tmp_path / "tasks"
+    tasks.mkdir()
+    (tasks / "tasks.json").write_text(json.dumps([{"id": "t1", "split": "learn"}]), encoding="utf-8")
+    monkeypatch.setattr(config, "load", lambda: {"remote": True})
+    monkeypatch.setattr(remote, "active", lambda: {"url": "http://kaggle.invalid"})
+    monkeypatch.setattr(remote, "probe", lambda url, timeout=20: ([], "connection refused"))
+    ran = []
+    monkeypatch.setattr(B.subprocess, "run", lambda *a, **k: ran.append(a))
+    monkeypatch.setattr(B, "RESULTS", tmp_path / "results")
+    code = B.cmd_run(SimpleNamespace(home=str(tmp_path / "home"), tasks=str(tasks), only="", resume="",
+                                     work=str(tmp_path / "w"), wall=60))
+    assert code == 3 and not ran
+    assert "stopped before t1: the remote does not answer" in capsys.readouterr().out

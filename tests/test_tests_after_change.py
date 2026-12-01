@@ -179,3 +179,49 @@ def test_done_with_an_honest_untested_caveat_elsewhere_is_not_flagged():
             "this change is untested.")
     assert G.unbacked(text, [], changed=True) == []
     assert G.unbacked("Done. I changed snake/game.py:13.", [], changed=True)            # no caveat: flagged
+
+
+def _practice(tmp_path):
+    """The live chat of 2026-11-30: problem 1 has a test, problem 2 was written without one."""
+    (tmp_path / "problem_01_sum.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+    (tmp_path / "test_problem_01.py").write_text(
+        "from problem_01_sum import add\n\n\ndef test_add():\n    assert add(1, 2) == 3\n", encoding="utf-8")
+    (tmp_path / "problem_02_even.py").write_text("def is_even(n):\n    return n % 2 == 0\n", encoding="utf-8")
+
+
+def test_a_pass_from_another_files_test_is_untested_never_passed(tmp_path):
+    """E-186: problems 2-5 were "solved, all tests passed" by problem 1's one test."""
+    _practice(tmp_path)
+    s = _session(tmp_path, Spy())
+    res = C.TurnResult(journal=[{"kind": "create_file", "path": str(tmp_path / "problem_02_even.py")}])
+    note = s._test_after_change(res, 1)
+    assert res.last_test_ok is True and res.uncovered == ["problem_02_even.py"]
+    assert "no test covers `problem_02_even.py`" in note and "untested" in note
+    assert C.turn_outcome(res) == "untested"
+
+
+def test_once_a_test_names_the_file_the_pass_counts(tmp_path):
+    _practice(tmp_path)
+    (tmp_path / "test_problem_02.py").write_text(
+        "from problem_02_even import is_even\n\n\ndef test_even():\n    assert is_even(4)\n", encoding="utf-8")
+    s = _session(tmp_path, Spy())
+    res = C.TurnResult(journal=[{"kind": "create_file", "path": str(tmp_path / "problem_02_even.py")},
+                                {"kind": "create_file", "path": str(tmp_path / "test_problem_02.py")}])
+    note = s._test_after_change(res, 1)
+    assert res.uncovered == [] and "passed" in note and "untested" not in note
+    assert C.turn_outcome(res) == "tests_passed"
+
+
+def test_uncovered_skips_tests_and_package_files_and_finds_imports_in_subfolders(tmp_path):
+    (tmp_path / "src" / "pkg").mkdir(parents=True)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_a.py").write_text("from pkg.core import run\n", encoding="utf-8")
+    changed = ["src/pkg/core.py", "src/pkg/extra.py", "src/pkg/__init__.py", "tests/test_a.py", "README.md"]
+    assert T.uncovered(tmp_path, changed) == ["src/pkg/extra.py"]
+
+
+def test_the_evidence_block_says_which_change_no_test_covers():
+    from app.core import evidence as EV
+    rows = [{"rel": "problem_02_even.py", "via": "tool", "created": True}]
+    text = EV.report(rows, [("run_tests", True, "1 passed in 0.1s")], [], uncovered=["problem_02_even.py"])
+    assert "`problem_02_even.py` has no test that covers it: untested" in text

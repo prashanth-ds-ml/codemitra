@@ -137,6 +137,6 @@ def test_the_act_phase_does_not_get_the_talk_reminder(tmp_path):
 
 def test_ideas_about_the_project_code_are_sent_to_look_first():
     """E-101 (I1): 'brainstorming is conversation' made it brainstorm about the snake game without reading it."""
-    assert "ideas or opinions about\nthis project's code" in C.PHASED_PROMPT
+    assert "ideas or opinions about this project's code" in " ".join(C.PHASED_PROMPT.lower().split())
     assert "Asked for ideas: 3-5 options" in C.PHASES["look_at_code"]["note"]
     assert "keeps every name, number and date" in C.PHASED_PROMPT

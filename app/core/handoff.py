@@ -16,7 +16,7 @@ SUMMARY_PROMPT = (
     "You are writing a handoff note for a developer. The coding session below ran on a remote GPU that has just "
     "stopped. In at most 10 short bullet lines: what was done, what is half done, and the one next step you suggest. "
     "Only use what is in the transcript; say 'unclear' when unsure. No preamble.")
-OUTCOME_WORDS = {"tests_passed": "✓ tests passed", "tests_failed": "✗ tests failed", "answered": "answered",
+OUTCOME_WORDS = {"tests_passed": "✓ tests passed", "untested": "? passed, but no test covers the change", "tests_failed": "✗ tests failed", "answered": "answered",
                  "stopped": "stopped", "stopped_by_user": "stopped by you", "interrupted": "interrupted",
                  "error": "error", "kaggle_ended": "cut off: Kaggle ended"}
 

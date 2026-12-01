@@ -40,6 +40,16 @@ as history, not compared against. The next spec benchmark, Polyglot and personal
 - **Metrics:** pass rate, fixed prompt tokens, broken tool calls, turns, wall time; from M3: frontier tokens, ₹, GPU Wh
 - **Rules:** same tasks, same model, same context and timeout for every agent; runs repeated N times; failures kept
 
+## I-39 personal layer: the Trip round made again after E-184 (2026-11-30, `python -m bench.personal make --project trip --seed 1 --n 10 --out results/personal/tasks-trip-seed1-e184`)
+- **3 tasks out of up to 120 candidate bugs** (the first round said 2): `trip-a982137a` (+ and - swapped in
+  `compute_balances`, utils.py:69, as before) and two new off-by-ones in `optimize_settlements` (utils.py:85 and :86).
+  Each is caught by exactly 1 test. All 3 fall in the learn split; none is held out.
+- **The first round was wrong both ways:** its `trip-5d721f9e` (utils.py:97) is gone. With the stale bytecode a bug
+  the tests cannot see could run the previous, caught bug's cached code and look caught, so that task was not real.
+- Still the same lesson: Trip's tests catch very few one-token bugs. The personal layer needs projects with stronger
+  tests (or more tests for Trip) before it can give a held-out number.
+- Tasks: `results/personal/tasks-trip-seed1-e184/tasks.json`. The CodeMitra run on Kaggle follows.
+
 ## I-39 personal layer: first generated round (2026-11-26, `python -m bench.personal make --project trip --seed 1 --n 10`)
 - **Not trustworthy (E-184, 2026-11-30):** this round ran with a bytecode-cache bug that drops same-size bugs as "not caught"; it must be made again. The original reading, kept as history:
 - **Only 2 tasks came out of up to 120 candidate bugs.** The Trip_splitter snapshot's tests caught 2 planted one-token bugs: + and - swapped in `compute_balances` (utils.py:69), and an off-by-one in `optimize_settlements` (utils.py:97). The rest were not caught by any test.

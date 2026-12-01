@@ -280,6 +280,21 @@ def summarize(rows: list[dict]) -> dict:
             "errors": sum(1 for r in rows if "error" in r)}
 
 
+def remote_ok(home: Path) -> str:
+    """"" when the home's remote answers (or none is set); else why. E-185: a dead Kaggle address made the task
+    fall back to this machine's Ollama without a word in the numbers (and can thrash a laptop short of RAM)."""
+    os.environ["CODEMITRA_HOME"] = str(home)
+    sys.path.insert(0, str(ROOT))
+    from app import config, remote
+    if not config.load().get("remote"):
+        return ""
+    r = remote.active()
+    if not r:
+        return "a remote is set but none is active"
+    _, err = remote.probe(r["url"], timeout=20)
+    return f"the remote does not answer: {err}" if err else ""
+
+
 def cmd_run(a) -> int:
     home = Path(a.home).resolve()
     if home == (Path.home() / ".codemitra").resolve():
@@ -297,6 +312,10 @@ def cmd_run(a) -> int:
     for task in tasks:
         if task["id"] in done:
             continue
+        why = remote_ok(home)
+        if why:  # E-185
+            print(f"stopped before {task['id']}: {why}. Resume with --resume {out}")
+            return 3
         env = {**os.environ, "CODEMITRA_HOME": str(home), "PYTHONIOENCODING": "utf-8"}
         tf = work / f"{task['id']}.task.json"
         work.mkdir(parents=True, exist_ok=True)

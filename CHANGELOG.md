@@ -3,6 +3,10 @@
 All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
 
 ## [Unreleased]
+- **Several items now run in one turn (E-187):** when CodeMitra finishes one item and says it is moving on to the next ("Now moving to Problem 7..."), it goes on instead of ending the turn, until all are done, a test fails or nothing changes. In a live chat the user had to say "go on" after every practice problem.
+- **"Passed" now needs a test of the changed file (E-186):** a passing run where no test names a changed code file is reported as untested (to the model, in the evidence block and as the turn's outcome). In a live chat, four practice problems were "solved, all tests passed" by another problem's single test.
+- **The chat is a coding partner (D-092):** short and plain, no emojis; work asked for or agreed to is done, not described; several items are done in order, each with its own test, without waiting for a yes; it asks back only while you are deciding.
+- **`bench/chatscenario.py`:** a fixed chat scenario (a 12-problem practice file) run through the real chat loop and graded from the files and records: tested, passing, false claims, talk after a yes.
 - **One baseline (D-091):** the LangChain / LangGraph engine with qwen3.5:latest for every role is the baseline every result is measured from (git tag `baseline-2026-11-30`); results from before 2026-11-30 are history.
 - **The spec benchmark's hidden checks no longer look tampered on a fresh Linux clone (E-183):** their hashes ignore line endings.
 - **The personal benchmark no longer drops real bugs (E-184):** a same-size one-token bug planted within a second of the last test run ran Python's cached bytecode, so it looked "not caught"; tests now run without the cache. The first Trip round is to be made again.

@@ -3034,6 +3034,15 @@ def _chat():
     if ctx_text:
         system_prompt += f"\n\n## Project Memory (from .codemitra/context.md)\n{ctx_text}"
         loaded.append("project memory")
+    from app.core import project_memory as _pm  # I-41: where the work stands, the files, remembered facts
+    try:
+        _pm.seed_from_records(pathlib.Path(cfg["workspace"]))
+    except Exception:  # noqa: BLE001 - an old record never stops the chat
+        pass
+    _memory_text = _pm.prompt_text(pathlib.Path(cfg["workspace"]))
+    if _memory_text:
+        system_prompt += "\n\n" + _memory_text
+        loaded.append("memory.md")
 
     startup_project_brief = _build_startup_project_brief(cfg["workspace"])
     if startup_project_brief:
@@ -3606,6 +3615,8 @@ def _chat():
                 _think_cache[model] = None
         return get_local_llm(model, temperature, base_url=cfg.get("ollama_local_base_url"), num_ctx=num_ctx,
                              num_gpu=num_gpu, reasoning=False if _think_cache[model] else None)
+
+    chat.keep_memory, chat.memory_llm = True, _reply_llm  # I-41: .codemitra/memory.md after every work turn
 
     if one_codemitra:  # sessions closed without `exit` were not remembered yet: catch up in the background (D-071)
         _runs_dir = pathlib.Path(cfg["workspace"]) / ".codemitra" / "runs"
