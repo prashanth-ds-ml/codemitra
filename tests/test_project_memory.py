@@ -27,6 +27,8 @@ class Notes:
 
 
 def test_files_keep_one_line_each_with_the_newest_verdict(tmp_path):
+    (tmp_path / "coding_test").mkdir()  # E-196: "tests pass" only for a file a test names
+    (tmp_path / "coding_test" / "test_p6.py").write_text("from p6 import f\n", encoding="utf-8")
     PM.record_files(tmp_path, [str(tmp_path / "coding_test" / "p6.py"), str(tmp_path / "coding_test" / "t6.py")],
                     "untested")
     PM.record_files(tmp_path, [str(tmp_path / "coding_test" / "p6.py")], "tests_passed")
@@ -38,7 +40,7 @@ def test_files_keep_one_line_each_with_the_newest_verdict(tmp_path):
 
 def test_the_where_note_needs_a_task_line_and_a_failed_call_keeps_the_old_one(tmp_path):
     assert PM.parse_where("**Task:** practice problems 1-12\nDone: 1-8, each tested\nNext: problem 9 (Two Sum)") == [
-        "Task: practice problems 1-12", "Done: 1-8, each tested", "Next: problem 9 (Two Sum)"]
+        "Task: practice problems 1-12", "Next: problem 9 (Two Sum)"]            # E-196: "Done" never from the model
     assert PM.parse_where("Sure! Here is the note.") == [] and PM.parse_where("Task: <the overall task>") == []
     assert PM.update_where(tmp_path, Notes("Task: practice\nNext: problem 9"), "go on", "done", "changed p8.py")
     assert not PM.update_where(tmp_path, Notes(TimeoutError("slow")), "go on", "done", "")
@@ -66,6 +68,8 @@ def test_first_start_seeds_the_files_from_the_chat_records(tmp_path):
             {"kind": "turn_end", "turn": 5, "outcome": "tests_passed",
              "changed": [str(tmp_path / "coding_test" / "problem_06_factorial.py")]}]
     (runs / "chat-20261201.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    (tmp_path / "coding_test" / "test_p6.py").parent.mkdir()  # E-196: "tests pass" only for a file a test names
+    (tmp_path / "coding_test" / "test_p6.py").write_text("from problem_06_factorial import f\n", encoding="utf-8")
     assert PM.seed_from_records(tmp_path) and not PM.seed_from_records(tmp_path)        # only once
     assert PM.read(tmp_path)["Files"][0].startswith("- `coding_test/problem_06_factorial.py`: tests pass")
 
@@ -85,7 +89,8 @@ def test_a_work_turn_updates_the_memory_and_a_talk_turn_does_not(tmp_path):
     s = _session(tmp_path, m, notes)
     s.phased([SystemMessage(content=C.PHASED_PROMPT), HumanMessage(content="solve problem 6")])
     mem = PM.read(tmp_path)
-    assert mem["Where we are"][2] == "Next: problem 7 (Fibonacci)" and "problem_06.py" in mem["Files"][0]
+    assert mem["Where we are"][1] == "Next: problem 7 (Fibonacci)" and "problem_06.py" in mem["Files"][0]
+    assert mem["Where we are"][2].startswith("Last turn: changed problem_06.py")   # E-196: from the record
     assert "changed problem_06.py" in notes.asked[0]                              # the record's facts go in
     s.phased([SystemMessage(content=C.PHASED_PROMPT), HumanMessage(content="hi there")])
     assert len(notes.asked) == 1

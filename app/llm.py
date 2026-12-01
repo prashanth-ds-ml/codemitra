@@ -46,7 +46,40 @@ def get_llm(
     if keep_alive:
         kwargs["keep_alive"] = keep_alive
     kwargs["client_kwargs"] = {**(_make_client_kwargs(api_key) or {}), "timeout": stream_timeout()}
-    return ChatOllama(**kwargs)
+    return (RemoteChatOllama if is_remote_url(base_url) else ChatOllama)(**kwargs)
+
+
+REDACTED = "[REDACTED_SECRET]"
+
+
+def is_remote_url(url: str | None) -> bool:
+    """The model answers from another machine (a Kaggle tunnel, a server), not this one."""
+    from urllib.parse import urlparse
+    host = (urlparse(url).hostname or "").lower() if url else ""
+    return bool(host) and host not in ("localhost", "127.0.0.1", "::1", "0.0.0.0")
+
+
+def redact(text: str) -> str:
+    """Keys and tokens in `text` (scrub.secret_spans: known token formats, Bearer values, UPPER_CASE .env lines)
+    replaced by [REDACTED_SECRET]."""
+    from app.core.scrub import secret_spans
+    spans = secret_spans(text) if text else []
+    for s in reversed(spans):
+        text = text[:s["start"]] + REDACTED + text[s["end"]:]
+    return text
+
+
+class RemoteChatOllama(ChatOllama):
+    """E-194: a model on another machine. PIIMiddleware covered only the solve loop's last message and tool results;
+    the system prompt (me.md, project memory), commit diffs, compaction and memory updates went out as they were.
+    Here every message is redacted at the one place all of them pass, just before the request is built."""
+
+    def _convert_messages_to_ollama_messages(self, messages):
+        out = super()._convert_messages_to_ollama_messages(messages)
+        for m in out:
+            if isinstance(m.get("content"), str):
+                m["content"] = redact(m["content"])
+        return out
 
 
 # E-081 (must-have 13): a model stream with no read timeout waited forever when Ollama or the Kaggle tunnel stalled.

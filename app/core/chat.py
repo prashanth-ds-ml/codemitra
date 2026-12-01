@@ -1093,7 +1093,7 @@ class ChatSession:
             return
         from app.core import project_memory as PM
         try:
-            PM.record_files(self.ws.root, [e["path"] for e in res.journal], outcome)
+            PM.record_files(self.ws.root, [e["path"] for e in res.journal], outcome)  # E-196: verdict per file
             if where and self.memory_llm is not None:
                 llm = self.memory_llm() if self.backend_kind == "laptop" else self.llm
                 with self.hooks.working("Updating project memory"):
@@ -1764,7 +1764,7 @@ class ChatSession:
                            **self._end_facts("", res.journal, last_test_ok=res.last_test_ok,
                                              stop_reason=res.stop_reason, outcome="kaggle_ended"))
             self._remember_left(res.journal)
-            self._keep_memory(res, str(user), "kaggle_ended")
+            self._keep_memory(res, str(user), "kaggle_ended", where=False)  # E-196: no call to a remote that is gone
             self.turn_log.append({"no": self.turn_no, "user": str(user)[:300], "outcome": "kaggle_ended",
                                   "files": [e["path"] for e in res.journal]})
             return res

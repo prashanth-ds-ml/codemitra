@@ -97,11 +97,13 @@ def test_finish_with_failing_tests_is_sent_back_then_fails(tmp_path):
 
 def test_a_call_written_as_text_runs_as_a_real_call(tmp_path):
     ws = _ws(tmp_path, code="def f():\n    return 2\n")
-    m = Chat(script=[AIMessage(content='{"name": "run_tests", "arguments": {}}')], seen=[])
+    # E-195: nothing was changed, so the first pass is sent back once; the second run_tests ends it
+    m = Chat(script=[AIMessage(content='{"name": "run_tests", "arguments": {}}')] * 2, seen=[])
     rec = tmp_path / "r.jsonl"
     res = L.solve("check it", ws, m, record_path=rec)
     assert res.status == "passed"
     assert any(r["kind"] == "text_tool_calls" for r in _rows(rec))
+    assert any(r["kind"] == "gate" and r.get("check") == "no_work" for r in _rows(rec))
 
 
 def test_replies_without_tools_are_nudged_three_times_then_stopped(tmp_path):
@@ -124,7 +126,8 @@ def test_the_step_limit_is_langchains_model_call_limit(tmp_path):
 
 def test_a_failed_model_call_is_retried_once_by_model_retry_middleware(tmp_path):
     ws = _ws(tmp_path, code="def f():\n    return 2\n")
-    m = Chat(script=[RuntimeError("ollama down"), AIMessage(content="", tool_calls=[tc("run_tests", 0)])], seen=[])
+    m = Chat(script=[RuntimeError("ollama down"), AIMessage(content="", tool_calls=[tc("run_tests", 0)]),
+                     AIMessage(content="", tool_calls=[tc("run_tests", 1)])], seen=[])  # E-195: no change: twice
     rec = tmp_path / "r.jsonl"
     res = L.solve("check it", ws, m, record_path=rec)
     assert res.status == "passed"
@@ -216,6 +219,7 @@ def test_a_finished_task_never_pays_for_a_summary_call(tmp_path):
         (tmp_path / f"big{i}.txt").write_text(f"word{i} " * 3000, encoding="utf-8")
     script = [AIMessage(content="", tool_calls=[tc("read_file", i, path=f"big{i}.txt")]) for i in range(4)]
     script.append(AIMessage(content="", tool_calls=[tc("run_tests", 9)]))
+    script.append(AIMessage(content="", tool_calls=[tc("run_tests", 10)]))  # E-195: no change: asked once more
     m = Chat(script=script, seen=[])
     rec = tmp_path / "r.jsonl"
     res = L.solve("check it", ws, m, num_ctx=14000, max_steps=10, record_path=rec)
@@ -287,7 +291,7 @@ def test_when_the_remote_stops_answering_the_laptop_model_goes_on(tmp_path, monk
     monkeypatch.setattr(runinfo, "ram_free_gb", lambda: 20.0)
     ws = _ws(tmp_path, code="def f():\n    return 2\n")
     remote = Chat(script=[ConnectionError("kaggle gone")] * 4, seen=[])
-    laptop = Chat(script=[AIMessage(content="", tool_calls=[tc("run_tests", 0)])], seen=[])
+    laptop = Chat(script=[AIMessage(content="", tool_calls=[tc("run_tests", n)]) for n in (0, 1)], seen=[])  # E-195
     events, rec = [], tmp_path / "r.jsonl"
     res = L.solve("check it", ws, remote, record_path=rec, on_event=events.append, fallback_llm=laptop,
                   fallback_ctx=32768)

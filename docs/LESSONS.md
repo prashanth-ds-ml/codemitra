@@ -6,6 +6,8 @@ local-codex review and this project's planning. Add a lesson whenever an error c
 
 | ID | Area | Rule | Learned from |
 |---|---|---|---|
+| L-071 | Memory | Anything a later turn will read as fact (memory, "done", a verdict) is written by code from tool results, never from the model's own claim; the model may write intent (task, next, decisions) only. And memory that invites the user's edits must keep them | E-196 |
+| L-072 | Safety | "Auto" is not "anything": the allow-list names programs, not what they do. Ask before what reaches the network, rewrites history or runs code written this turn; start the model's processes without your secrets and end them as a tree; and redact at the one place every remote request passes, not per call site | E-190, E-191, E-192, E-194 |
 | L-001 | Ollama | Set the context length explicitly (`OLLAMA_CONTEXT_LENGTH`); the 4K default drops the start of long prompts with no error. Log prompt tokens on every call | Research for 05 (agents breaking on local models) |
 | L-002 | Ollama | A dead or unreachable model must fail loudly. Empty output is an error, never a pass | R-E-005 |
 | L-003 | Timeouts | Every model call and subprocess gets a timeout; stream with a runaway guard | Project 04 1.5 h hang |

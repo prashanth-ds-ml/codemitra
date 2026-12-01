@@ -197,7 +197,10 @@ def prepare(item: Item, ws: Path) -> None:
 
 def _kill_tree(pid: int) -> None:
     if os.name == "nt":
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True)
+        try:  # E-192: every subprocess has a timeout
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            pass
     else:
         try:
             os.killpg(pid, 9)

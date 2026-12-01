@@ -21,8 +21,6 @@ The only solve loop since D-090; the baseline every result is measured from (D-0
 """
 from __future__ import annotations
 
-import concurrent.futures
-import contextvars
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -38,6 +36,7 @@ from langchain_core.tools import StructuredTool
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 
 from app.agents.limits import LoopGuard
+from app.core import cancel
 from app.core import finish_gate as FG
 from app.core import harness as H
 from app.core import loop as L
@@ -87,7 +86,7 @@ class _Run:
         self.pending = ""
         self.parse_error = ""
         self.last_test: T.TestRun | None = None
-        self.scope_asked = self.edge_asked = False
+        self.scope_asked = self.edge_asked = self.no_work_asked = False
         self.checklist: list[str] = []   # D-086 #10
         self.checklist_base = 0
         self.checklist_refused = False
@@ -119,7 +118,14 @@ class _Run:
 
     def before_done(self, scoped: bool = False) -> str:
         ws = self.ws
-        if scoped and self.plan_task:
+        if not ws.journal[self.journal_start:] and not self.no_work_asked:
+            # E-195: tests that already passed before any change are not the task done
+            self.no_work_asked = True
+            self.rec.write("gate", check="no_work", step=self.result.steps)
+            self.emit(L.Event("note", {"text": "tests pass but nothing was changed yet: sent back once", "ok": False}))
+            return ("[CodeMitra: the tests pass, but you have not changed any file in this task yet. Do the task "
+                    "first, then run_tests. If the code really needs no change, say exactly why in your answer.]")
+        if scoped:  # E-195: a selection that passes is not done until the task's own check passes (plan or not)
             full = T.run_tests(ws)
             self.result.tests = full
             if not full.passed:
@@ -209,20 +215,14 @@ class _Timed(BaseChatModel):
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         from langchain_core.outputs import ChatGeneration, ChatResult
         run = self.run
-        pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         t0 = time.monotonic()
         try:
-            future = pool.submit(contextvars.copy_context().run, self.inner.invoke, list(messages))
-            try:
-                reply = future.result(timeout=run.call_timeout)
-            except concurrent.futures.TimeoutError:
-                raise TimeoutError(f"the summary call did not answer within {run.call_timeout:.0f}s") from None
+            reply = cancel.call(self.inner.invoke, list(messages), timeout=run.call_timeout,
+                                what="the summary call")  # E-193
         except Exception as exc:
             run.rec.trace(list(messages), None, model=run.model_name, num_ctx=run.num_ctx, purpose="compact",
                           error=str(exc)[:500], engine=ENGINE)
             raise
-        finally:
-            pool.shutdown(wait=False, cancel_futures=True)
         run.rec.trace(list(messages), reply, model=run.model_name, num_ctx=run.num_ctx,
                       seconds=time.monotonic() - t0, purpose="compact", engine=ENGINE)
         t_in, t_out = L._tokens(reply)  # a summary is part of the run's cost
@@ -349,15 +349,11 @@ class MitraModel(AgentMiddleware):
                                               f"model {model.model}", "ok": False}))
         req = request.override(messages=msgs)
         sent = ([request.system_message] if request.system_message is not None else []) + msgs
-        pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         t_call = time.monotonic()
         try:
-            # LangChain keeps the run's config (callbacks, the graph's context) in contextvars: carry them over
-            future = pool.submit(contextvars.copy_context().run, handler, req)
-            try:
-                response = future.result(timeout=run.call_timeout)
-            except concurrent.futures.TimeoutError:
-                raise TimeoutError(f"the model did not answer within {run.call_timeout:.0f}s") from None
+            # LangChain keeps the run's config (callbacks, the graph's context) in contextvars: cancel.call carries
+            # them over, and a call that times out stops at its next token instead of running on (E-193)
+            response = cancel.call(handler, req, timeout=run.call_timeout, what="the model")
         except Exception as exc:  # recorded per attempt; ModelRetryMiddleware (outside) decides on a retry
             run.rec.write("model_error", error=str(exc), attempt=run.attempt)
             run.attempt += 1
@@ -366,8 +362,6 @@ class MitraModel(AgentMiddleware):
                           harness_version=run.h.version, engine=ENGINE)
             run.emit(L.Event("note", {"text": f"model call failed: {exc}", "ok": False}))
             raise
-        finally:
-            pool.shutdown(wait=False, cancel_futures=True)
         results = list(response.result)
         idx = next((i for i, m in enumerate(results) if isinstance(m, AIMessage)), None)
         if idx is None:

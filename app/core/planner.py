@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 
 PLAN_TIMEOUT_S = 600
@@ -86,13 +84,8 @@ def _invoke(llm, messages, timeout_s: float = PLAN_TIMEOUT_S) -> str:
             return "".join(str(getattr(c, "content", "") or "") for c in llm.stream(messages))
         return str(getattr(llm.invoke(messages), "content", "") or "")
 
-    pool = ThreadPoolExecutor(max_workers=1)
-    try:
-        return pool.submit(call).result(timeout=timeout_s)
-    except FutureTimeout as exc:
-        raise TimeoutError(f"the planner did not answer within {timeout_s:.0f} s") from exc
-    finally:
-        pool.shutdown(wait=False)
+    from app.core import cancel
+    return cancel.call(call, timeout=timeout_s, what="the planner")  # E-193: stops at its next token on timeout
 
 
 DISCUSSION_MAX_CHARS = 4000

@@ -133,3 +133,28 @@ def scrub_obj(obj):
     if isinstance(obj, tuple):
         return tuple(scrub_obj(v) for v in obj)
     return obj
+
+
+# E-191: model-written code (tests, scripts) ran with the user's whole environment, so a test could read
+# KAGGLE_KEY or GITHUB_TOKEN. Children started for the model get the environment without these.
+_SECRET_ENV_PREFIXES = ("KAGGLE_", "GH_", "GITHUB_", "OPENAI_", "ANTHROPIC_", "OPENROUTER_", "NVIDIA_", "HF_",
+                        "HUGGING", "AWS_", "AZURE_", "GOOGLE_", "GEMINI_", "MISTRAL_", "GROQ_", "COHERE_",
+                        "CODEMITRA_REMOTE", "CODEMITRA_KAGGLE")
+_SECRET_ENV_WORDS = ("key", "token", "secret", "password", "passwd", "credential", "auth")
+_KEEP_ENV = {"PATH", "PATHEXT", "SYSTEMROOT", "COMSPEC", "TEMP", "TMP", "HOME", "USERPROFILE", "APPDATA",
+             "LOCALAPPDATA", "WINDIR", "PROGRAMFILES", "PROGRAMDATA"}
+
+
+def is_secret_env(name: str) -> bool:
+    up, low = name.upper(), name.lower()
+    if up in _KEEP_ENV:
+        return False
+    return up.startswith(_SECRET_ENV_PREFIXES) or any(w in low for w in _SECRET_ENV_WORDS)
+
+
+def child_env(base: dict | None = None, **extra: str) -> dict:
+    """The environment for a process that runs code the model wrote: `base` (default os.environ) without secrets."""
+    import os
+    env = {k: v for k, v in (os.environ if base is None else base).items() if not is_secret_env(k)}
+    env.update(extra)
+    return env

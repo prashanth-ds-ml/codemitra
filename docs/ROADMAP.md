@@ -19,6 +19,21 @@ the spec benchmark, on **qwen3.5:9b** (the model CodeMitra uses), 3 repeats.
 D-090), git tag `baseline-2026-11-30`. Every stage's number is measured against its first runs; results from before
 2026-11-30 (classic loop) are history.
 
+## Current order (D-093, 2026-12-01): prove it, then build on it
+
+After the 2026-12-01 review, this order comes before the stages below; paused items wait for phase 3's decision.
+
+| Phase | What | State |
+|---|---|---|
+| 1 Safe to use | auto mode asks before risky commands (E-190), no tokens in the model's processes (E-191), process trees killed + every subprocess timed (E-192), timed-out model calls cancelled (E-193), secrets redacted for every remote call (E-194) | built 2026-12-01 |
+| 2 Honest done + memory | solve's false-done holes (E-195); memory from records, your edits kept, one memory (E-196); live "lets continue" check; then release to `stable` on your go | built 2026-12-01; live check + release open |
+| 3 The deciding comparison | CodeMitra vs stock Aider vs OpenCode, same qwen3.5 9B, Polyglot Python 34 + spec set; pass rate, **false-done rate (headline)**, time, tokens, GPU Wh; one round, then 3 repeats for the top two; GPU-hour quote first; then D-003 | waits for go + GPU quote |
+| 4 Clean up and tell the truth | delete dead code (agents/response.py, old filesystem tools, share.py's scrubber), plain loop for the chat, `_chat` out of main.py, behaviour tests for prompt-sentence tests, README + CASE_STUDY from results/ | only if 3 says continue |
+
+**Paused until 3 is decided:** ONE_AGENT (D-092 refactor), new MCP servers and the git/github MCP tests, the memory-MCP
+A/B, Kaggle and dashboard work, self-improvement. **Rule:** a change to the solve engine re-runs the benchmark before it
+becomes the default.
+
 ## Stage 1 · Logs and traces that answer every question
 "Complete" means: for **any** task, the logs answer each question below, and each answer is covered by a test.
 

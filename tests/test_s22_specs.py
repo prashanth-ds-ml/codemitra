@@ -153,7 +153,8 @@ def test_fail_first_lets_a_failing_check_run(tmp_path):
 def test_without_fail_first_nothing_changes(tmp_path):
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "test_ac1.py").write_text("def test_ok():\n    assert True\n", encoding="utf-8")
-    m = Invoked(AIMessage(content="", tool_calls=[tc("finish", 1, summary="done")]))
+    m = Invoked(AIMessage(content="", tool_calls=[tc("finish", 1, summary="done")]),  # E-195: nothing changed, so
+                AIMessage(content="", tool_calls=[tc("finish", 2, summary="done")]))  # the first done is sent back
     out = L.run_plan(PLAN_OK, T.Workspace(tmp_path, read_only=()), m, full_test_command="python -m pytest -q",
                      git=False)
     assert out["tasks"]["T1"]["status"] == "passed"

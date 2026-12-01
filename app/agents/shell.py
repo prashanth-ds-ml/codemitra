@@ -279,6 +279,65 @@ def is_install(command: str) -> bool:
     return bool(_INSTALL.search(command or ""))
 
 
+# E-190: in auto mode these run without asking; everything else that can reach the network, rewrite history, or run
+# code the model has just written asks first.
+_GIT_LOCAL = {"status", "diff", "log", "show", "add", "commit", "rev-parse", "ls-files", "blame", "branch", "grep",
+              "shortlog", "describe"}
+_SCRIPT_RUNNERS = {"python", "python3", "py", "node", "deno", "bun", "ruby", "perl", "php", "bash", "sh", "powershell",
+                   "pwsh", "go", "cargo", "make"}
+_BUILD_FILES = {"package.json", "makefile", "cargo.toml", "go.mod"}
+
+
+def auto_mode_risk(command: str, root: str | pathlib.Path, written: list[str] | None = None) -> str:
+    """Why a command the model asks for should be approved even in auto mode, or "" when it may run unasked (E-190).
+
+    `written`: files the model wrote or changed in this turn (absolute or relative to `root`). Plain pytest on the
+    project's tests stays automatic: running tests after a change is the core loop."""
+    try:
+        parts = _split_command(command)
+    except ValueError:
+        return "it could not be parsed"
+    if not parts:
+        return ""
+    exe = re.sub(r"\.(exe|cmd|bat)$", "", pathlib.Path(parts[0]).name, flags=re.IGNORECASE).lower()
+    args = parts[1:]
+    if exe == "git":
+        sub = next((a.lower() for a in args if not a.startswith("-")), "")
+        if sub not in _GIT_LOCAL:
+            return f"`git {sub}` can change history or reach the network"
+        if sub == "branch" and any(a in ("-d", "-D", "--delete", "-m", "-M", "-f", "--force") for a in args):
+            return "it deletes, renames or moves a branch"
+        return ""
+    if exe == "npx":
+        return "npx downloads and runs a package"
+    root = pathlib.Path(root).resolve()
+    fresh = set()
+    for f in written or []:
+        p = pathlib.Path(f)
+        try:
+            fresh.add((p if p.is_absolute() else root / p).resolve())
+        except OSError:
+            continue
+    if exe in ("npm", "make", "cargo", "go"):
+        touched = sorted(p.name for p in fresh if p.name.lower() in _BUILD_FILES)
+        if touched:
+            return f"it runs scripts from {', '.join(touched)}, which was changed in this turn"
+    if exe in ("pytest",) or (exe in ("python", "python3", "py") and args[:1] == ["-m"]):
+        return ""
+    if exe in _SCRIPT_RUNNERS:
+        for a in args:
+            if a.startswith("-"):
+                continue
+            try:
+                p = pathlib.Path(a)
+                p = (p if p.is_absolute() else root / p).resolve()
+            except (OSError, ValueError):
+                continue
+            if p in fresh:
+                return f"it runs {p.name}, which was written in this turn"
+    return ""
+
+
 def runs_inline_code(command: str) -> bool:
     """`python -c "..."`, `node -e ...`, `powershell -Command ...`: the allow-list sees only the program name, so code
     passed inline could do anything (E-003)."""
@@ -742,6 +801,9 @@ def execute(
         except Exception:
             pass
 
+    from app.core import proc as P
+    from app.core.scrub import child_env
+
     try:
         proc = subprocess.Popen(
             _user_shell_args(command) if typed_by_user else _model_command_args(command, resolved_cwd),
@@ -752,15 +814,20 @@ def execute(
             bufsize=1,
             encoding="utf-8",
             errors="replace",
+            env=None if typed_by_user else child_env(),  # E-191: the model's commands never see your tokens
+            **P.popen_kw(),
         )
         t = threading.Thread(target=_reader, args=(proc.stdout, "out"), daemon=True)
         t.start()
         try:
             proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            proc.kill()
+            P.kill_tree(proc)  # E-192: npm.cmd -> node, uvicorn reloaders: the whole tree, not only the parent
             t.join(timeout=2)
             timed_out = True
+        except KeyboardInterrupt:
+            P.kill_tree(proc)
+            raise
         t.join(timeout=5)
         exit_code = proc.returncode if proc.returncode is not None else 1
 

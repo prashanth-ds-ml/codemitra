@@ -4,6 +4,19 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-01: review, then phases 1 and 2 of the new order (D-093, [ROADMAP.md](ROADMAP.md) "Current order").**
+- **Review** (two agents, devil's advocate): the core claim was never tested against stock agents, the engine on main
+  has no benchmark numbers, false done 14/53; safety gaps in auto mode, secrets to Kaggle, orphaned processes; the new
+  memory could turn false.
+- **Phase 1 built (E-190..E-194):** auto mode asks before `git push`/history rewrites, `npx`, build scripts after
+  their file changed and a file written this turn; the model's commands and tests run without your tokens; timeouts end
+  the whole process tree; a timed-out model call stops at its next token; every message to a remote model is redacted.
+- **Phase 2 built (E-195, E-196):** solve's done needs the full check after a selection and a real change; memory:
+  your sections kept, a verdict per file, "Done" never from the model ("Last turn" from the records), stricter
+  "remember", files cut first, a lock, a timeout, context.md's Notes adopted and context.md out of the prompt.
+- **Open:** the live "lets continue" check (needs ~11 GB free RAM or Kaggle), then release to `stable` on your go;
+  phase 3 waits for its go and the GPU-hour quote.
+
 **2026-11-30 (later): CodeMitra as one simple coding partner (I-40, [ONE_AGENT.md](ONE_AGENT.md), D-092).**
 - **Found in your live chat:** the installed 0.8.9 reported practice problems 2-5 "solved, all tests passed" when only
   problem 1 had a test (E-186, in the baseline too). It also asked questions after "yes" and talked like a "thinking

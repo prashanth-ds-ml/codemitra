@@ -3,6 +3,11 @@
 All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
 
 ## [Unreleased]
+- **Project memory (I-41, E-188, E-196):** `.codemitra/memory.md` is read at every chat start, so "let's continue" works on the first turn. It holds where the work stands (task, next, decisions, and what the last turn really did, from the records), each changed file with its own test verdict, and facts you asked it to remember. Your own sections in it are kept. Notes from the old `context.md` move in once.
+- **"Done" in solve needs real work (E-195):** a passing test selection is checked with the task's full test command, and tests that already passed before any change are sent back once.
+- **Auto mode asks before risky commands (E-190):** `git push` and other history or network git commands, `npx`, build scripts after their file changed, and running a file written in this turn.
+- **Your tokens stay yours (E-191, E-194):** commands and tests the model runs get an environment without keys and tokens, and every message to a remote GPU has keys and tokens redacted (the system prompt and side calls too, not only the solve loop).
+- **Timeouts clean up (E-192, E-193):** a timed-out command ends with its whole process tree, and a timed-out model call stops generating instead of running on the GPU.
 - **Several items now run in one turn (E-187):** when CodeMitra finishes one item and says it is moving on to the next ("Now moving to Problem 7..."), it goes on instead of ending the turn, until all are done, a test fails or nothing changes. In a live chat the user had to say "go on" after every practice problem.
 - **"Passed" now needs a test of the changed file (E-186):** a passing run where no test names a changed code file is reported as untested (to the model, in the evidence block and as the turn's outcome). In a live chat, four practice problems were "solved, all tests passed" by another problem's single test.
 - **The chat is a coding partner (D-092):** short and plain, no emojis; work asked for or agreed to is done, not described; several items are done in order, each with its own test, without waiting for a yes; it asks back only while you are deciding.

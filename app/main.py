@@ -3028,15 +3028,13 @@ def _chat():
 
     # (workspace plugins were removed with the old engine, M1 stage 2)
 
-    ctx_text = memory.load_context(cfg["workspace"])
-    if ctx_text and one_codemitra:  # lighter context (D-071): only what you wrote under "## Notes", not recent topics
-        ctx_text = memory.context_notes(ctx_text)
-    if ctx_text:
-        system_prompt += f"\n\n## Project Memory (from .codemitra/context.md)\n{ctx_text}"
-        loaded.append("project memory")
     from app.core import project_memory as _pm  # I-41: where the work stands, the files, remembered facts
     try:
         _pm.seed_from_records(pathlib.Path(cfg["workspace"]))
+        # E-196 one memory: your "## Notes" from the old context.md move into memory.md once; context.md (the list
+        # of recent messages) is no longer put into the prompt
+        _pm.adopt_context_notes(pathlib.Path(cfg["workspace"]),
+                                memory.context_notes(memory.load_context(cfg["workspace"])))
     except Exception:  # noqa: BLE001 - an old record never stops the chat
         pass
     _memory_text = _pm.prompt_text(pathlib.Path(cfg["workspace"]))
@@ -3178,6 +3176,15 @@ def _chat():
                                   [("yes", "Yes, install"), ("no", "No")], default="no")
             if said != "yes":
                 return "✗ Not run: the user declined the install. Tell them which library is needed.", False
+        elif session_mode == "auto" and not approved and (why := shell_agent.auto_mode_risk(
+                command, cfg["workspace"], [e.get("path", "") for e in (chat.ws.journal or [])])):
+            # E-190: auto mode still asks before a command that reaches the network, rewrites git history, or runs
+            # code the model has just written
+            said = ui.menu.choose(console, f"CodeMitra wants to run `{command[:160]}` ({why}). Allow it?",
+                                  [("yes", "Yes, run it"), ("no", "No")], default="no")
+            if said != "yes":
+                return (f"✗ Not run: the user declined `{command[:120]}`. Tell them what it would do, or do the work "
+                        "another way."), False
         console.print(ui.shell_start(command))
         result = shell_agent.execute(command=command, cwd=None, console=console)
         console.print(ui.shell_done(result))

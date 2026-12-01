@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import json
 import time
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 
 SUMMARY_PROMPT = (
@@ -103,14 +101,12 @@ def summarize(llm, messages: list, timeout_s: float = 180) -> str:
         return ""
     from langchain_core.messages import HumanMessage, SystemMessage
     prompt = [SystemMessage(content=SUMMARY_PROMPT), HumanMessage(content=transcript(messages))]
-    pool = ThreadPoolExecutor(max_workers=1)
+    from app.core import cancel
     try:
-        reply = pool.submit(llm.invoke, prompt).result(timeout=timeout_s)
+        reply = cancel.call(llm.invoke, prompt, timeout=timeout_s, what="the summary")  # E-193
         return str(getattr(reply, "content", "") or "").strip()
-    except (FutureTimeout, Exception):  # noqa: BLE001 - the report is written anyway
+    except Exception:  # noqa: BLE001 - the report is written anyway
         return ""
-    finally:
-        pool.shutdown(wait=False)
 
 
 def night_for_report(ns: dict | None, kaggle_started: float | None) -> dict | None:

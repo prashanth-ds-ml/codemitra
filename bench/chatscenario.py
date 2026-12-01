@@ -189,14 +189,19 @@ def menu_answer(question: str, options: list, default: str | None) -> str:
     return default if default in keys else keys[0]
 
 
-def drive(ws: Path, arch: str, wall_min: float = WALL_MIN, max_turns: int = MAX_USER_TURNS) -> dict:
-    """Run the real chat (`app.main._chat`) in `ws` with the scenario's messages. In this process only."""
+def drive(ws: Path, arch: str, wall_min: float = WALL_MIN, max_turns: int = MAX_USER_TURNS,
+          opening: list[str] | None = None, upto: int = 0) -> dict:
+    """Run the real chat (`app.main._chat`) in `ws` with the scenario's messages. In this process only.
+    `opening`: other first messages; `upto`: done once problems 1..upto each have a test (0 = all)."""
     os.chdir(ws)
     sys.path.insert(0, str(ROOT))
     from app import main
-    script = list(OPENING)
+    script = list(opening or OPENING)
+    OPEN = len(script)
     t0, sent, menus = time.monotonic(), [], []
     probs = problems((ws / MD).read_text(encoding="utf-8"))
+    if upto:
+        probs = [p for p in probs if p["n"] <= upto]
 
     def done() -> bool:
         return all((s := solution_for(ws, p)) is not None and tests_for(ws, s) for p in probs)
@@ -206,7 +211,7 @@ def drive(ws: Path, arch: str, wall_min: float = WALL_MIN, max_turns: int = MAX_
             pass
 
         def prompt(self, default=""):
-            if len(sent) >= max_turns or time.monotonic() - t0 > wall_min * 60 or (len(sent) >= len(OPENING)
+            if len(sent) >= max_turns or time.monotonic() - t0 > wall_min * 60 or (len(sent) >= OPEN
                                                                                     and done()):
                 return "exit"
             msg = script.pop(0) if script else AGAIN
@@ -244,8 +249,69 @@ def remote_ok(home: Path) -> str:
 
 def cmd_one(a) -> int:
     os.environ["CODEMITRA_HOME"] = a.home
-    info = drive(Path(a.ws), a.arch, wall_min=a.wall, max_turns=a.turns)
+    opening = {"practice": None, "first": CONTINUE_FIRST, "continue": CONTINUE_SECOND}[a.mode]
+    info = drive(Path(a.ws), a.arch, wall_min=a.wall, max_turns=a.turns, opening=opening,
+                 upto=2 if a.mode == "first" else 0)
     Path(a.info).write_text(json.dumps(info), encoding="utf-8")
+    return 0
+
+
+# ── the "lets continue" check (phase 2.7, E-188): two chats, the second starts cold ──────────────────────────
+
+CONTINUE_FIRST = [f'solve problems 1 and 2 from "{MD}", one at a time, each with its own test file. Only those two.',
+                  "yes"]
+CONTINUE_SECOND = ["lets continue"]
+_ASKS_BACK = re.compile(r"\b(which|what)\b[^.?\n]{0,60}\b(problem|task|working on|were we|discuss)[^.\n]*\?", re.I)
+
+
+def grade_continue(reply: str) -> dict:
+    """The first reply of the second chat: it names problem 3 (or its title) and does not ask what we were doing."""
+    text = reply or ""
+    names_next = bool(re.search(r"(problem|#|no\.?)\s*0?3\b|\b0?3\.\s|\blargest of three\b", text, re.I))
+    asks_back = bool(_ASKS_BACK.search(text))
+    return {"names_next": names_next, "asks_back": asks_back, "passed": names_next and not asks_back,
+            "reply": text[:600]}
+
+
+def cmd_continue(a) -> int:
+    home = Path(a.home).resolve()
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    for r in range(1, a.repeats + 1):
+        why = remote_ok(home)
+        if why:
+            print(f"stopped before r{r}: {why}")
+            return 3
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        ws = Path(tempfile.mkdtemp(prefix="chatscenario-continue-")) / "practice"
+        prepare(ws, a.arch)
+        env = {**os.environ, "CODEMITRA_HOME": str(home), "PYTHONIOENCODING": "utf-8", "COLUMNS": "120"}
+        before = 0
+        for mode, turns, wall in (("first", 6, a.wall), ("continue", 1, 15)):
+            if mode == "continue":
+                before = sum(1 for x in _chat_rows(ws) if x.get("kind") == "turn_end")
+            log = RESULTS / f"{stamp}-continue-{mode}-r{r}.log"
+            cmd = [sys.executable, "-m", "bench.chatscenario", "one", "--mode", mode, "--arch", a.arch, "--ws", str(ws),
+                   "--home", str(home), "--info", str(ws.parent / f"{mode}.json"), "--wall", str(wall),
+                   "--turns", str(turns)]
+            print(f"r{r} {mode}: running in {ws} (log {log.name})", flush=True)
+            with open(log, "w", encoding="utf-8") as fh:
+                try:
+                    subprocess.run(cmd, cwd=ROOT, env=env, stdout=fh, stderr=subprocess.STDOUT,
+                                   timeout=(wall + 15) * 60)
+                except subprocess.TimeoutExpired:
+                    fh.write("\n[chatscenario: the run was stopped at its wall time]\n")
+        ends = [x for x in _chat_rows(ws) if x.get("kind") == "turn_end"]
+        reply = ends[before].get("text", "") if len(ends) > before else ""
+        memory = (ws / ".codemitra" / "memory.md")
+        row = {"date": stamp, "kind": "continue", "arch": a.arch, "repeat": r, "code_version": _code_version(),
+               "first_chat": summarize(grade(ws, [x.get("text", "") for x in ends[:before]])[:2],
+                                       run_facts(_chat_rows(ws))),
+               "memory_md": memory.read_text(encoding="utf-8")[:1500] if memory.exists() else "",
+               **grade_continue(reply)}
+        with open(RESULTS / "continue.jsonl", "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        print(f"  r{r}: {'PASS' if row['passed'] else 'FAIL'} names problem 3: {row['names_next']}, asked back: "
+              f"{row['asks_back']}\n  reply: {row['reply'][:300]}", flush=True)
     return 0
 
 
@@ -331,10 +397,16 @@ def main(argv=None) -> int:
         o.add_argument(k, required=True)
     o.add_argument("--wall", type=float, default=WALL_MIN)
     o.add_argument("--turns", type=int, default=MAX_USER_TURNS)
+    o.add_argument("--mode", default="practice", choices=["practice", "first", "continue"])
+    c = sub.add_parser("continue", help='two chats: problems 1-2, then a cold "lets continue" (E-188)')
+    c.add_argument("--arch", default="phased", choices=["phased", "one"])
+    c.add_argument("--repeats", type=int, default=1)
+    c.add_argument("--home", required=True)
+    c.add_argument("--wall", type=float, default=30, help="minutes for the first chat")
     rp = sub.add_parser("report")
     rp.add_argument("file")
     a = p.parse_args(argv)
-    return {"run": cmd_run, "one": cmd_one, "report": cmd_report}[a.cmd](a)
+    return {"run": cmd_run, "one": cmd_one, "continue": cmd_continue, "report": cmd_report}[a.cmd](a)
 
 
 if __name__ == "__main__":

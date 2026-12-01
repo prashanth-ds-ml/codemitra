@@ -847,9 +847,12 @@ def run_tests(ws: Workspace, command: str | None = None, extra: list[str] | None
     if args and args[0] in ("python", "python3", "py"):
         args[0] = ws.python or project_python(cwd if any((cwd / v).is_dir() for v in (".venv", "venv", "env")) else ws.root)
     t0 = time.monotonic()
-    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"}
+    # E-191: no tokens in the tests' environment; E-192: a timeout ends the tests' whole process tree
+    from app.core import proc as P
+    from app.core.scrub import child_env
+    env = child_env(PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
     try:
-        proc = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=TEST_TIMEOUT_S,
+        proc = P.run(args, cwd=cwd, capture_output=True, text=True, timeout=TEST_TIMEOUT_S,
                               encoding="utf-8", errors="replace", env=env)
         out, ok = (proc.stdout + proc.stderr).strip(), proc.returncode == 0
     except subprocess.TimeoutExpired:
