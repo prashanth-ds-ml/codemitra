@@ -3,6 +3,8 @@
 All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
 
 ## [Unreleased]
+
+## [0.9.0] - 2026-12-02 · LangGraph engine, project memory, safer auto mode
 - **Project memory (I-41, E-188, E-196):** `.codemitra/memory.md` is read at every chat start, so "let's continue" works on the first turn. It holds where the work stands (task, next, decisions, and what the last turn really did, from the records), each changed file with its own test verdict, and facts you asked it to remember. Your own sections in it are kept. Notes from the old `context.md` move in once.
 - **"Done" in solve needs real work (E-195):** a passing test selection is checked with the task's full test command, and tests that already passed before any change are sent back once.
 - **Auto mode asks before risky commands (E-190):** `git push` and other history or network git commands, `npx`, build scripts after their file changed, and running a file written in this turn.
