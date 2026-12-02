@@ -4,6 +4,12 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-02: phase 2 done, released to the local stable copy (not pushed).** The live "lets continue" check passed
+3/3 on the laptop, 0 false done (EVALS.md). `codemitra-stable` fast-forwarded d8f0015 → 75cc491 (62 commits), the tool
+reinstalled (0.8.9, langchain/langgraph added); a real `codemitra solve` passed in 48 s. Its uncommitted
+`mitra-docs` MCP idea (old I-31, the number is now taken) is in `git stash` there. **Next:** the push on the user's go,
+then phase 3 (Aider's Polyglot run from 2026-11-24 may be reused).
+
 **2026-12-01: review, then phases 1 and 2 of the new order (D-093, [ROADMAP.md](ROADMAP.md) "Current order").**
 - **Review** (two agents, devil's advocate): the core claim was never tested against stock agents, the engine on main
   has no benchmark numbers, false done 14/53; safety gaps in auto mode, secrets to Kaggle, orphaned processes; the new
