@@ -76,7 +76,6 @@ def test_the_scenario_drives_the_real_chat_loop(harness, tmp_path, monkeypatch):
 
 
 def test_the_continue_check_passes_only_when_problem_3_is_named_without_asking_back():
-    from bench import chatscenario as CS
     assert CS.grade_continue("Problems 1 and 2 are done. Next is **Problem 3: Largest of Three Numbers**.")["passed"]
     assert CS.grade_continue("Continuing with problem 3 now.")["passed"]
     assert not CS.grade_continue("What specific problem were we discussing last?")["passed"]

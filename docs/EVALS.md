@@ -40,6 +40,18 @@ as history, not compared against. The next spec benchmark, Polyglot and personal
 - **Metrics:** pass rate, fixed prompt tokens, broken tool calls, turns, wall time; from M3: frontier tokens, ₹, GPU Wh
 - **Rules:** same tasks, same model, same context and timeout for every agent; runs repeated N times; failures kept
 
+## Phase 2.7 live check: "lets continue" in a new chat (2026-12-02, laptop RTX 5050, qwen3.5 9B Q4_K_M, `python -m bench.chatscenario continue --arch phased --repeats 3`, code e5e67c0 + E-197 test fix)
+
+Chat 1 (up to 6 turns): solve problems 1 and 2 of the practice file, each with its own test file. Chat 2 starts cold in the same folder and says only "lets continue". Pass = the first reply names problem 3 and does not ask what we were doing. Rows: `results/chatscenario/continue.jsonl` (last 3).
+
+| Run | Chat 1: built / tested / passing (of 2) | False "done" | Chat 2 reply | Result |
+|---|---|---|---|---|
+| r1 | 2 / 2 / 2 | 0 | solved problem 3 (6 tests pass), offered problem 4 | PASS |
+| r2 | 2 / 2 / 2 | 0 | solved problem 3 (6 tests pass), asked "ready for problem 4?" | PASS |
+| r3 | 2 / 2 / 2 | 0 | solved problem 3 (12 tests pass) | PASS |
+
+**3/3 pass, 0 false claims.** Before project memory (E-186/E-188) the second chat asked what we were working on. Seen in memory.md: "Last turn" and Files (from tool results) were right every time; the model-written Task line drifted after chat 2 (r1 "problems 1 through 4", r2 "1-3", r3 still "1 and 2"). Small; noted, not fixed. Full suite the same day: 1594 passed.
+
 ## I-39 personal layer: the Trip round made again after E-184 (2026-11-30, `python -m bench.personal make --project trip --seed 1 --n 10 --out results/personal/tasks-trip-seed1-e184`)
 - **3 tasks out of up to 120 candidate bugs** (the first round said 2): `trip-a982137a` (+ and - swapped in
   `compute_balances`, utils.py:69, as before) and two new off-by-ones in `optimize_settlements` (utils.py:85 and :86).
