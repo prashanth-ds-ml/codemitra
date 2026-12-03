@@ -84,3 +84,59 @@ def test_the_codemitra_arm_gets_aiders_instructions_and_reports_false_done(tmp_p
     assert not any((tmp_path / "ws" / t).exists() for t in P.files_of(name)["test"]), "hidden tests stay hidden"
     s = P.summarize([{**res, "passed": True, "pass_1": False, "exercise": name}])
     assert s["claims"] == 2 and s["false_done"] == 1
+
+
+# ── E-199: a child that never ran is not a result; the wall cap ends the child's children ─────────────────────
+
+def _fake_child(monkeypatch, code: str):
+    import os
+    monkeypatch.setattr(P, "child", lambda *a: ([sys.executable, "-c", code], dict(os.environ)))
+
+
+def test_a_child_that_ends_without_a_result_stops_the_run_and_writes_no_row(tmp_path, monkeypatch, capsys):
+    """2026-12-02: 25 children died at start (0xC0000142, the laptop was failing) and each was written as a failed
+    exercise; the run went on recording zeros."""
+    _fake_child(monkeypatch, "import sys; sys.exit(3221225794 % 256)")
+    (tmp_path / "w").mkdir()
+    row = P.run_one("codemitra", "forth", tmp_path / "w", "http://unused", 32768)
+    assert row["infra"] and row["error"].startswith("exit ") and not row["passed"]
+    monkeypatch.setattr(P, "base_url", lambda home: "http://unused")
+    monkeypatch.setattr(P, "remote_ok", lambda url: True)
+    monkeypatch.setattr(P, "exercises", lambda: ["forth", "grep"])
+    out = tmp_path / "run.jsonl"
+    assert P.main(["run", "--arm", "codemitra", "--home", str(tmp_path / "h"), "--work", str(tmp_path / "w"),
+                   "--resume", str(out)]) == 4
+    assert "not recorded" in capsys.readouterr().out
+    assert not out.exists() or not P.read_rows(out)
+
+
+def test_the_wall_cap_ends_the_childs_own_children(tmp_path, monkeypatch):
+    """subprocess.run(timeout=) ended only the child; a pytest or server it started kept running (E-192 for the
+    runner itself)."""
+    beat = tmp_path / "beat.txt"
+    grandchild = (f"import time\nwhile True:\n    open({str(beat)!r}, 'a').write('.')\n    time.sleep(0.2)\n")
+    _fake_child(monkeypatch, f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', "
+                             f"{grandchild!r}]); time.sleep(120)")
+    monkeypatch.setattr(P, "WALL_S", 3)
+    (tmp_path / "w").mkdir()
+    row = P.run_one("codemitra", "bowling", tmp_path / "w", "http://unused", 32768)
+    assert row["error"] == "wall cap 3s" and "infra" not in row
+    import time
+    time.sleep(1)
+    size = beat.stat().st_size
+    time.sleep(1.5)
+    assert beat.stat().st_size == size, "the grandchild still runs after the wall cap"
+
+
+def test_resume_moves_rows_without_a_result_aside_and_runs_them_again(tmp_path):
+    import json
+    out = tmp_path / "run.jsonl"
+    rows = [{"exercise": "a", "tests_outcomes": [True], "passed": True},
+            {"exercise": "b", "error": "wall cap 3600s"},
+            {"exercise": "c", "error": "exit 3221225794"},
+            {"exercise": "d", "error": "exit 1", "infra": True}]
+    out.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    assert [r["exercise"] for r in P.drop_infra_rows(out)] == ["c", "d"]
+    assert [r["exercise"] for r in P.read_rows(out)] == ["a", "b"], "a wall cap is the model's result; it stays"
+    assert [r["exercise"] for r in P.read_rows(tmp_path / "run-dropped.jsonl")] == ["c", "d"]
+    assert P.drop_infra_rows(out) == []

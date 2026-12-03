@@ -68,6 +68,20 @@ Chat 1 (up to 6 turns): solve problems 1 and 2 of the practice file, each with i
 - This is a mutation score, and it says the project's own tests miss most small bugs. That matches E-164, where a changed `optimize_settlements` passed every gate.
 - The tasks are in `results/personal/tasks-trip-seed1/tasks.json`. Not run on CodeMitra yet: that needs Kaggle.
 
+## CodeMitra on Aider Polyglot, Python: PARTIAL, 9 of 34 (2026-12-02 21:13 to 2026-12-03 00:08, qwen3.5 9B, num_ctx 32768, code 2a57eb4, `python -m bench.polyglot run --arm codemitra`)
+**Not a result yet.** The laptop failed during the run (E-199): exercises 10-34 never started, and the machine crashed
+(NVIDIA driver) at 00:42. The rows do not say which Ollama host served the model; the run needs a scratch home whose
+remote.json names it.
+**The 9 that ran** (`results/polyglot/20261202-211342-codemitra.jsonl`; the 25 rows with no result move to
+`-dropped.jsonl` on `--resume`):
+- **pass@2 3/9 · pass@1 2/9.** Passed: affine-cipher and bottle-song on try 1, beer-song on try 2. Stock Aider passed
+  only affine-cipher of these 9.
+- **False "done": 7 of 9 claims.** book-store, dominoes and dot-dsl were called done on both tries and failed the
+  hidden tests both times; beer-song once. CodeMitra's own tests passed, but the hidden tests did not.
+- bowling hit the 3,600 s wall cap (counted as a fail, the same rule Aider had).
+- 2.53 h, 1.45M tokens (Aider used 272K for all 34).
+- **Next:** `--resume` this file for the other 25 on a healthy machine, then compare all 34.
+
 ## Stock Aider 0.86.2 on Aider Polyglot, Python, 34 exercises (2026-11-24, Kaggle T4, qwen3.5 9B Q4_K_M, num_ctx 32768, `python -m bench.polyglot run --arm aider`)
 **Config:** `bench/configs/aider-polyglot.toml`. Whole-file edit format, 2 tries with the test output, stream on
 (E-168), num_predict 8192. The prompts are the official harness's, word for word.

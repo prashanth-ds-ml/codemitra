@@ -212,10 +212,8 @@ def remote_ok(url: str) -> bool:
         return False
 
 
-def run_one(arm: str, name: str, work: Path, url: str, num_ctx: int, home: Path | None = None) -> dict:
-    ws = work / f"{arm}-{name}"
-    t0 = time.time()
-    row = {"arm": arm, "exercise": name, "model": MODEL, "num_ctx": num_ctx}
+def child(arm: str, name: str, ws: Path, url: str, num_ctx: int, home: Path | None) -> tuple[list[str], dict]:
+    """The command and environment that run one exercise in a child process."""
     if arm == "aider":
         cmd = [str(AIDER_PY), str(Path(__file__).resolve()), "_aider_one", name, str(ws), str(num_ctx)]
         env = {**os.environ, "POLYGLOT_URL": url, "PYTHONIOENCODING": "utf-8",
@@ -224,15 +222,33 @@ def run_one(arm: str, name: str, work: Path, url: str, num_ctx: int, home: Path 
         cmd = [str(TEST_PY), str(Path(__file__).resolve()), "_codemitra_one", name, str(ws), str(num_ctx)]
         env = {**os.environ, "POLYGLOT_URL": url, "PYTHONIOENCODING": "utf-8",
                **({"CODEMITRA_HOME": str(home)} if home else {})}
+    return cmd, env
+
+
+def run_one(arm: str, name: str, work: Path, url: str, num_ctx: int, home: Path | None = None) -> dict:
+    ws = work / f"{arm}-{name}"
+    t0 = time.time()
+    row = {"arm": arm, "exercise": name, "model": MODEL, "num_ctx": num_ctx}
+    cmd, env = child(arm, name, ws, url, num_ctx, home)
+    sys.path.insert(0, str(ROOT))
+    from app.core.proc import kill_tree, popen_kw  # here, not at the top: Aider's Python loads this file too
     log = work / f"{arm}-{name}.log"
     if log.is_file():
         log.unlink()
-    log = work / f"{arm}-{name}.log"
+    out = ws / ".polyglot.json"
+    out.unlink(missing_ok=True)
     try:
-        with open(log, "w", encoding="utf-8") as fh:
-            p = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, env=env, timeout=WALL_S)
-        out = (ws / ".polyglot.json")
-        res = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {"error": f"exit {p.returncode}"}
+        with open(log, "w", encoding="utf-8") as fh, \
+                subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, env=env, **popen_kw()) as p:
+            try:
+                code = p.wait(timeout=WALL_S)
+            except subprocess.TimeoutExpired:
+                kill_tree(p)  # E-199: the child's own children (pytest, servers) end with it
+                raise
+        if out.is_file():
+            res = json.loads(out.read_text(encoding="utf-8"))
+        else:  # E-199: the child never got to an answer, so this says nothing about the model
+            res = {"error": f"exit {code}", "infra": True}
     except subprocess.TimeoutExpired:
         res = {"error": f"wall cap {WALL_S}s"}
     row.update(res)
@@ -262,6 +278,23 @@ def read_rows(path: Path) -> list[dict]:
     return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
 
 
+def is_infra(row: dict) -> bool:
+    """A row whose child ended with no result (E-199): `infra` set, or an `exit N` error from before that flag."""
+    return bool(row.get("infra")) or str(row.get("error", "")).startswith("exit ")
+
+
+def drop_infra_rows(path: Path) -> list[dict]:
+    """Move rows that say nothing about the model to <name>-dropped.jsonl so --resume runs those exercises again."""
+    rows = read_rows(path)
+    bad = [r for r in rows if is_infra(r)]
+    if bad:
+        with open(path.with_name(path.stem + "-dropped.jsonl"), "a", encoding="utf-8") as fh:
+            fh.writelines(json.dumps(r) + "\n" for r in bad)
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows if not is_infra(r)), encoding="utf-8")
+        print(f"{len(bad)} rows with no result moved to {path.stem}-dropped.jsonl; they run again")
+    return bad
+
+
 def cmd_run(a) -> int:
     home = Path(a.home).resolve()
     if home == (Path.home() / ".codemitra").resolve():
@@ -274,6 +307,8 @@ def cmd_run(a) -> int:
     names = [n for n in exercises() if not a.only or n in a.only.split(",")]
     RESULTS.mkdir(parents=True, exist_ok=True)
     out = Path(a.resume) if a.resume else RESULTS / time.strftime(f"%Y%m%d-%H%M%S-{a.arm}.jsonl")
+    if out.is_file():
+        drop_infra_rows(out)
     done = {r["exercise"] for r in read_rows(out)} if out.is_file() else set()
     work = Path(a.work).resolve() if a.work else ROOT.parent / f".polyglot-work-{a.arm}"
     work.mkdir(parents=True, exist_ok=True)
@@ -285,6 +320,10 @@ def cmd_run(a) -> int:
             print(f"✗ the remote stopped answering; resume with --resume {out}")
             return 3
         row = run_one(a.arm, name, work, url, a.num_ctx, home)
+        if row.get("infra"):  # E-199: stop here instead of writing 0s for every exercise left
+            print(f"✗ {name}: the child process ended without a result ({row['error']}, log "
+                  f"{work / f'{a.arm}-{name}.log'}); not recorded. Fix the machine, then --resume {out}")
+            return 4
         with open(out, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(row) + "\n")
         mark = "pass" if row.get("passed") else ("ERR " if "error" in row else "FAIL")

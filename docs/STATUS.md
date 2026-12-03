@@ -4,6 +4,15 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-03: v0.9.0 pushed (CI green, no tag or GitHub release yet); the first Polyglot CodeMitra run is partial.**
+- **The run** (2026-12-02 evening): 9 of 34 exercises ran. 3 passed, Aider passed 1 of the same 9. False "done" was
+  7 of 9 claims. The other 25 never started: the laptop was failing, and its NVIDIA driver crashed it at 00:42 (E-199,
+  EVALS.md).
+- **Fixed (F-194):** a child that ends without a result now stops the run instead of recording a 0. `--resume` runs
+  those exercises again, and the wall cap ends the child's own processes too.
+- **Next, on your go:** `--resume results/polyglot/20261202-211342-codemitra.jsonl` for the 25 (several GPU hours),
+  then the 34-vs-34 comparison. Optional: tag and release v0.9.0.
+
 **2026-12-02: phase 2 done, released to the local stable copy (not pushed).** The live "lets continue" check passed
 3/3 on the laptop, 0 false done (EVALS.md). `codemitra-stable` fast-forwarded d8f0015 → 75cc491 (62 commits), the tool
 reinstalled (0.8.9, langchain/langgraph added); a real `codemitra solve` passed in 48 s. Its uncommitted
