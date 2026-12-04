@@ -3,6 +3,9 @@
 All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
 
 ## [Unreleased]
+- **The chat stops a looping or over-long answer (D-097):** the same stream guard as `solve`, and an answer cap that fits the room left in the context.
+- **Edits never break JSON, TOML or YAML files (D-097):** refused like a broken Python edit; so is a whole-file write over a file that parses.
+- **Tool-loop extras to measure (D-097):** with `CODEMITRA_LOOP_EXTRAS=1`, only the last 5 tool outputs stay, a repeat read of an unchanged file gets a note, the model reviews its diff before done, and a failing run starts with a short summary.
 - **`codemitra solve --flow` fixes a failing test in a real project (D-096):** the traceback and the failing test lead to the functions to change; the model writes them whole; CodeMitra puts them back, runs the tests, and tries up to 4 fixes. A one-file task still gets the build flow. The tool loop stays the default.
 - **Failing test output in a few lines (D-096):** each failing test's id, the line it failed on, the error lines and the frames it went through.
 - **`bench.personal run --tests visible --engine flow` (D-096):** the failing test stays in the folder, read-only; the fixed flows instead of the tool loop.

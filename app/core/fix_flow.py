@@ -18,7 +18,6 @@ repair, validate; Mingbird: small models cannot debug themselves, the harness ru
 from __future__ import annotations
 
 import ast
-import difflib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, TypedDict
@@ -237,13 +236,6 @@ def apply_fix(ws: T.Workspace, spots: list[Spot], code: str) -> tuple[dict[str, 
     return out, ""
 
 
-def short_diff(before: str, after: str, rel: str, limit: int = 12) -> str:
-    rows = [ln for ln in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0)
-            if ln[:1] in "+-" and not ln.startswith(("+++", "---"))]
-    more = f"\n… {len(rows) - limit} more changed lines" if len(rows) > limit else ""
-    return f"{rel}:\n" + "\n".join(rows[:limit]) + more if rows else ""
-
-
 # ── prompts ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 SYSTEM = ("You are CodeMitra, a careful Python programmer fixing a bug. The tests are correct. Answer with the code "
@@ -317,7 +309,7 @@ class _Fix(SF.FlowRun):
             return {"problem": problem, "fixes": fixes}
         diffs = []
         for rel, text in new.items():
-            diffs.append(short_diff(self.ws.path(rel).read_text(encoding="utf-8", errors="replace"), text, rel))
+            diffs.append(T.short_diff(self.ws.path(rel).read_text(encoding="utf-8", errors="replace"), text, rel))
             self.write(rel, text)
         self.tried.append("\n".join(d for d in diffs if d))
         self.attempts.add(self._key(new))

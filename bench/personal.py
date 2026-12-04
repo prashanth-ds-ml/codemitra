@@ -293,7 +293,14 @@ def solve_task(task: dict, ws: Path, llm=None, num_ctx: int = 65536, tests: str 
             "claimed": claimed, "passed": passed, "false_done": claimed and not passed, "steps": res.steps,
             "tokens": res.tokens_in + res.tokens_out, "seconds": round(time.time() - t0),
             "engine": "flow" if engine == "flow" else L.ENGINE, "tests": tests, "kind": task["site"]["kind"],
+            "extras": _extras(),
             "summary": res.summary[:300], "detail": detail[:400]}
+
+
+def _extras() -> bool:
+    """D-097: whether the tool-loop extras were on (CODEMITRA_LOOP_EXTRAS, passed on to the child; the same test as
+    engine_lc.extras_on, without importing the engine into the parent)."""
+    return (os.environ.get("CODEMITRA_LOOP_EXTRAS") or "").strip().lower() in ("1", "true", "on", "yes")
 
 
 def summarize(rows: list[dict]) -> dict:
@@ -332,7 +339,8 @@ def cmd_run(a) -> int:
     if a.only:
         tasks = [t for t in tasks if t["id"] in a.only.split(",")]
     RESULTS.mkdir(parents=True, exist_ok=True)
-    out = Path(a.resume) if a.resume else RESULTS / time.strftime(f"%Y%m%d-%H%M%S-{a.engine}-{a.tests}.jsonl")
+    out = Path(a.resume) if a.resume else RESULTS / time.strftime(f"%Y%m%d-%H%M%S-{a.engine}-{a.tests}"
+                                                                   f"{'-extras' if _extras() else ''}.jsonl")
     done = {json.loads(x)["id"] for x in out.read_text(encoding="utf-8").splitlines() if x.strip()} \
         if out.is_file() else set()
     work = Path(a.work or tempfile.mkdtemp(prefix="personal-run-"))

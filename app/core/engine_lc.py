@@ -149,6 +149,10 @@ class _Run:
         self.tools_used: dict[str, int] = {}  # C4: for the stuck report
         self.budget_told = False              # D-095: the calls-left note says why only the first time
         self.num_predict: int | None = None   # D-095: this call's fitted output cap (None = the model's own)
+        self.extras = extras_on()             # D-097
+        self.reviewed = False                 # D-097: the diff was shown once before done
+        self.tool_n = 0                       # D-097: tool results so far (for the repeat-read note)
+        self.reads: dict[tuple, int] = {}     # D-097: read_key -> the tool result number it was read at
         if ws.journal is None:
             ws.journal = []
         self.journal_start = len(ws.journal)
@@ -219,7 +223,28 @@ class _Run:
                 self.emit(L.Event("note", {"text": f"{added} of {len(self.checklist)} checklist tests added: sent "
                                                    "back once", "ok": False}))
                 return FG.CHECKLIST_SHORT.format(n=len(self.checklist), added=max(added, 0))
+        if self.extras and not self.reviewed:  # D-097: SWE-agent's review on submit, once
+            diff = self.change_diff()
+            if diff:
+                self.reviewed = True
+                self.rec.write("gate", check="review_diff", step=self.result.steps, chars=len(diff))
+                self.emit(L.Event("note", {"text": "tests pass: showed the model its diff to review once"}))
+                return REVIEW_NOTE.format(diff=diff)
         return ""
+
+    def change_diff(self, limit: int = 40) -> str:
+        """The run's changes so far, file by file (from the journal: the text before the first change of each file)."""
+        first: dict[str, str | None] = {}
+        for e in self.ws.journal[self.journal_start:]:
+            first.setdefault(e["path"], e.get("before"))
+        parts = []
+        for path, before in first.items():
+            full = T.Path(path)
+            after = full.read_text(encoding="utf-8", errors="replace") if full.is_file() else ""
+            d = T.short_diff(before or "", after, self.ws.rel(full), limit=limit)
+            if d:
+                parts.append(d)
+        return "\n\n".join(parts)
 
     def strike(self, reason: str) -> bool:
         """D-094 C3: the first warning is a step-back note before the next call; the second ends the run as stuck
@@ -342,6 +367,39 @@ def checklist_on() -> bool:
     return (os.environ.get("CODEMITRA_CHECKLIST") or "").strip().lower() in ("1", "true", "on", "yes")
 
 
+def extras_on() -> bool:
+    """D-097: three tool-loop additions from the agent comparison, together behind one switch so the next benchmark
+    can measure them against the loop without them (CODEMITRA_LOOP_EXTRAS=1 turns them on):
+    - only the last KEEP_OBS tool outputs stay in full, always (SWE-agent's last_n_observations, +3.0 in its
+      ablation; Qwen Code, Gemini CLI and little-coder clear old output too); without it, old output is cleared only
+      at COMPACT_AT of the context;
+    - a repeat read of a file that has not changed, while the earlier read is still in view, gets a short note
+      instead of the file again (nanocoder);
+    - before "done", the model sees its own diff once and confirms it (SWE-agent's review on submit);
+    - a failing test run starts with the failure capsule (D-096, nanocoder)."""
+    import os
+    return (os.environ.get("CODEMITRA_LOOP_EXTRAS") or "").strip().lower() in ("1", "true", "on", "yes")
+
+
+KEEP_OBS = 5  # D-097: tool outputs kept in full with the extras on
+
+REREAD_NOTE = ("[CodeMitra: '{path}' has not changed since you read it {ago} tool result(s) ago; that output is "
+               "still above. Use it instead of reading again.]")
+
+REVIEW_NOTE = ("[CodeMitra: the tests pass. Before this is done, review your change:\n\n{diff}\n\nIs every changed "
+               "line needed for the task, and nothing else changed? If yes, call finish. If not, fix it, then "
+               "run_tests.]")
+
+
+def read_key(ws: T.Workspace, args: dict) -> tuple | None:
+    """What makes two read_file calls the same: the file, its range and its modification time."""
+    try:
+        full = ws.path(str(args.get("path") or ""))
+        return (ws.rel(full), int(args.get("start") or 1), int(args.get("end") or 0), full.stat().st_mtime)
+    except (T.ToolError, OSError, ValueError, TypeError):
+        return None
+
+
 def is_remote(llm) -> bool:
     """The model answers from another machine (a Kaggle tunnel, a server), not this one."""
     from urllib.parse import urlparse
@@ -407,7 +465,8 @@ class MitraModel(AgentMiddleware):
         cleared = sum(1 for m in msgs if isinstance(m, ToolMessage) and str(m.content) == PLACEHOLDER)
         if cleared > run.cleared:
             run.rec.write("compact", dropped=cleared - run.cleared, tokens_in=0, by="ContextEditingMiddleware")
-            run.emit(L.Event("note", {"text": f"context full: dropped {cleared - run.cleared} old tool outputs"}))
+            if not run.extras:  # D-097: with the extras old output is cleared on every call, not only when full
+                run.emit(L.Event("note", {"text": f"context full: dropped {cleared - run.cleared} old tool outputs"}))
         run.cleared = cleared
         model = request.model
         if isinstance(model, _LaptopFallback) and not run.on_fallback:  # D-086 #8: said once, recorded
@@ -622,6 +681,11 @@ class MitraControl(AgentMiddleware):
             return self._finish(args, tid)
         run.emit(L.Event("tool", {"name": name, "args": args}))
         refused = run.guard.before(name, args)
+        key = read_key(ws, args) if run.extras and name == "read_file" else None
+        seen_at = run.reads.get(key) if key else None
+        if not refused and seen_at is not None and seen_at >= run.tool_n + 1 - KEEP_OBS:  # D-097: still in view
+            refused = REREAD_NOTE.format(path=key[0], ago=run.tool_n - seen_at)
+            run.rec.write("reread_note", step=run.result.steps, path=key[0])
         t_tool = time.monotonic()
         test = None
         if refused:
@@ -635,6 +699,13 @@ class MitraControl(AgentMiddleware):
             test = run.last_test
         tool_s = round(time.monotonic() - t_tool, 3)
         run.tools_used[name] = run.tools_used.get(name, 0) + 1
+        if key and not refused and not output.startswith("✗"):
+            run.reads[key] = run.tool_n
+        run.tool_n += 1
+        if run.extras and test is not None and not test.passed:  # D-097: the capsule first, then the tail
+            cap = T.capsule(test.raw)
+            if cap:
+                output = f"Failing, in short:\n{cap}\n\nThe end of the output:\n{output[-1500:]}"
         if test is not None and run.progress.note_tests(*test_counts(test.summary)):
             run.strikes, run.struck_at = 0, 0  # C3: the tests got better, the warnings start again
         ok = test.passed if test is not None else not output.startswith("✗")
@@ -760,8 +831,9 @@ def solve(task: str, ws: T.Workspace, llm, *, max_steps: int | None = None, max_
         *summarize,
         MitraControl(run),
         *([secret_guard()] if is_remote(llm) else []),
-        ContextEditingMiddleware(edits=[ClearToolUsesEdit(trigger=int(num_ctx * L.COMPACT_AT),
-                                                          keep=KEEP_TOOLS, placeholder=PLACEHOLDER)]),
+        ContextEditingMiddleware(edits=[ClearToolUsesEdit(trigger=0 if run.extras else int(num_ctx * L.COMPACT_AT),
+                                                          keep=KEEP_OBS if run.extras else KEEP_TOOLS,
+                                                          placeholder=PLACEHOLDER)]),
         *([ModelFallbackMiddleware(_LaptopFallback(inner=fallback_llm, num_ctx=fallback_ctx or num_ctx, run=run))]
           if fallback_llm is not None else []),
         ModelRetryMiddleware(max_retries=1, retry_on=(Exception,), on_failure="error", initial_delay=1.0,

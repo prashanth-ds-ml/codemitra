@@ -95,7 +95,10 @@ First set: the `bench.personal` tasks: 3 from Trip (`results/personal/tasks-trip
 | The failure capsule: test id, line, E lines, frames (D-096) | nanocoder | built 2026-12-04 |
 | `bench.personal run --tests visible --engine flow` (D-096) | | built 2026-12-04 |
 | Dead code out: `agents/response.py`, 15 functions, `build/`, a stale worktree (D-096) | vulture + grep | done 2026-12-04 |
-| Run the personal tasks: tool loop vs fix flow, failing test visible | | next, on your go |
+| The chat: stream guard + output cap fitted to the context (D-097) | D-094, Qwen Code | built 2026-12-04 |
+| Edits that break JSON / TOML / YAML refused; write_file over a file too (D-097) | SWE-agent | built 2026-12-04 |
+| Loop extras behind `CODEMITRA_LOOP_EXTRAS=1`: last 5 outputs, repeat-read note, diff review, capsule (D-097) | SWE-agent, nanocoder | built 2026-12-04 |
+| Run the personal tasks: loop, loop + extras, fix flow; failing test visible | | next, on your go |
 
 **Gap found:** the chat does not use the stream guard (D-094 steps 0-2 reached `solve` only, despite the note above).
 **Not now:** self-improvement (Harness²-style), 4B, llama.cpp backend, the 34-vs-34 comparison, phase 4 clean-up.

@@ -18,6 +18,7 @@ D-090.
 """
 from __future__ import annotations
 
+import json
 import time
 from typing import Any
 
@@ -28,6 +29,7 @@ from langchain.agents.middleware import AgentMiddleware, ModelResponse, hook_con
 
 from app.core import chat as C
 from app.core import harness as H
+from app.core import stream_guard as SG
 
 ENGINE = "langgraph"
 
@@ -350,19 +352,51 @@ class _ScreenModel(BaseChatModel):
     def _llm_type(self) -> str:
         return "codemitra-screen"
 
+    specs: list = []
+
     def bind_tools(self, tools, **kwargs):
         names = {getattr(x, "name", None) or (x.get("name") if isinstance(x, dict) else None) for x in tools}
         specs = [x for x in self.turn.specs if x["name"] in names]
         llm = self.session.llm
-        return _ScreenModel(session=self.session, turn=self.turn, bound=llm.bind_tools(specs) if specs else llm)
+        return _ScreenModel(session=self.session, turn=self.turn, specs=specs,
+                            bound=llm.bind_tools(specs) if specs else llm)
+
+    def _fitted(self, messages):
+        """D-097: the model for this call with its output cap fitted to the room left in the context (as solve,
+        D-095); the bound model unchanged when the cap already fits or cannot be set."""
+        s = self.session
+        llm = s.llm
+        cap = getattr(llm, "num_predict", None)
+        if not isinstance(cap, int) or "num_predict" not in getattr(type(llm), "model_fields", {}):
+            return self.bound if self.bound is not None else llm
+        from langchain_core.messages.utils import count_tokens_approximately
+        prompt = count_tokens_approximately(list(messages)) + len(json.dumps(self.specs)) // 4
+        fitted = SG.fitted_output(prompt, int(getattr(s, "num_ctx", 0) or 0), cap)
+        if fitted is None:
+            return self.bound if self.bound is not None else llm
+        s.rec.write("output_cap", turn=getattr(s, "turn_no", 0), step=self.turn.step, prompt_tokens=prompt,
+                    num_ctx=s.num_ctx, cap=cap, fitted=fitted)
+        small = llm.model_copy(update={"num_predict": fitted})
+        return small.bind_tools(self.specs) if self.specs else small
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         s, t = self.session, self.turn
-        chunks = (self.bound if self.bound is not None else s.llm).stream(list(messages))
+        chunks = guarded(self._fitted(messages).stream(list(messages)))  # D-097: the stream guard in the chat too
         streamed = s._stream(chunks if s.thinking else C.guard_runaway(chunks), t.step)
         t.streamed = streamed
         msg = streamed.message if streamed.message is not None else C.AIMessage(content=streamed.text or "")
         return ChatResult(generations=[ChatGeneration(message=msg)])
+
+
+def guarded(chunks):
+    """D-097: the chat's stream through the solve engine's guard (D-094: repetition in the thinking or the answer, a
+    thinking budget). A stop becomes the chat's Runaway, so the existing nudge-and-retry (E-100) handles it. Before
+    this the chat had only the hidden-chunks check, and none at all with thinking on."""
+    try:
+        yield from SG.guard_chunks(chunks, SG.StreamGuard())
+    except SG.LoopAbort as exc:
+        what = "repeated itself" if exc.why == "repetition" else "ran past the thinking budget"
+        raise C.Runaway(f"the model's {exc.part} {what} ({exc.tokens} tokens)") from exc
 
 
 def _stub_tools(specs: list[dict]) -> list:

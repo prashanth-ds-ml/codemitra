@@ -517,6 +517,11 @@ def write_file(ws: Workspace, path: str, content: str) -> str:
         if old_lines >= SHRINK_MIN_LINES and new_lines < old_lines * SHRINK_RATIO:
             raise ToolError(f"write_file would replace '{rel}' ({old_lines} lines) with {new_lines} lines and drop "
                             f"most of it. Use edit_file to change part of it; write_file replaces the whole file.")
+        # D-097: replacing a file that parses with one that does not is refused, as edit_file does (a new file may
+        # start as a skeleton, so it is not checked)
+        broken = new_syntax_error(rel, full.read_text(encoding="utf-8", errors="replace"), str(content))
+        if broken:
+            raise ToolError(broken.replace("in `new`", "in the content"))
     _commit(ws, full, str(content))
     return f"Wrote {rel} ({len(str(content).splitlines())} lines)." + syntax_note(rel, str(content))
 
@@ -604,26 +609,60 @@ def edit_file(ws: Workspace, path: str, old: str, new: str) -> str:
     return f"Edited {rel}." + syntax_note(rel, text)
 
 
+def _parse_error(rel: str, text: str) -> tuple[int, str] | None:
+    """(line, message) when `text` does not parse as the file's kind; None when it parses or the kind has no parser
+    here. Python (compile), JSON, TOML (stdlib) and YAML (when PyYAML is installed). D-097: SWE-agent lints every
+    language it can; these are the ones a Python project edits most."""
+    suffix = Path(rel).suffix.lower()
+    try:
+        if suffix == ".py":
+            compile(text, rel, "exec")
+        elif suffix == ".json":
+            import json
+            json.loads(text)
+        elif suffix == ".toml":
+            import tomllib
+            tomllib.loads(text)
+        elif suffix in (".yml", ".yaml"):
+            try:
+                import yaml
+            except ImportError:
+                return None
+            list(yaml.safe_load_all(text))
+        else:
+            return None
+    except SyntaxError as exc:
+        return getattr(exc, "lineno", None) or 0, str(getattr(exc, "msg", exc))
+    except ValueError as exc:  # json.JSONDecodeError and tomllib.TOMLDecodeError are ValueErrors
+        line = getattr(exc, "lineno", None) or int((re.search(r"line (\d+)", str(exc)) or [0, 0])[1])
+        return line, str(getattr(exc, "msg", exc)).split(" (at line")[0]
+    except Exception as exc:  # noqa: BLE001 - yaml.YAMLError and friends
+        mark = getattr(exc, "problem_mark", None)
+        return (mark.line + 1 if mark is not None else 0), str(getattr(exc, "problem", None) or exc)
+    return None
+
+
 def new_syntax_error(rel: str, before: str, after: str) -> str:
-    """D-095: the refusal text when an edit makes a Python file that parsed stop parsing; "" otherwise (not Python,
-    the file was already broken, or it still parses). The file is not written."""
-    if not rel.endswith(".py"):
-        return ""
-    try:
-        compile(before, rel, "exec")
-    except (SyntaxError, ValueError):
-        return ""  # already broken: let the model mend it step by step
-    try:
-        compile(after, rel, "exec")
-    except (SyntaxError, ValueError) as exc:
-        line = getattr(exc, "lineno", None) or 0
-        lines = after.splitlines()
-        lo, hi = max(line - 3, 0), min(line + 2, len(lines))
-        shown = "\n".join(f"{k + 1:>4}| {lines[k]}" for k in range(lo, hi))
-        return (f"Not applied: this edit would break '{rel}' (line {line}: {getattr(exc, 'msg', exc)}). The file is "
-                f"unchanged. How it would have looked:\n{shown}\nFix the indentation or brackets in `new` and try "
-                "again; do not repeat the same edit.")
-    return ""
+    """D-095/D-097: the refusal text when an edit makes a file that parsed stop parsing (Python, JSON, TOML, YAML);
+    "" otherwise (another kind, the file was already broken, or it still parses). The file is not written."""
+    if _parse_error(rel, before) is not None or _parse_error(rel, after) is None:
+        return ""  # already broken (let the model mend it step by step), still parses, or nothing to check
+    line, msg = _parse_error(rel, after)
+    lines = after.splitlines()
+    lo, hi = max(line - 3, 0), min(line + 2, len(lines))
+    shown = "\n".join(f"{k + 1:>4}| {lines[k]}" for k in range(lo, hi))
+    fix = "the indentation or brackets" if rel.endswith(".py") else "the brackets, quotes or commas"
+    return (f"Not applied: this edit would break '{rel}' (line {line}: {msg}). The file is unchanged. How it would "
+            f"have looked:\n{shown}\nFix {fix} in `new` and try again; do not repeat the same edit.")
+
+
+def short_diff(before: str, after: str, rel: str, limit: int = 12) -> str:
+    """The changed lines of a file as - / + rows (no context), at most `limit`; "" when nothing changed."""
+    import difflib
+    rows = [ln for ln in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0)
+            if ln[:1] in "+-" and not ln.startswith(("+++", "---"))]
+    more = f"\n… {len(rows) - limit} more changed lines" if len(rows) > limit else ""
+    return f"{rel}:\n" + "\n".join(rows[:limit]) + more if rows else ""
 
 
 def rollback(entries: list[dict]) -> int:

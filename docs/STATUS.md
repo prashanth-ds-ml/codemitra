@@ -4,6 +4,14 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-04 (late): the comparison's partial and pending items built (D-097).**
+- **Always on:** the chat has the stream guard and a fitted output cap; edits that break JSON / TOML / YAML are
+  refused; write_file over a file that parses is checked too.
+- **Behind `CODEMITRA_LOOP_EXTRAS=1`:** last 5 tool outputs, repeat-read note, diff review before done, capsule in
+  the loop. Off by default until the run measures them.
+- **Next, on your go:** make the neon and brick tasks, then run loop / loop + extras / fix flow with the failing
+  test visible.
+
 **2026-12-04 (evening): the fix flow built, dead code out (D-096).**
 - **Built (unit tests only):** `solve --flow` now fixes a failing test in a real project: traceback -> the functions
   -> the model writes them whole -> tests, up to 4 fixes. The failure capsule. `bench.personal --tests visible
