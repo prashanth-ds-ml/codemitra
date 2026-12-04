@@ -293,7 +293,7 @@ def solve_task(task: dict, ws: Path, llm=None, num_ctx: int = 65536, tests: str 
             "claimed": claimed, "passed": passed, "false_done": claimed and not passed, "steps": res.steps,
             "tokens": res.tokens_in + res.tokens_out, "seconds": round(time.time() - t0),
             "engine": "flow" if engine == "flow" else L.ENGINE, "tests": tests, "kind": task["site"]["kind"],
-            "extras": _extras(),
+            "extras": engine != "flow" and _extras(),
             "summary": res.summary[:300], "detail": detail[:400]}
 
 
@@ -330,6 +330,21 @@ def remote_ok(home: Path) -> str:
     return f"the remote does not answer: {err}" if err else ""
 
 
+def resume_mismatch(out: Path, *, engine: str, tests: str, extras: bool) -> str:
+    """Why rows of this run cannot go into `out`: its finished rows were run another way (engine, tests, extras);
+    "" when they match or there are none."""
+    rows = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines() if x.strip()]
+    first = next((r for r in rows if "engine" in r), None)
+    if first is None:
+        return ""
+    was = ("flow" if first["engine"] == "flow" else "loop", first.get("tests", tests), bool(first.get("extras")))
+    now = ("flow" if engine == "flow" else "loop", tests, extras)
+    if was == now:
+        return ""
+    return (f"{out.name} was run with engine={was[0]}, tests={was[1]}, extras={was[2]}; "
+            f"this run has engine={now[0]}, tests={now[1]}, extras={now[2]}")
+
+
 def cmd_run(a) -> int:
     home = Path(a.home).resolve()
     if home == (Path.home() / ".codemitra").resolve():
@@ -339,8 +354,14 @@ def cmd_run(a) -> int:
     if a.only:
         tasks = [t for t in tasks if t["id"] in a.only.split(",")]
     RESULTS.mkdir(parents=True, exist_ok=True)
+    extras = a.engine != "flow" and _extras()  # D-097: the extras live in the tool loop only
     out = Path(a.resume) if a.resume else RESULTS / time.strftime(f"%Y%m%d-%H%M%S-{a.engine}-{a.tests}"
-                                                                   f"{'-extras' if _extras() else ''}.jsonl")
+                                                                   f"{'-extras' if extras else ''}.jsonl")
+    if out.is_file():  # resuming: the same arm, or the numbers mix
+        why = resume_mismatch(out, engine=a.engine, tests=a.tests, extras=extras)
+        if why:
+            print(f"✗ {why}. Resume it the same way, or start a new file.")
+            return 2
     done = {json.loads(x)["id"] for x in out.read_text(encoding="utf-8").splitlines() if x.strip()} \
         if out.is_file() else set()
     work = Path(a.work or tempfile.mkdtemp(prefix="personal-run-"))

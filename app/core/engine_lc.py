@@ -32,7 +32,7 @@ from langchain.agents.middleware import (AgentMiddleware, ClearToolUsesEdit, Con
                                          ModelRetryMiddleware,
                                          SummarizationMiddleware, hook_config)
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, RemoveMessage, SystemMessage, ToolMessage
 from langchain_core.tools import StructuredTool
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 
@@ -151,8 +151,8 @@ class _Run:
         self.num_predict: int | None = None   # D-095: this call's fitted output cap (None = the model's own)
         self.extras = extras_on()             # D-097
         self.reviewed = False                 # D-097: the diff was shown once before done
-        self.tool_n = 0                       # D-097: tool results so far (for the repeat-read note)
-        self.reads: dict[tuple, int] = {}     # D-097: read_key -> the tool result number it was read at
+        self.reads: dict[tuple, str] = {}     # D-097: read_key -> the tool call id of the read
+        self.review_pending = False           # D-097 review: the diff note was sent and nothing changed since
         if ws.journal is None:
             ws.journal = []
         self.journal_start = len(ws.journal)
@@ -226,7 +226,7 @@ class _Run:
         if self.extras and not self.reviewed:  # D-097: SWE-agent's review on submit, once
             diff = self.change_diff()
             if diff:
-                self.reviewed = True
+                self.reviewed = self.review_pending = True
                 self.rec.write("gate", check="review_diff", step=self.result.steps, chars=len(diff))
                 self.emit(L.Event("note", {"text": "tests pass: showed the model its diff to review once"}))
                 return REVIEW_NOTE.format(diff=diff)
@@ -389,6 +389,16 @@ REREAD_NOTE = ("[CodeMitra: '{path}' has not changed since you read it {ago} too
 REVIEW_NOTE = ("[CodeMitra: the tests pass. Before this is done, review your change:\n\n{diff}\n\nIs every changed "
                "line needed for the task, and nothing else changed? If yes, call finish. If not, fix it, then "
                "run_tests.]")
+
+
+def results_since(state, call_id: str | None) -> int | None:
+    """How many tool results came after the one with `call_id` in the agent's history; None when it is not there any
+    more (a fresh round removed everything, a summary replaced it) or there is none."""
+    if not call_id:
+        return None
+    messages = (state or {}).get("messages", []) if isinstance(state, dict) else getattr(state, "messages", [])
+    ids = [m.tool_call_id for m in messages if isinstance(m, ToolMessage)]
+    return len(ids) - 1 - ids.index(call_id) if call_id in ids else None
 
 
 def read_key(ws: T.Workspace, args: dict) -> tuple | None:
@@ -663,6 +673,9 @@ class MitraControl(AgentMiddleware):
         if run.parse_error:
             note, run.parse_error = run.parse_error, ""
             return {"messages": [L.HumanMessage(content=note)], "jump_to": "model"}
+        if run.review_pending:  # D-097: an answer in words to the review is a yes; the tests passed and nothing changed
+            run.finish_with("passed", run.last_text or "Tests pass; the change was reviewed.")
+            return {"jump_to": "end"}
         run.empty_replies += 1
         if run.empty_replies >= 3:
             run.finish_with("stopped", "The model stopped using tools before the tests passed.")
@@ -682,10 +695,12 @@ class MitraControl(AgentMiddleware):
         run.emit(L.Event("tool", {"name": name, "args": args}))
         refused = run.guard.before(name, args)
         key = read_key(ws, args) if run.extras and name == "read_file" else None
-        seen_at = run.reads.get(key) if key else None
-        if not refused and seen_at is not None and seen_at >= run.tool_n + 1 - KEEP_OBS:  # D-097: still in view
-            refused = REREAD_NOTE.format(path=key[0], ago=run.tool_n - seen_at)
+        ago = results_since(request.state, run.reads.get(key)) if key else None
+        if not refused and ago is not None and ago + 1 < KEEP_OBS:  # D-097: still in full view at the next call
+            refused = REREAD_NOTE.format(path=key[0], ago=ago + 1)
             run.rec.write("reread_note", step=run.result.steps, path=key[0])
+        if name != "run_tests":  # D-097 review: anything but a test run after the review note needs a new check
+            run.review_pending = False
         t_tool = time.monotonic()
         test = None
         if refused:
@@ -700,12 +715,12 @@ class MitraControl(AgentMiddleware):
         tool_s = round(time.monotonic() - t_tool, 3)
         run.tools_used[name] = run.tools_used.get(name, 0) + 1
         if key and not refused and not output.startswith("✗"):
-            run.reads[key] = run.tool_n
-        run.tool_n += 1
+            run.reads[key] = tid
+        shown = output  # what the model gets; the record and the environment check keep the whole output
         if run.extras and test is not None and not test.passed:  # D-097: the capsule first, then the tail
             cap = T.capsule(test.raw)
             if cap:
-                output = f"Failing, in short:\n{cap}\n\nThe end of the output:\n{output[-1500:]}"
+                shown = f"Failing, in short:\n{cap}\n\nThe end of the output:\n{output[-1500:]}"
         if test is not None and run.progress.note_tests(*test_counts(test.summary)):
             run.strikes, run.struck_at = 0, 0  # C3: the tests got better, the warnings start again
         ok = test.passed if test is not None else not output.startswith("✗")
@@ -729,7 +744,7 @@ class MitraControl(AgentMiddleware):
                           path=str(args.get("path", ""))[:200])
         elif refused and run.guard.last:
             run.rec.write("loop_guard", step=run.result.steps, check=run.guard.last, tool=name)
-        reply = L.ToolMessage(content=output + ladder + budget_note(run), tool_call_id=tid, name=name)
+        reply = L.ToolMessage(content=shown + ladder + budget_note(run), tool_call_id=tid, name=name)
         repeats = run.cycles.add(name, args)  # C1
         if repeats >= CYCLE_STOP or (repeats == CYCLE_WARN and not (test is not None and test.passed)):
             if run.strike(run.cycles.detail) or repeats >= CYCLE_STOP:
@@ -785,14 +800,14 @@ class MitraControl(AgentMiddleware):
 KEEP_TOOLS = L.KEEP_RECENT // 2  # tool results ContextEditingMiddleware keeps in full (about KEEP_RECENT messages)
 
 
-def cleared_tokens(messages) -> int:
+def cleared_tokens(messages, keep: int = KEEP_TOOLS) -> int:
     """The history's size as the model sees it after ContextEditingMiddleware (old tool results = the placeholder).
     SummarizationMiddleware counts with this, so it runs only when clearing old output is not enough: a summary
     costs a model call, clearing costs nothing."""
     from langchain_core.messages.utils import count_tokens_approximately
     msgs = list(messages)
     tool_idx = [i for i, m in enumerate(msgs) if isinstance(m, ToolMessage)]
-    old = set(tool_idx[:-KEEP_TOOLS]) if len(tool_idx) > KEEP_TOOLS else set()
+    old = set(tool_idx[:-keep]) if len(tool_idx) > keep else set()
     view = [ToolMessage(content=PLACEHOLDER, tool_call_id=m.tool_call_id) if i in old else m
             for i, m in enumerate(msgs)]
     return count_tokens_approximately(view)
@@ -823,7 +838,8 @@ def solve(task: str, ws: T.Workspace, llm, *, max_steps: int | None = None, max_
                edge_cases=edge_cases, keep_checks=keep_checks, specs=specs)
     summarize = ([SummarizationMiddleware(model=_Timed(inner=llm, run=run), trigger=("tokens", int(num_ctx * L.FRESH_AT)),
                                           keep=("messages", L.KEEP_RECENT), summary_prompt=SUMMARY_PROMPT,
-                                          token_counter=cleared_tokens)]
+                                          token_counter=(lambda m: cleared_tokens(m, KEEP_OBS)) if run.extras
+                                          else cleared_tokens)]
                  if isinstance(llm, BaseChatModel) else [])  # a scripted test model cannot summarize
     middleware = [
         ModelCallLimitMiddleware(run_limit=max_steps, exit_behavior="end"),
@@ -857,6 +873,8 @@ def solve(task: str, ws: T.Workspace, llm, *, max_steps: int | None = None, max_
                 return run.finish_with("stuck", stuck_report(run, f"the step limit ({max_steps}) was reached"))
             return run.finish_with("error", f"The model call failed twice ({type(exc).__name__}: {exc}). "
                                             "Is Ollama running?")
+    if run.final is None and run.review_pending and run.result.tests is not None and run.result.tests.passed:
+        return run.finish_with("passed", run.last_text or "Tests pass; the review step was not reached.")  # D-097
     if run.final is None:
         if run.result.steps >= max_steps:  # C5: the call budget is spent; say where it stands
             return run.finish_with("stuck", stuck_report(run, f"the step limit ({max_steps}) was reached"))

@@ -177,7 +177,7 @@ def test_a_wrong_fix_is_tested_and_the_next_call_sees_the_new_failure_and_the_at
     res = X.fix("fix test_balance", ws, m, record_path=tmp_path / "r.jsonl")
     assert res.status == "passed" and res.steps == 2
     second = m.seen[1]["last"]
-    assert "assert 40 == 6" in second                               # the new failure
+    assert "assert 40 == 6" in second and "taken back" in second    # what the attempt gave, and it was undone
     assert "Earlier attempts that did not fix it" in second and "+    return paid * owed" in second
 
 
@@ -226,3 +226,106 @@ def test_a_passing_project_does_not_go_to_the_fix_flow(tmp_path):
     assert res.status == "error" and "No fixed flow fits" in res.summary   # two source files: no build flow
     direct = X.fix("x", ws, Streaming(script=[], seen=[]), record_path=tmp_path / "r2.jsonl")
     assert direct.status == "error" and "no test fails" in direct.summary
+
+
+# ── the second review of D-096 (E-207) ─────────────────────────────────────────────────────────────────────────
+
+def test_a_wrong_fix_is_taken_back_so_a_stuck_run_leaves_the_code_as_it_was(tmp_path):
+    ws = _fix_only(tmp_path, UTILS)
+    before = (tmp_path / "src" / "shop" / "utils.py").read_text(encoding="utf-8")
+    m = Streaming(script=[block(f"def balance(paid, owed):\n    return paid * {i}\n") for i in range(2, 6)], seen=[])
+    res = X.fix("fix test_balance", ws, m, record_path=tmp_path / "r.jsonl")
+    assert res.status == "stuck"
+    assert (tmp_path / "src" / "shop" / "utils.py").read_text(encoding="utf-8") == before
+
+
+def test_a_fix_that_makes_fewer_tests_fail_is_kept_and_the_next_one_builds_on_it(tmp_path):
+    ws = _project(tmp_path)                                         # test_balance and test_pair fail
+    m = Streaming(script=[block(GOOD_BALANCE), block(GOOD_PAIR)], seen=[])
+    res = X.fix("fix the failing tests", ws, m, record_path=tmp_path / "r.jsonl")
+    assert res.status == "passed" and res.steps == 2
+
+
+def test_a_whole_file_reply_that_drops_functions_is_refused(tmp_path):
+    (tmp_path / "app.py").write_text(UTILS, encoding="utf-8")
+    ws = T.Workspace(tmp_path)
+    spots = [X.Spot("app.py", "", "", 1, 12, 0, "the project's only file")]
+    new, problem = X.apply_fix(ws, spots, GOOD_BALANCE)
+    assert not new and "total" in problem and "pair" in problem
+
+
+def test_two_defs_onto_one_place_are_refused(tmp_path):
+    (tmp_path / "m.py").write_text("class Trip:\n    def total(self):\n        return 1\n", encoding="utf-8")
+    ws = T.Workspace(tmp_path)
+    spots = [X.Spot("m.py", "Trip", "Trip", 1, 3, 0, "called by the test")]
+    code = "class Trip:\n    def total(self):\n        return 2\n\n\ndef total(self):\n    return 3\n"
+    new, problem = X.apply_fix(ws, spots, code)
+    assert not new and "overlap" in problem
+
+
+def test_an_import_in_the_reply_is_added_to_the_file(tmp_path):
+    (tmp_path / "m.py").write_text('"""Doc."""\nimport os\n\n\ndef share(a, b):\n    return a // b\n', encoding="utf-8")
+    ws = T.Workspace(tmp_path)
+    spots = [X.Spot("m.py", "share", "share", 5, 6, 0, "traceback")]
+    new, problem = X.apply_fix(ws, spots, "import math\n\ndef share(a, b):\n    return math.ceil(a / b)\n")
+    assert not problem
+    assert new["m.py"].splitlines()[:3] == ['"""Doc."""', "import os", "import math"]
+    compile(new["m.py"], "m.py", "exec")
+
+
+def test_locate_shows_one_function_per_name_and_a_traceback_method_not_its_class(tmp_path):
+    big = "class Trip:\n" + "".join(f"    def m{i}(self):\n        return {i}\n\n" for i in range(150)) + \
+        "    def total(self):\n        return 0\n"
+    (tmp_path / "trip.py").write_text(big, encoding="utf-8")
+    (tmp_path / "report.py").write_text("def total(x):\n    return x\n", encoding="utf-8")
+    ws = T.Workspace(tmp_path)
+    end = len(big.splitlines())
+    f = T.Failure("test_t", frames=[("tests/test_t.py", 5, ""), ("trip.py", end, "AssertionError")])
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_t.py").write_text("from trip import Trip\nfrom report import total\n\n\n"
+                                                  "def test_t():\n    assert Trip().total() == total(1)\n",
+                                                  encoding="utf-8")
+    f.frames[0] = ("tests/test_t.py", 6, "")
+    spots = X.locate(ws, [f])
+    assert [(s.file, s.qual) for s in spots] == [("trip.py", "Trip.total")]
+
+
+def test_a_venv_in_env_is_not_project_code(tmp_path):
+    (tmp_path / "env" / "Lib" / "site-packages").mkdir(parents=True)
+    (tmp_path / "env" / "Lib" / "site-packages" / "lib.py").write_text("def raises():\n    pass\n", encoding="utf-8")
+    (tmp_path / "app.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+    assert X.source_files(T.Workspace(tmp_path)) == ["app.py"]
+
+
+def test_a_build_task_is_not_turned_into_fixing_an_old_failing_test(tmp_path):
+    ws = _fix_only(tmp_path, UTILS)
+    first = T.run_tests(ws)
+    assert not F.asks_for_fix("add a --csv option to the report", first)
+    assert F.asks_for_fix("fix the balance bug", first)
+    assert F.asks_for_fix("make test_balance pass", first)
+
+
+def test_a_harness_bug_is_not_blamed_on_ollama(tmp_path):
+    rows = []
+    rec = type("R", (), {"write": lambda self, k, **d: rows.append((k, d))})()
+    assert "Ollama" in F.crash_hint(ConnectionError("refused"), rec) and not rows
+    try:
+        [][1]
+    except IndexError as exc:
+        hint = F.crash_hint(exc, rec)
+    assert "CodeMitra bug" in hint and rows[0][0] == "crash" and "IndexError" in rows[0][1]["traceback"]
+
+
+def test_a_parametrized_id_with_a_dot_is_found_and_captured_output_is_not_a_frame():
+    raw = ("=================================== FAILURES ===================================\n"
+           "_______________________________ test_split[1.5] ________________________________\n"
+           "\n"
+           "tests/test_s.py:4: in test_split\n"
+           "E       assert 1 == 2\n"
+           "----------------------------- Captured stderr call -----------------------------\n"
+           "src/app.py:12: UserWarning: careful\n"
+           "=========================== short test summary info ============================\n"
+           "FAILED tests/test_s.py::test_split[1.5] - assert 1 == 2\n")
+    f = T.failures(raw)[0]
+    assert f.test_id == "tests/test_s.py::test_split[1.5]"
+    assert [p for p, _, _ in f.frames] == ["tests/test_s.py"]

@@ -32,6 +32,7 @@ MAX_SHOWN = 4            # functions shown at most
 MAX_SHOWN_LINES = 220    # their lines at most
 WHOLE_FILE_LINES = 150   # a project with one source file this short is shown whole
 TEST_DIRS = {"tests", "test"}
+NOT_PROJECT = T.SKIP_DIRS | {"env", ".tox", ".nox", "site-packages", "dist-packages"}  # a venv's code is not ours
 
 
 # ── the project's code ────────────────────────────────────────────────────────────────────────────────────────
@@ -58,7 +59,7 @@ def source_files(ws: T.Workspace) -> list[str]:
     out = []
     for p in sorted(ws.root.rglob("*.py")):
         rel = p.relative_to(ws.root)
-        if set(rel.parts[:-1]) & T.SKIP_DIRS or is_test_file(rel.as_posix()):
+        if set(rel.parts[:-1]) & NOT_PROJECT or is_test_file(rel.as_posix()):
             continue
         out.append(rel.as_posix())
     return out
@@ -98,7 +99,7 @@ def _rel(ws: T.Workspace, printed: str) -> str | None:
         rel = full.resolve().relative_to(ws.root).as_posix()
     except (ValueError, OSError):
         return None
-    if set(Path(rel).parts[:-1]) & T.SKIP_DIRS or not (ws.root / rel).is_file():
+    if set(Path(rel).parts[:-1]) & NOT_PROJECT or not (ws.root / rel).is_file():
         return None
     return rel
 
@@ -149,6 +150,8 @@ def locate(ws: T.Workspace, fails: list[T.Failure]) -> list[Spot]:
 
     def add(s: Spot | None, why: str):
         if s and not any(x.file == s.file and x.start == s.start for x in found):
+            if why != "traceback" and any(x.name == s.name for x in found):
+                return  # one function per name: a fix finds its place by name (the traceback's one wins)
             s.why = why
             found.append(s)
 
@@ -169,17 +172,24 @@ def locate(ws: T.Workspace, fails: list[T.Failure]) -> list[Spot]:
         n = len(ws.path(srcs[0]).read_text(encoding="utf-8", errors="replace").splitlines())
         if n <= WHOLE_FILE_LINES:
             return [Spot(srcs[0], "", "", 1, n, 0, "the project's only file")]
-    # a method inside a shown class is shown with the class
-    found = [s for s in found if not any(o is not s and o.file == s.file and o.start <= s.start and s.end <= o.end
-                                         for o in found)]
+    def inside(s, o):
+        return o is not s and o.file == s.file and o.start <= s.start and s.end <= o.end
+
+    # a method inside a shown class is shown with the class, unless the traceback found the method: then the method
+    # alone (the class may be far longer than the bug)
+    found = [s for s in found
+             if not any(inside(s, o) for o in found if not (s.why == "traceback" and o.why != "traceback"))
+             and not any(inside(i, s) and i.why == "traceback" and s.why != "traceback" for i in found)]
     shown, lines = [], 0
     for s in found:
         size = s.end - s.start + 1
-        if len(shown) >= MAX_SHOWN or (shown and lines + size > MAX_SHOWN_LINES):
+        if len(shown) >= MAX_SHOWN:
             break
+        if lines + size > MAX_SHOWN_LINES and (shown or s.why != "traceback"):
+            continue  # too long next to the rest; a smaller one may still fit
         shown.append(s)
         lines += size
-    return shown
+    return shown or found[:1]
 
 
 def show(ws: T.Workspace, s: Spot) -> str:
@@ -201,6 +211,11 @@ def apply_fix(ws: T.Workspace, spots: list[Spot], code: str) -> tuple[dict[str, 
     if not code.strip():
         return {}, "Your reply had no ```python code block."
     if spots and not spots[0].name:  # the whole file
+        dropped = sorted(_top_names(ws.path(spots[0].file).read_text(encoding="utf-8", errors="replace"))
+                         - _top_names(code))
+        if dropped:
+            return {}, (f"Your file leaves out {', '.join(dropped[:6])}. Reply with the WHOLE file, every function "
+                        "kept, with the bug fixed.")
         return {spots[0].file: code}, ""
     try:
         tree = ast.parse(_dedent(code))
@@ -219,6 +234,13 @@ def apply_fix(ws: T.Workspace, spots: list[Spot], code: str) -> tuple[dict[str, 
     if unknown:
         return {}, (f"Only the functions shown can change; {', '.join(unknown)} " + ("is" if len(unknown) == 1 else
                     "are") + f" not one of them ({', '.join(by_name)}). Fix the bug inside the functions shown.")
+    targets = [by_name[n.name] for n in news]
+    for i, a in enumerate(targets):  # two defs onto one place (or a class and its own method) would corrupt the file
+        for b in targets[i + 1:]:
+            if a.file == b.file and a.start <= b.end and b.start <= a.end:
+                return {}, (f"Your reply changes `{a.qual}` and `{b.qual}`, which overlap. Write each changed "
+                            "function once: a method alone, or its class whole, not both.")
+    imports = [ast.get_source_segment(_dedent(code), n) for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))]
     edits: dict[str, list[tuple[Spot, list[str]]]] = {}
     for n in news:
         s = by_name[n.name]
@@ -232,8 +254,40 @@ def apply_fix(ws: T.Workspace, spots: list[Spot], code: str) -> tuple[dict[str, 
         lines = text.splitlines()
         for s, new in sorted(items, key=lambda x: -x[0].start):  # bottom up: earlier line numbers stay right
             lines[s.start - 1:s.end] = new
-        out[rel] = "\n".join(lines) + ("\n" if text.endswith("\n") else "")
+        out[rel] = _add_imports("\n".join(lines) + ("\n" if text.endswith("\n") else ""), imports)
     return out, ""
+
+
+def _top_names(text: str) -> set[str]:
+    """The names of a file's top-level functions and classes (empty when it does not parse)."""
+    try:
+        return {n.name for n in ast.parse(text).body
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    except SyntaxError:
+        return set()
+
+
+def _add_imports(text: str, imports: list[str]) -> str:
+    """The reply's import lines the file does not have yet, put after the file's last top-level import (or its
+    docstring): a fix that needs `import math` must not lose it."""
+    have = {ln.strip() for ln in text.splitlines()}
+    new = [i for i in imports if i and i.strip() not in have]
+    if not new:
+        return text
+    try:
+        body = ast.parse(text).body
+    except SyntaxError:
+        return text
+    at = 0
+    for n in body:
+        if isinstance(n, (ast.Import, ast.ImportFrom)):
+            at = n.end_lineno
+        elif at == 0 and isinstance(n, ast.Expr) and isinstance(getattr(n, "value", None), ast.Constant) \
+                and n is body[0]:
+            at = n.end_lineno  # after the module docstring
+    lines = text.splitlines()
+    lines[at:at] = new
+    return "\n".join(lines) + ("\n" if text.endswith("\n") else "")
 
 
 # ── prompts ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -278,9 +332,11 @@ class _Fix(SF.FlowRun):
         self.tried: list[str] = []       # short diffs of earlier attempts
         self.attempts: set[str] = set()  # the files' texts after each applied attempt
         self.spots: list[Spot] = []
+        self.base = first                # the test run of the code now on disk that is kept
+        self.undo: dict[str, str] = {}   # the last attempt's files as they were before it
 
     def fix(self, state: FixState) -> FixState:
-        run: T.TestRun = state.get("run") or self.first
+        run: T.TestRun = self.base  # the kept code and its failure (an attempt that did not help was taken back)
         fails = T.failures(run.raw)
         self.spots = locate(self.ws, fails)
         self.rec.write("locate", spots=[f"{s.file}:{s.qual or '(file)'}:{s.start}-{s.end} ({s.why})"
@@ -307,9 +363,10 @@ class _Fix(SF.FlowRun):
             self.rec.write("fix_refused", problem=problem)
             self.emit(L.Event("note", {"text": f"fix not applied: {problem[:120]}", "ok": False}))
             return {"problem": problem, "fixes": fixes}
-        diffs = []
+        diffs, self.undo = [], {}
         for rel, text in new.items():
-            diffs.append(T.short_diff(self.ws.path(rel).read_text(encoding="utf-8", errors="replace"), text, rel))
+            self.undo[rel] = self.ws.path(rel).read_text(encoding="utf-8", errors="replace")
+            diffs.append(T.short_diff(self.undo[rel], text, rel))
             self.write(rel, text)
         self.tried.append("\n".join(d for d in diffs if d))
         self.attempts.add(self._key(new))
@@ -341,7 +398,17 @@ class _Fix(SF.FlowRun):
         self.result.tests = run
         self.rec.write("tests", passed=run.passed, summary=run.summary, full=run.full_path)
         self.emit(L.Event("tests", {"passed": run.passed, "summary": run.summary}))
-        return {"outcome": "passed"} if run.passed else {"run": run}
+        if run.passed:
+            return {"outcome": "passed"}
+        if progress(self.base, run):
+            self.base = run  # fewer tests fail and no new one: keep it and go on from here
+        else:  # no better: take it back, so the next attempt and a stuck end start from the kept code
+            for rel, text in self.undo.items():
+                self.write(rel, text)
+            self.rec.write("fix_undone", summary=run.summary)
+            self.tried[-1] += "\n(taken back; it gave: " + " | ".join(
+                (T.capsule(run.raw).splitlines() or [run.summary])[:3])[:300] + ")"
+        return {"run": run}
 
     def route(self, state: FixState) -> str:
         if state.get("outcome"):
@@ -364,10 +431,18 @@ class _Fix(SF.FlowRun):
             return self.finish("stuck", "Stuck: the traceback and the failing test lead to no function of the project "
                                         "(the failure may be in a test, a fixture or the setup). "
                                         + (T.capsule((state.get("run") or self.first).raw)[:600]))
-        run = state.get("run") or self.first
+        run = self.base  # the code on disk: the original, or the attempts that helped
         last = state.get("problem") or (T.capsule(run.raw).splitlines() or [run.summary])[0]
         return self.finish("stuck", f"Stuck: {state.get('fixes', 0)} fix attempts did not pass. Last: {last[:300]}. "
-                                    f"Tests now: {run.summary}. Changed: {', '.join(sorted(self.ws.changed)) or 'nothing'}.")
+                                    f"Tests now: {run.summary}. Kept only changes that made fewer tests fail: "
+                                    f"{', '.join(sorted(self.ws.changed)) or 'nothing'}.")
+
+
+def progress(before: T.TestRun, after: T.TestRun) -> bool:
+    """`after` fails fewer tests than `before` and none that passed before (a collection error is no progress)."""
+    was = {f.test_id or f.name for f in T.failures(before.raw)}
+    now = {f.test_id or f.name for f in T.failures(after.raw)}
+    return bool(now) and now < was
 
 
 def build_graph(flow: _Fix):
@@ -400,7 +475,7 @@ def fix(task: str, ws: T.Workspace, llm, *, first: T.TestRun | None = None, num_
     try:
         state = build_graph(flow).invoke({"fixes": 0}, config={"recursion_limit": 4 * (MAX_FIXES + 2)})
     except Exception as exc:  # noqa: BLE001 - a failed run is reported, never a crash
-        return flow.finish("error", f"The fix flow failed ({type(exc).__name__}: {exc}). Is Ollama running?")
+        return flow.finish("error", f"The fix flow failed ({type(exc).__name__}: {exc}).{SF.crash_hint(exc, rec)}")
     if state.get("outcome") == "passed":
         return flow.done()
     return flow.stuck(state)

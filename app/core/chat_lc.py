@@ -110,8 +110,10 @@ class ChatStep(AgentMiddleware):
                 res.stopped, res.stop_reason = True, "the model kept generating without answering"
                 return self._done(out)
             t.runaway_retried = True
-            s.hooks.show("retry", {}, "the model was generating without answering; asking it to answer now", False)
-            out.append(C.HumanMessage(content=C.RUNAWAY_NOTE))
+            note = getattr(exc, "note", "")  # D-097: the stream guard's stop says what really happened
+            s.hooks.show("retry", {}, (f"{exc}; asking it to answer now" if note else
+                                       "the model was generating without answering; asking it to answer now"), False)
+            out.append(C.HumanMessage(content=note or C.RUNAWAY_NOTE))
             return self._again(out)
         except Exception as exc:
             return self._model_error(exc, messages, out, step)
@@ -393,10 +395,12 @@ def guarded(chunks):
     thinking budget). A stop becomes the chat's Runaway, so the existing nudge-and-retry (E-100) handles it. Before
     this the chat had only the hidden-chunks check, and none at all with thinking on."""
     try:
-        yield from SG.guard_chunks(chunks, SG.StreamGuard())
+        # repetition only: a chat question may need long thinking, and the chat's retry keeps thinking on
+        yield from SG.guard_chunks(chunks, SG.StreamGuard(budget=None))
     except SG.LoopAbort as exc:
-        what = "repeated itself" if exc.why == "repetition" else "ran past the thinking budget"
-        raise C.Runaway(f"the model's {exc.part} {what} ({exc.tokens} tokens)") from exc
+        stop = C.Runaway(f"the model's {exc.part} started repeating itself ({exc.tokens} tokens)")
+        stop.note = exc.note()  # the retry says what happened, not "nothing visible"
+        raise stop from exc
 
 
 def _stub_tools(specs: list[dict]) -> list:

@@ -62,7 +62,7 @@ def test_the_chat_stream_is_stopped_when_the_thinking_repeats_itself_and_becomes
     chunks = (thinking_chunk(w) for w in words(LOOP * 400))
     with pytest.raises(C.Runaway) as e:
         list(CL.guarded(chunks))
-    assert "repeated itself" in str(e.value)
+    assert "repeating itself" in str(e.value) and "repeating itself" in e.value.note
 
 
 def test_a_normal_chat_stream_passes_through_unchanged():
@@ -150,3 +150,86 @@ def test_a_failing_run_starts_with_the_capsule_and_old_outputs_beyond_five_are_c
     first = [s for s in m.seen if "messages" in s][1]["messages"]
     shown = [str(x.content) for x in first if x.type == "tool"][0]
     assert shown.startswith("Failing, in short:\nFAILED tests/test_a.py::test_f")
+
+
+# ── the first review of D-097 (E-206) ──────────────────────────────────────────────────────────────────────────
+
+def test_the_chat_guard_has_no_thinking_budget():
+    long_thinking = (thinking_chunk(f"step {i} of the reasoning about a new idea number {i * 7}.") for i in range(3000))
+    assert sum(1 for _ in CL.guarded(long_thinking)) == 3000   # long but not repeating: passes
+
+
+def test_results_since_finds_the_read_only_while_it_is_still_in_the_history():
+    from langchain_core.messages import ToolMessage
+    msgs = [ToolMessage(content="x", tool_call_id=i) for i in ("a", "b", "c")]
+    assert E.results_since({"messages": msgs}, "a") == 2
+    assert E.results_since({"messages": msgs}, "c") == 0
+    assert E.results_since({"messages": msgs[1:]}, "a") is None   # a fresh round or a summary took it away
+    assert E.results_since({"messages": msgs}, None) is None
+
+
+def test_a_read_whose_output_was_cleared_is_not_refused(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEMITRA_LOOP_EXTRAS", "1")
+    ws = _ws(tmp_path)
+    others = [AIMessage(content="", tool_calls=[tc("search", i, pattern=f"w{i}")]) for i in range(1, 6)]
+    m = Chat(script=[AIMessage(content="", tool_calls=[tc("read_file", 0, path="a.py")]), *others,
+                     AIMessage(content="", tool_calls=[tc("read_file", 9, path="a.py")])], seen=[])
+    E.solve("make f return 2", ws, m, record_path=tmp_path / "r.jsonl", max_steps=8)
+    assert "return 1" in _outputs(m)[-1]
+
+
+def test_a_word_answer_to_the_review_note_ends_the_run_passed(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEMITRA_LOOP_EXTRAS", "1")
+    ws = _ws(tmp_path)
+    m = Chat(script=[AIMessage(content="", tool_calls=[tc("read_file", 5, path="a.py")]),
+                     AIMessage(content="", tool_calls=[tc("edit_file", 0, path="a.py", old="return 1",
+                                                          new="return 2"), tc("run_tests", 1)]),
+                     AIMessage(content="The diff looks right.")], seen=[])   # an answer in words, no finish
+    res = E.solve("make f return 2", ws, m, record_path=tmp_path / "r.jsonl")
+    assert res.status == "passed" and res.summary == "The diff looks right."
+
+
+def test_the_record_keeps_the_whole_test_output_when_the_model_sees_the_capsule(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEMITRA_LOOP_EXTRAS", "1")
+    ws = _ws(tmp_path)
+    m = Chat(script=[AIMessage(content="", tool_calls=[tc("run_tests", 0)])], seen=[])
+    rec = tmp_path / "r.jsonl"
+    E.solve("make f return 2", ws, m, record_path=rec, max_steps=2)
+    row = [r for r in _rows(rec) if r["kind"] == "tool" and r["name"] == "run_tests"][0]
+    assert not row["output"].startswith("Failing, in short") and "assert" in row["output"]
+
+
+@pytest.mark.parametrize("name,good,old,new", [
+    ("tsconfig.json", '{\n  // strict\n  "a": 1,\n}\n', '"a": 1', '"a": 2'),
+    (".vscode/settings.json", '{"u": "http://x"} // c\n', '"http://x"', '"http://y"'),
+    ("stack.yaml", "Value: !Ref Name\n", "Name", "Other"),
+])
+def test_jsonc_settings_and_tagged_yaml_can_be_edited(tmp_path, name, good, old, new):
+    (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / name).write_text(good, encoding="utf-8")
+    ws = _seen(tmp_path)
+    T.read_file(ws, name)
+    T.edit_file(ws, name, old, new)
+    assert new in (tmp_path / name).read_text(encoding="utf-8")
+
+
+def test_the_jsonc_reader_leaves_strings_alone():
+    assert json.loads(T._strip_json_comments('{"u": "a//b /* c */", // x\n "v": [1,],}')) == \
+        {"u": "a//b /* c */", "v": [1]}
+
+
+def test_cleared_tokens_counts_with_the_keep_it_is_given():
+    from langchain_core.messages import ToolMessage
+    msgs = [ToolMessage(content="word " * 500, tool_call_id=str(i)) for i in range(8)]
+    assert E.cleared_tokens(msgs, 5) > E.cleared_tokens(msgs, 2)
+
+
+def test_a_resume_with_another_engine_tests_or_extras_is_refused(tmp_path):
+    from tests.test_personal_bench import B as P  # E-197: bench/bench.py shadows the package
+    out = tmp_path / "r.jsonl"
+    out.write_text(json.dumps({"id": "a", "engine": "langgraph", "tests": "hidden", "extras": True}) + "\n",
+                   encoding="utf-8")
+    assert P.resume_mismatch(out, engine="loop", tests="hidden", extras=True) == ""
+    assert "engine=loop" in P.resume_mismatch(out, engine="flow", tests="hidden", extras=False)
+    assert P.resume_mismatch(out, engine="loop", tests="visible", extras=True)
+    assert P.resume_mismatch(out, engine="loop", tests="hidden", extras=False)

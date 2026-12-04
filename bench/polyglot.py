@@ -210,7 +210,7 @@ def codemitra_one(name: str, ws: Path, base_url: str, num_ctx: int, llm=None, sa
         record = ws / ".codemitra" / f"try{n + 1}.jsonl"
         if engine == "flow":
             from app.core import solve_flow
-            res = solve_flow.solve(message, work, llm, num_ctx=num_ctx, record_path=record)
+            res = solve_flow.build(message, work, llm, num_ctx=num_ctx, record_path=record)  # the build flow, always
         else:
             res = L.solve(message, work, llm, num_ctx=num_ctx, record_path=record, rollback=False)
         dur += time.time() - t0

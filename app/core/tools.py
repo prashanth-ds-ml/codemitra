@@ -609,6 +609,54 @@ def edit_file(ws: Workspace, path: str, old: str, new: str) -> str:
     return f"Edited {rel}." + syntax_note(rel, text)
 
 
+def _strip_json_comments(text: str) -> str:
+    """JSON with // and /* */ comments and trailing commas (tsconfig, VS Code settings) as strict JSON; strings are
+    left alone (a URL's // is not a comment)."""
+    out, i, n, in_str = [], 0, len(text), False
+    while i < n:
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 1
+            elif c == '"':
+                in_str = False
+        elif c == '"':
+            in_str = True
+            out.append(c)
+        elif text.startswith("//", i):
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+            continue
+        else:
+            out.append(c)
+        i += 1
+    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
+
+
+def _is_jsonc_name(rel: str) -> bool:
+    """JSON files that tools read as JSONC (comments, trailing commas): tsconfig, jsconfig, VS Code and devcontainer
+    settings. Any other .json is strict; a .json the check cannot parse before the edit is not checked at all."""
+    p = Path(rel)
+    name = p.name.lower()
+    return (name.startswith(("tsconfig", "jsconfig")) or name in ("devcontainer.json", ".devcontainer.json")
+            or ".vscode" in p.parts or ".devcontainer" in p.parts)
+
+
+def _json_or_jsonc(text: str) -> None:
+    """Raise ValueError when `text` is neither JSON nor JSON with comments (JSONC)."""
+    import json
+    try:
+        json.loads(text)
+    except ValueError:
+        json.loads(_strip_json_comments(text))
+
+
 def _parse_error(rel: str, text: str) -> tuple[int, str] | None:
     """(line, message) when `text` does not parse as the file's kind; None when it parses or the kind has no parser
     here. Python (compile), JSON, TOML (stdlib) and YAML (when PyYAML is installed). D-097: SWE-agent lints every
@@ -617,7 +665,9 @@ def _parse_error(rel: str, text: str) -> tuple[int, str] | None:
     try:
         if suffix == ".py":
             compile(text, rel, "exec")
-        elif suffix == ".json":
+        elif suffix == ".jsonc" or (suffix == ".json" and _is_jsonc_name(rel)):
+            _json_or_jsonc(text)
+        elif suffix == ".json":  # plain JSON stays strict: npm and json.load refuse comments and trailing commas
             import json
             json.loads(text)
         elif suffix == ".toml":
@@ -628,7 +678,7 @@ def _parse_error(rel: str, text: str) -> tuple[int, str] | None:
                 import yaml
             except ImportError:
                 return None
-            list(yaml.safe_load_all(text))
+            list(yaml.compose_all(text, Loader=yaml.SafeLoader))  # syntax only: custom tags (!Ref) are fine
         else:
             return None
     except SyntaxError as exc:
@@ -854,7 +904,7 @@ class TestRun:
 # ── D-096: a failing pytest run as a few lines (nanocoder's failure capsule) ──────────────────────────────────
 
 _FRAME = re.compile(r"^(\S+?\.py):(\d+):(?: (.*))?$")
-_FAILED_ID = re.compile(r"^(?:FAILED|ERROR) (\S+?)(?: - .*)?$")
+_FAILED_ID = re.compile(r"^(?:FAILED|ERROR) (\S+?(?:\[[^\]]*\])?)(?: - .*)?$")
 
 
 @dataclass
@@ -883,6 +933,9 @@ def failures(raw: str) -> list[Failure]:
         if ln.startswith("=="):
             cur = None
             continue
+        if ln.startswith("--") and "Captured" in ln:  # printed output, not the traceback
+            cur = None
+            continue
         if (m := _FRAME.match(ln.strip())):
             cur.frames.append((m.group(1), int(m.group(2)), (m.group(3) or "").strip()))
         elif ln.startswith("E ") and len(cur.errors) < 12:
@@ -890,7 +943,8 @@ def failures(raw: str) -> list[Failure]:
         elif ln.startswith(">"):
             cur.code = ln[1:].strip()
     for f in out:
-        tail = "::" + f.name.replace(".", "::")
+        head, bracket, rest = f.name.partition("[")  # a dot inside test_split[1.5] is not a class separator
+        tail = "::" + head.replace(".", "::") + bracket + rest
         f.test_id = next((i for i in ids if i.endswith(tail)), "")
     return out
 

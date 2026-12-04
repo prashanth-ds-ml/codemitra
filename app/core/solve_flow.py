@@ -466,11 +466,36 @@ def solve(task: str, ws: T.Workspace, llm, *, num_ctx: int = 32768, on_event: Ca
     and the result says so (the tool loop is for those)."""
     from app.core import fix_flow
     first = T.run_tests(ws)
-    if not first.passed and T.failures(first.raw):
+    if not first.passed and T.failures(first.raw) and asks_for_fix(task, first):
         return fix_flow.fix(task, ws, llm, first=first, num_ctx=num_ctx, on_event=on_event, record_path=record_path,
                             call_timeout=call_timeout)
     return build(task, ws, llm, num_ctx=num_ctx, on_event=on_event, record_path=record_path,
                  call_timeout=call_timeout, path=path)
+
+
+FIX_WORDS = re.compile(r"\b(fix|fixes|fixing|bug|bugs|broken|break|breaks|fail|fails|failing|failure|error|errors|"
+                       r"crash|crashes|wrong|repair|debug)\b", re.I)
+
+
+def asks_for_fix(task: str, first: T.TestRun) -> bool:
+    """The task is about the failing test: it says fix/bug/fails/... or names a failing test. Otherwise a failing
+    test elsewhere must not turn "add a --csv option" into "fix that old test"."""
+    if FIX_WORDS.search(task):
+        return True
+    names = {n for f in T.failures(first.raw) for n in ((f.test_id or f.name).split("::")[-1].split("[")[0],) if n}
+    return any(n in task for n in names)
+
+
+def crash_hint(exc: BaseException, rec) -> str:
+    """The Ollama hint for a connection or timeout problem only; anything else is a bug here, so its traceback goes
+    into the run record."""
+    import traceback
+    name = type(exc).__name__.lower()
+    if isinstance(exc, (ConnectionError, TimeoutError)) or "connect" in name or "timeout" in name:
+        return " Is Ollama running?"
+    rec.write("crash", error=f"{type(exc).__name__}: {exc}",
+              traceback="".join(traceback.format_exception(exc))[-4000:])
+    return " This is a CodeMitra bug; the traceback is in the run record."
 
 
 def build(task: str, ws: T.Workspace, llm, *, num_ctx: int = 32768, on_event: Callable[[L.Event], None] | None = None,
@@ -495,7 +520,7 @@ def build(task: str, ws: T.Workspace, llm, *, num_ctx: int = 32768, on_event: Ca
     try:
         state = graph.invoke({"repairs": 0}, config={"recursion_limit": 4 * (MAX_REPAIRS + 3)})
     except Exception as exc:  # noqa: BLE001 - a failed run is reported, never a crash
-        return flow.finish("error", f"The flow failed ({type(exc).__name__}: {exc}). Is Ollama running?")
+        return flow.finish("error", f"The flow failed ({type(exc).__name__}: {exc}).{crash_hint(exc, rec)}")
     if state.get("outcome") == "passed":
         return flow.done()
     if state.get("outcome") == "unverified":

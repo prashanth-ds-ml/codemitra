@@ -4,6 +4,8 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-04 (night): reviewed before daily use.** A code review of D-096 and D-097 found 18 real bugs (E-206, E-207), all fixed with a regression test each (F-201, F-202). The biggest: a failed fix-flow attempt stayed on disk (now taken back unless fewer tests fail), any failing test sent any task to the fix flow (now only a task that asks for a fix), and the chat's guard cut long reasoning. From here: the user uses CodeMitra daily, Claude watches `~/.codemitra/data/runs/` and fixes root causes only.
+
 **2026-12-04 (late): the comparison's partial and pending items built (D-097).**
 - **Always on:** the chat has the stream guard and a fitted output cap; edits that break JSON / TOML / YAML are
   refused; write_file over a file that parses is checked too.

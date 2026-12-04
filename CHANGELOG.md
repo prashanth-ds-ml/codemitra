@@ -3,6 +3,7 @@
 All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
 
 ## [Unreleased]
+- **Fixes from the review before daily use (E-206, E-207):** a fix-flow attempt that does not help is taken back, so a stuck run never leaves your code worse; `solve --flow` fixes a failing test only when the task asks for a fix; a fix that needs a new import keeps it; tsconfig/.vscode JSON with comments and YAML with tags (`!Ref`) can be edited; long chat reasoning is no longer cut; a crash says whether it is Ollama or a CodeMitra bug.
 - **The chat stops a looping or over-long answer (D-097):** the same stream guard as `solve`, and an answer cap that fits the room left in the context.
 - **Edits never break JSON, TOML or YAML files (D-097):** refused like a broken Python edit; so is a whole-file write over a file that parses.
 - **Tool-loop extras to measure (D-097):** with `CODEMITRA_LOOP_EXTRAS=1`, only the last 5 tool outputs stay, a repeat read of an unchanged file gets a note, the model reviews its diff before done, and a failing run starts with a short summary.
