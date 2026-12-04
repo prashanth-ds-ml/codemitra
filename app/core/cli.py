@@ -131,7 +131,7 @@ def cmd_solve(task: str = "", *, test: str = "python -m pytest -q", plan: str = 
     if not task:
         console.print("[m.err]Give a task, or --plan <file>.[/m.err]")
         return 2
-    if flow:  # D-094 step 3: fixed steps; the free loop stays the default until the benchmark says otherwise
+    if flow:  # D-096: the fix flow or the build flow; the tool loop stays the default until the benchmark says otherwise
         from app.core import solve_flow
         res = solve_flow.solve(task, ws, llm, on_event=printer, record_path=runs / "run.jsonl", num_ctx=num_ctx)
     else:

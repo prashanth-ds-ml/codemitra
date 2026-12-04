@@ -50,28 +50,6 @@ class Planner:
         return AIMessage(content=self.replies.pop(0))
 
 
-def test_the_plan_is_extracted_and_checked():
-    llm = Planner("Sure! Here is the plan:\n```markdown\n" + GOOD + "```\nGood luck.")
-    text, problem = planner.make_plan(llm, "add a score counter", "## Files\ngame/")
-    assert problem == "" and text.startswith("# Feature: score counter") and "Good luck" not in text
-    assert plans.check_text(text)[0] == 1
-
-
-def test_a_plan_with_problems_is_repaired_once():
-    bad = GOOD.replace("`python -m pytest -q tests/test_score.py`", "`pytest tests/test_score.py && echo ok`")
-    llm = Planner(bad, GOOD)
-    text, problem = planner.make_plan(llm, "add a score counter", "")
-    assert problem == "" and len(llm.prompts) == 2
-    assert "cannot run" in llm.prompts[1][-1].content
-
-
-def test_change_feedback_reaches_the_planner():
-    llm = Planner(GOOD)
-    planner.make_plan(llm, "task", "pack", feedback="split T1 in two", previous="old plan")
-    ask = llm.prompts[0][1].content
-    assert "old plan" in ask and "split T1 in two" in ask
-
-
 def test_the_context_pack_has_the_tree_and_outlines_of_matching_files(tmp_path):
     (tmp_path / "game").mkdir()
     (tmp_path / "game" / "score.py").write_text("class Score:\n    def add(self, n):\n        pass\n",

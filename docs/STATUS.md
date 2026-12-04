@@ -4,6 +4,15 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-04 (evening): the fix flow built, dead code out (D-096).**
+- **Built (unit tests only):** `solve --flow` now fixes a failing test in a real project: traceback -> the functions
+  -> the model writes them whole -> tests, up to 4 fixes. The failure capsule. `bench.personal --tests visible
+  --engine flow`. On the 3 real Trip bugs, the flow finds the right function every time (no model run yet).
+- **Removed:** `agents/response.py`, 15 unused functions and properties, `build/`, a stale worktree.
+- **Correction (E-204):** there are 3 Trip tasks, not 10. More come from the neon and brick snapshots.
+- **Next, on your go:** run the personal tasks twice on the laptop, the tool loop and the fix flow, failing test
+  visible; the winner becomes the default.
+
 **2026-12-04 (later): one goal, proven fixes built (D-095).**
 - **Direction (user):** stop the research and redesign loop; build something useful and working. Goal: CodeMitra
   completes real tasks in your own projects, each decided by a real test, with no false "done". First set: the 10
@@ -12,7 +21,7 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
   thinking cap 2048 with the thinking carried over, "N model calls left", output cap fitted to the context,
   `bench.polyglot --tests visible`, E-203 fixed.
 - **Quick set run 1** (before these fixes): pass 1/4, false done 5/7, loops and the 1 h cap gone (EVALS).
-- **Next, on your go:** run the 10 Trip tasks on the laptop for the starting number; fix only what that shows.
+- **Next, on your go:** run the Trip tasks (3, not 10: E-204) on the laptop for the starting number; fix only what that shows.
 - **Gap:** the chat does not use the stream guard yet.
 
 **2026-12-04: harness fixes A-G (D-094) built and committed, not yet run live.**

@@ -3,6 +3,10 @@
 All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
 
 ## [Unreleased]
+- **`codemitra solve --flow` fixes a failing test in a real project (D-096):** the traceback and the failing test lead to the functions to change; the model writes them whole; CodeMitra puts them back, runs the tests, and tries up to 4 fixes. A one-file task still gets the build flow. The tool loop stays the default.
+- **Failing test output in a few lines (D-096):** each failing test's id, the line it failed on, the error lines and the frames it went through.
+- **`bench.personal run --tests visible --engine flow` (D-096):** the failing test stays in the folder, read-only; the fixed flows instead of the tool loop.
+- **Removed unused code (D-096):** `app/agents/response.py` and 15 functions and properties nothing called.
 - **Edits that fail say why and never break a file (D-095):** an edit that changes nothing is an error instead of "Edited"; an edit that would make a Python file stop parsing is refused, the file kept, with how it would have looked; an edit whose `old` text is not found shows the closest real lines with line numbers.
 - **Double indentation fixed (E-203):** `old` without its indentation and `new` with it no longer doubles the line's indentation.
 - **Thinking that runs long is not lost (D-095):** the thinking cap is 2048 tokens (was 4000) and what was thought so far goes into the re-ask with thinking off.

@@ -1,4 +1,5 @@
-"""D-094 step 3: `solve` as a fixed LangGraph flow for a task on one source file (D1-D6, E1-E5, F1-F3).
+"""D-094 step 3: `solve` as fixed LangGraph flows. `solve()` picks one (D-096): a failing test goes to the fix flow
+(fix_flow.py); a task on one source file goes to the build flow below (D1-D6, E1-E5, F1-F3).
 
 The first Polyglot run (HARNESS_RESEARCH.md) showed the free tool loop failing a 9B model three ways: ~35 calls per
 exercise, own tests that were wrong in 12 of 14 sets (it guessed the interface, then bent correct code to its guesses),
@@ -26,7 +27,7 @@ import ast
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, TypedDict
+from typing import Callable, TypedDict
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
@@ -249,29 +250,24 @@ class FlowState(TypedDict, total=False):
     outcome: str
 
 
-class _Flow:
-    """Per-run state (a run object, not module globals)."""
+class FlowRun:
+    """What every fixed flow shares (the build flow here, the fix flow in fix_flow.py): one guarded model call, a
+    recorded write, the ending. Per-run state (a run object, not module globals)."""
 
-    def __init__(self, task: str, ws: T.Workspace, llm, rec: L.Recorder, emit, *, path: str, num_ctx: int,
+    system = SYSTEM
+
+    def __init__(self, task: str, ws: T.Workspace, llm, rec: L.Recorder, emit, *, num_ctx: int,
                  call_timeout: float):
         self.task, self.ws, self.llm, self.rec, self.emit = task, ws, llm, rec, emit
-        self.path, self.num_ctx, self.call_timeout = path, num_ctx, call_timeout
-        self.full = ws.path(path)
-        self.start_source = self.full.read_text(encoding="utf-8", errors="replace")
-        self.iface = read_interface(path, self.start_source)
-        self.module_name = self.full.stem
+        self.num_ctx, self.call_timeout = num_ctx, call_timeout
         self.result = L.RunResult(status="stopped", summary="", record_path=str(rec.path or ""))
         self.model_name = str(getattr(llm, "model", "") or "")
-        self.anchor_names: list[str] = []
-        self.dropped: list[str] = []
-        self.assumed: list[str] = []
-        self.anchor_source = ""
         self.loop_aborts = 0
         self.t0 = time.monotonic()
 
     # one model call: streamed through the loop guard (B1-B3), thinking per step (B4), recorded and timed
     def ask(self, prompt: str, *, thinking: bool | None, purpose: str) -> str:
-        msgs = [SystemMessage(content=SYSTEM), HumanMessage(content=prompt)]
+        msgs = [SystemMessage(content=self.system), HumanMessage(content=prompt)]
         think = thinking if getattr(self.llm, "reasoning", None) is True else None
         for attempt in (1, 2):
             guard = SG.StreamGuard(budget=SG.THINK_BUDGET_TOKENS if attempt == 1 else None)
@@ -319,6 +315,32 @@ class _Flow:
             self.ws.journal.append({"path": str(full), "before": old})
         self.rec.write("write", path=rel, chars=len(content), by="flow")
         self.emit(L.Event("tool", {"name": "write_file", "args": {"path": rel}}))
+
+    def finish(self, status: str, summary: str) -> L.RunResult:
+        r = self.result
+        r.status, r.summary = status, summary
+        r.seconds = time.monotonic() - self.t0
+        r.changed = sorted(self.ws.changed)
+        self.rec.write("end", **r.to_json(), loop_aborts=self.loop_aborts)
+        self.emit(L.Event("done", r.to_json()))
+        return r
+
+
+class _Flow(FlowRun):
+    """The build flow: a task on one source file, checked by tests that quote the task."""
+
+    def __init__(self, task: str, ws: T.Workspace, llm, rec: L.Recorder, emit, *, path: str, num_ctx: int,
+                 call_timeout: float):
+        super().__init__(task, ws, llm, rec, emit, num_ctx=num_ctx, call_timeout=call_timeout)
+        self.path = path
+        self.full = ws.path(path)
+        self.start_source = self.full.read_text(encoding="utf-8", errors="replace")
+        self.iface = read_interface(path, self.start_source)
+        self.module_name = self.full.stem
+        self.anchor_names: list[str] = []
+        self.dropped: list[str] = []
+        self.assumed: list[str] = []
+        self.anchor_source = ""
 
     # nodes ─────────────────────────────────────────────────────────────────────────────────────────────────
     def anchors(self, state: FlowState) -> FlowState:
@@ -419,15 +441,6 @@ class _Flow:
                                     + (f"; first failure: {first}" if first else "")
                                     + (f". Assumed: {'; '.join(self.assumed)}" if self.assumed else "") + ".")
 
-    def finish(self, status: str, summary: str) -> L.RunResult:
-        r = self.result
-        r.status, r.summary = status, summary
-        r.seconds = time.monotonic() - self.t0
-        r.changed = sorted(self.ws.changed)
-        self.rec.write("end", **r.to_json(), loop_aborts=self.loop_aborts)
-        self.emit(L.Event("done", r.to_json()))
-        return r
-
 
 def build_graph(flow: _Flow):
     """D1: the fixed steps as a LangGraph StateGraph."""
@@ -448,17 +461,33 @@ def build_graph(flow: _Flow):
 
 def solve(task: str, ws: T.Workspace, llm, *, num_ctx: int = 32768, on_event: Callable[[L.Event], None] | None = None,
           record_path=None, call_timeout: float = L.CALL_TIMEOUT_S, path: str | None = None) -> L.RunResult:
-    """Run the flow on `task`. `path`: the source file (default: the project's only top-level .py file)."""
+    """D-096: pick the fixed flow for `task`. The project's tests run first: a failing test the traceback can lead
+    from goes to the fix flow (fix_flow.py); otherwise a one-file task goes to the build flow; otherwise neither fits
+    and the result says so (the tool loop is for those)."""
+    from app.core import fix_flow
+    first = T.run_tests(ws)
+    if not first.passed and T.failures(first.raw):
+        return fix_flow.fix(task, ws, llm, first=first, num_ctx=num_ctx, on_event=on_event, record_path=record_path,
+                            call_timeout=call_timeout)
+    return build(task, ws, llm, num_ctx=num_ctx, on_event=on_event, record_path=record_path,
+                 call_timeout=call_timeout, path=path)
+
+
+def build(task: str, ws: T.Workspace, llm, *, num_ctx: int = 32768, on_event: Callable[[L.Event], None] | None = None,
+          record_path=None, call_timeout: float = L.CALL_TIMEOUT_S, path: str | None = None) -> L.RunResult:
+    """The build flow on `task`. `path`: the source file (default: the project's only top-level .py file)."""
     emit = on_event or (lambda e: None)
     rec = L.Recorder(record_path)
     from app.core import runinfo
     target = path or target_file(ws)
-    rec.write("start", task=task, test_command=ws.test_command, workspace=str(ws.root), engine=ENGINE,
+    rec.write("start", task=task, test_command=ws.test_command, workspace=str(ws.root), engine=ENGINE, flow="build",
               code_version=runinfo.code_version(), model=str(getattr(llm, "model", "") or ""), num_ctx=num_ctx,
               path=target)
     if not target:
-        r = L.RunResult(status="error", summary="The flow needs one source file at the top of the project; use the "
-                                               "tool loop for this task.", record_path=str(rec.path or ""))
+        r = L.RunResult(status="error", summary="No fixed flow fits: no test fails (the fix flow starts from a "
+                                               "failing test) and the project has more than one source file (the "
+                                               "build flow needs one). Use the tool loop for this task.",
+                        record_path=str(rec.path or ""))
         rec.write("end", **r.to_json())
         return r
     flow = _Flow(task, ws, llm, rec, emit, path=target, num_ctx=num_ctx, call_timeout=call_timeout)

@@ -49,7 +49,7 @@ def test_a_good_spec_parses_and_checks():
     spec, problem = S.check(SPEC)
     assert problem == "", problem
     assert [c.id for c in spec.criteria] == ["AC-1", "AC-2", "AC-3"]
-    assert [c.id for c in S.you_check(spec)] == ["AC-3"]
+    assert [c.id for c in spec.criteria if c.by_you] == ["AC-3"]
     assert spec.task_criteria == {"T1": ["AC-1"], "T2": ["AC-2"]} and spec.packages == []
     assert spec.title == "README links the how-it-works page"
     _, tasks = L.parse_plan(SPEC)  # the tasks are a runnable plan, unchanged

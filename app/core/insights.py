@@ -284,10 +284,6 @@ class ToolStat:
         return _median(self.seconds)
 
     @property
-    def worst_s(self) -> float:
-        return round(max(self.seconds), 1) if self.seconds else 0.0
-
-    @property
     def top_error(self) -> str:
         return max(self.errors, key=self.errors.get) if self.errors else ""
 
@@ -460,14 +456,6 @@ class Signals:
     @property
     def first_try_text(self) -> str:
         return f"{self.first_try_pct}% ({self.first_try}/{self.tested})" if self.tested else "–"
-
-    @property
-    def median_ctx(self) -> int:
-        return int(statistics.median(self.ctx)) if self.ctx else 0
-
-    @property
-    def median_first_s(self) -> float | None:
-        return _median(self.first_s) if self.first_s else None
 
     @property
     def median_green_s(self) -> float | None:

@@ -1,0 +1,68 @@
+[
+  {
+    "id": "trip-cee90b9f",
+    "project": "trip",
+    "split": "learn",
+    "seed": 1,
+    "site": {
+      "file": "src/trip_splitter/utils.py",
+      "line": 86,
+      "col": 60,
+      "old": "1",
+      "new": "2",
+      "function": "optimize_settlements",
+      "kind": "off_by_one"
+    },
+    "failing": [
+      "tests/test_trip_splitter.py::test_optimize_settlements"
+    ],
+    "hidden_files": [
+      "tests/test_trip_splitter.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_optimize_settlements fails with:\n\nE   IndexError: tuple index out of range\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  },
+  {
+    "id": "trip-a982137a",
+    "project": "trip",
+    "split": "learn",
+    "seed": 1,
+    "site": {
+      "file": "src/trip_splitter/utils.py",
+      "line": 69,
+      "col": 34,
+      "old": "-",
+      "new": "+",
+      "function": "compute_balances",
+      "kind": "arithmetic"
+    },
+    "failing": [
+      "tests/test_trip_splitter.py::test_compute_balances"
+    ],
+    "hidden_files": [
+      "tests/test_trip_splitter.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_compute_balances fails with:\n\nassert total == 300.0\nE       assert 400.0 == 200.0\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  },
+  {
+    "id": "trip-9692c785",
+    "project": "trip",
+    "split": "learn",
+    "seed": 1,
+    "site": {
+      "file": "src/trip_splitter/utils.py",
+      "line": 85,
+      "col": 64,
+      "old": "1",
+      "new": "2",
+      "function": "optimize_settlements",
+      "kind": "off_by_one"
+    },
+    "failing": [
+      "tests/test_trip_splitter.py::test_optimize_settlements"
+    ],
+    "hidden_files": [
+      "tests/test_trip_splitter.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_optimize_settlements fails with:\n\nE   IndexError: tuple index out of range\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  }
+]

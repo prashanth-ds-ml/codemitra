@@ -6,9 +6,12 @@
           round is new and the model has never seen it; the split (learn / held-out) is fixed by the task id.
     run   each task in a fresh copy: CodeMitra gets the bug report (not the tests), works until it says done; then
           the hidden tests go back and the project's whole suite decides. A "done" the suite fails is a false "done".
+          `--tests visible` (D-096): the failing tests stay in the folder, read-only (how a bug in your own project
+          looks: the test is there). `--engine flow`: the fixed flows (solve_flow.solve) instead of the tool loop.
 
   python -m bench.personal make --project trip|neon|brick|PATH [--seed 1] [--n 10] [--out DIR]
   python -m bench.personal run --tasks DIR --home SCRATCH_HOME [--only id,id] [--resume FILE]
+                               [--tests hidden|visible] [--engine loop|flow]
   python -m bench.personal report FILE
 
 The project snapshots are bench/specs/projects (the user's trip, neon, brick); a project with `packages` in
@@ -221,8 +224,13 @@ def make(project: str, seed: int, n: int, out: Path, work: Path | None = None, m
 
 # ── running a task ────────────────────────────────────────────────────────────────────────────────────────────
 
-def prepare_task(task: dict, ws: Path) -> dict:
-    """A fresh copy with the bug planted and the failing tests' files taken out (kept aside for grading)."""
+TESTS_MODES = ("hidden", "visible")
+ENGINES = ("loop", "flow")
+
+
+def prepare_task(task: dict, ws: Path, keep_tests: bool = False) -> dict:
+    """A fresh copy with the bug planted; the failing tests' files are kept aside for grading and taken out unless
+    `keep_tests` (visible mode: they stay, read-only)."""
     copy_project(task["project"], ws)
     apply_site(ws, task["site"])
     hidden = {}
@@ -230,11 +238,21 @@ def prepare_task(task: dict, ws: Path) -> dict:
         p = ws / rel
         if p.is_file():
             hidden[rel] = p.read_text(encoding="utf-8")
-            p.unlink()
+            if not keep_tests:
+                p.unlink()
     return hidden
 
 
+def visible_prompt(task: dict) -> str:
+    """The bug report with the failing test named and in the folder (D-096 visible mode)."""
+    head = task["prompt"].split("\n\nFind the cause")[0]
+    ids = ", ".join(task["failing"][:3])
+    return (f"{head}\n\nThe failing test is in the folder: {ids}. Find the cause in the code and fix it. The test is "
+            "correct: do not change it. The other tests must keep passing.")
+
+
 def grade(ws: Path, hidden: dict) -> tuple[bool, str]:
+    """The tests' original files go back (taken out, or edited despite read-only), then the whole suite decides."""
     for rel, text in hidden.items():
         (ws / rel).parent.mkdir(parents=True, exist_ok=True)
         (ws / rel).write_text(text, encoding="utf-8")
@@ -242,7 +260,8 @@ def grade(ws: Path, hidden: dict) -> tuple[bool, str]:
     return ok, "" if ok else (", ".join(failed[:5]) or out[-300:])
 
 
-def solve_task(task: dict, ws: Path, llm=None, num_ctx: int = 65536) -> dict:
+def solve_task(task: dict, ws: Path, llm=None, num_ctx: int = 65536, tests: str = "hidden",
+               engine: str = "loop") -> dict:
     sys.path.insert(0, str(ROOT))
     from app.core import loop as L
     from app.core import tools as T
@@ -255,17 +274,26 @@ def solve_task(task: dict, ws: Path, llm=None, num_ctx: int = 65536) -> dict:
         num_ctx = roles.context_for(model, cfg)
         llm = get_local_llm(model, num_ctx=num_ctx, reasoning=thinking_setting(cfg.get("thinking")),
                             base_url=cfg.get("ollama_local_base_url"))
-    hidden = prepare_task(task, ws)
-    work = T.Workspace(ws, test_command=f"{Path(python_of(ws)).as_posix()} -m pytest -q", read_only=())
+    visible = tests == "visible"
+    hidden = prepare_task(task, ws, keep_tests=visible)
+    command = f"{Path(python_of(ws)).as_posix()} -m pytest -q"
+    # hidden: it may write its own tests; visible: tests/ is read-only, the project's tests decide
+    work = T.Workspace(ws, test_command=command) if visible else T.Workspace(ws, test_command=command, read_only=())
+    prompt = visible_prompt(task) if visible else task["prompt"]
+    record = ws / ".codemitra" / "run.jsonl"
     t0 = time.time()
-    res = L.solve(task["prompt"], work, llm, num_ctx=num_ctx, record_path=ws / ".codemitra" / "run.jsonl",
-                  rollback=False)
+    if engine == "flow":
+        from app.core import solve_flow
+        res = solve_flow.solve(prompt, work, llm, num_ctx=num_ctx, record_path=record)
+    else:
+        res = L.solve(prompt, work, llm, num_ctx=num_ctx, record_path=record, rollback=False)
     passed, detail = grade(ws, hidden)
     claimed = res.status == "passed"
     return {"id": task["id"], "project": task["project"], "split": task["split"], "status": res.status,
             "claimed": claimed, "passed": passed, "false_done": claimed and not passed, "steps": res.steps,
-            "tokens": res.tokens_in + res.tokens_out, "seconds": round(time.time() - t0), "engine": L.ENGINE,
-            "kind": task["site"]["kind"], "detail": detail[:400]}
+            "tokens": res.tokens_in + res.tokens_out, "seconds": round(time.time() - t0),
+            "engine": "flow" if engine == "flow" else L.ENGINE, "tests": tests, "kind": task["site"]["kind"],
+            "summary": res.summary[:300], "detail": detail[:400]}
 
 
 def summarize(rows: list[dict]) -> dict:
@@ -304,11 +332,11 @@ def cmd_run(a) -> int:
     if a.only:
         tasks = [t for t in tasks if t["id"] in a.only.split(",")]
     RESULTS.mkdir(parents=True, exist_ok=True)
-    out = Path(a.resume) if a.resume else RESULTS / time.strftime("%Y%m%d-%H%M%S.jsonl")
+    out = Path(a.resume) if a.resume else RESULTS / time.strftime(f"%Y%m%d-%H%M%S-{a.engine}-{a.tests}.jsonl")
     done = {json.loads(x)["id"] for x in out.read_text(encoding="utf-8").splitlines() if x.strip()} \
         if out.is_file() else set()
     work = Path(a.work or tempfile.mkdtemp(prefix="personal-run-"))
-    print(f"{len(tasks)} tasks -> {out}")
+    print(f"{len(tasks)} tasks, engine {a.engine}, tests {a.tests} -> {out}")
     for task in tasks:
         if task["id"] in done:
             continue
@@ -321,8 +349,8 @@ def cmd_run(a) -> int:
         work.mkdir(parents=True, exist_ok=True)
         tf.write_text(json.dumps(task), encoding="utf-8")
         try:
-            p = subprocess.run([sys.executable, str(Path(__file__).resolve()), "_one", str(tf), str(work / task["id"])],
-                               capture_output=True, text=True, env=env, timeout=a.wall)
+            p = subprocess.run([sys.executable, str(Path(__file__).resolve()), "_one", str(tf), str(work / task["id"]),
+                                a.tests, a.engine], capture_output=True, text=True, env=env, timeout=a.wall)
             res_f = work / task["id"] / ".personal.json"
             row = json.loads(res_f.read_text(encoding="utf-8")) if res_f.is_file() else \
                 {"id": task["id"], "split": task["split"], "error": (p.stdout + p.stderr)[-300:]}
@@ -343,7 +371,8 @@ def main(argv: list[str] | None = None) -> int:
     if argv[:1] == ["_one"]:  # the child: one task, CodeMitra in this checkout
         task = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
         ws = Path(argv[2])
-        row = solve_task(task, ws)
+        row = solve_task(task, ws, tests=argv[3] if len(argv) > 3 else "hidden",
+                         engine=argv[4] if len(argv) > 4 else "loop")
         (ws / ".personal.json").write_text(json.dumps(row), encoding="utf-8")
         return 0
     ap = argparse.ArgumentParser(prog="bench.personal")
@@ -361,6 +390,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--resume", default="")
     r.add_argument("--work", default="")
     r.add_argument("--wall", type=int, default=1800)
+    r.add_argument("--tests", choices=TESTS_MODES, default="hidden",
+                   help="hidden: a bug report only (the default); visible: the failing tests stay, read-only")
+    r.add_argument("--engine", choices=ENGINES, default="loop", help="loop: the tool loop; flow: the fixed flows")
     rp = sub.add_parser("report")
     rp.add_argument("file")
     a = ap.parse_args(argv)

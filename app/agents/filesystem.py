@@ -130,25 +130,6 @@ class PermissionGuard:
             )
         return None
 
-    def check_tool(self, tool_name: str) -> str | None:
-        """Return an error string if the tool is not allowed by policy, else None."""
-        action = self.policy.evaluate(Scope.TOOL, tool_name)
-        if action == Action.DENY:
-            return f"✗ Permission denied: tool '{tool_name}' denied by policy"
-        if action == Action.ASK and self.confirm_fn is None:
-            return f"✗ Permission denied: tool '{tool_name}' requires approval but no confirm_fn available"
-        return None
-
-    def filter_tools(self, tools: list) -> list:
-        """Return only the tools allowed by policy."""
-        allowed = []
-        for t in tools:
-            action = self.policy.evaluate(Scope.TOOL, t.name)
-            if action != Action.DENY:
-                allowed.append(t)
-        return allowed
-
-
 # Module-level guard — replace with configure() to change settings.
 _guard = PermissionGuard()
 _active_change_set: list[dict] | None = None

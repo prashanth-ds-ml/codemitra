@@ -595,7 +595,8 @@ class TestOperatorReplies:
         monkeypatch.setattr(main_mod.config, "get_gpu_memory_info", lambda: SimpleNamespace(total_gib=8.0, free_gib=5.0))
         monkeypatch.setattr(main_mod.config, "get_total_system_memory_gib", lambda: 23.6)
         monkeypatch.setattr(main_mod.config, "get_available_system_memory_gib", lambda: 10.5)
-        memory.write_plan(str(tmp_path), goal="Ship it", steps=["Do thing", "Verify"])
+        (memory._dir(str(tmp_path)) / memory._PLAN).write_text(memory._PLAN_TEMPLATE.format(
+            updated="2026-12-04 10:00", goal="Ship it", steps="- [ ] Do thing\n- [ ] Verify"), encoding="utf-8")
         reply = _build_status_reply(
             str(tmp_path),
             "qwen3.5:latest",

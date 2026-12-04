@@ -1013,8 +1013,3 @@ def handle_command(workspace: str | os.PathLike, argline: str = "") -> str:
     return ("Usage: `/mcp` · `/mcp test <name>` · `/mcp tools <name>` · `/mcp on|off <name>` · `/mcp trust` · "
             "`/mcp import [cursor|vscode]` · `/mcp call <server> <tool> {json}` · `/mcp add …` · `/mcp remove <name>`"
             "\n\n" + ADD_USAGE)
-
-
-def build_reply(workspace: str | os.PathLike, servers: list[ServerSpec] | None = None) -> str:
-    """Kept for callers of the old API: the /mcp list."""
-    return format_prompt(servers if servers is not None else discover(workspace))

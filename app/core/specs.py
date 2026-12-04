@@ -206,10 +206,6 @@ def verdict_line(results: list[dict], answers: dict | None = None) -> str:
     return " · ".join(marks)
 
 
-def you_check(spec: Spec) -> list[Criterion]:
-    return [c for c in spec.criteria if c.by_you]
-
-
 def listing(root: Path) -> list[tuple[str, str, str]]:
     """(file name, title, status line) of every feature spec, oldest first, for /spec."""
     rows = []

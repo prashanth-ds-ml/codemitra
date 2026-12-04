@@ -78,7 +78,7 @@ The chat keeps its free loop and gets steps 0-2; step 3 changes `solve` only, be
 ### One useful goal, proven fixes only (D-095, 2026-12-04)
 
 **Goal:** CodeMitra completes real tasks in your own projects, each decided by a real test, with no false "done".
-First set: the 10 `bench.personal` Trip tasks (`results/personal/tasks-trip-seed1-e184/`). A new idea waits on the
+First set: the `bench.personal` tasks: 3 from Trip (`results/personal/tasks-trip-seed1-e184/`, E-204: not 10), more from the neon and brick snapshots. A new idea waits on the
 "not now" list unless this score shows a gap it would close.
 
 | Item | Source | State |
@@ -91,7 +91,11 @@ First set: the 10 `bench.personal` Trip tasks (`results/personal/tasks-trip-seed
 | Output cap fitted to the room left in the context | Qwen Code | built 2026-12-04 |
 | `bench.polyglot run --tests visible` (real tests, read-only) | little-coder's protocol | built 2026-12-04 |
 | E-203 double indentation | found while testing | fixed 2026-12-04 |
-| Run the 10 Trip tasks: before/after numbers | | next, on your go |
+| The fix flow: failing test -> traceback -> fixed function(s) -> tests, up to 4 fixes (D-096) | Agentless, Mingbird | built 2026-12-04 |
+| The failure capsule: test id, line, E lines, frames (D-096) | nanocoder | built 2026-12-04 |
+| `bench.personal run --tests visible --engine flow` (D-096) | | built 2026-12-04 |
+| Dead code out: `agents/response.py`, 15 functions, `build/`, a stale worktree (D-096) | vulture + grep | done 2026-12-04 |
+| Run the personal tasks: tool loop vs fix flow, failing test visible | | next, on your go |
 
 **Gap found:** the chat does not use the stream guard (D-094 steps 0-2 reached `solve` only, despite the note above).
 **Not now:** self-improvement (Harness²-style), 4B, llama.cpp backend, the 34-vs-34 comparison, phase 4 clean-up.

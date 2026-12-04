@@ -270,33 +270,6 @@ def load_recent_activity(workspace: str, limit: int = 5) -> list[dict[str, str]]
     return entries[-limit:]
 
 
-def write_plan(workspace: str, goal: str, steps: list[str]) -> pathlib.Path:
-    """Write (or overwrite) plan.md with a new goal and step list."""
-    path = _dir(workspace) / _PLAN
-    now  = datetime.now().strftime("%Y-%m-%d %H:%M")
-    steps_md = "\n".join(f"- [ ] {s}" for s in steps)
-    content = _PLAN_TEMPLATE.format(updated=now, goal=goal, steps=steps_md)
-    path.write_text(content, encoding="utf-8")
-    return path
-
-
-
-
-
-
-def mark_step_done(workspace: str, step_index: int) -> None:
-    """Tick off step number `step_index` (0-based) in plan.md."""
-    path = _dir(workspace) / _PLAN
-    if not path.exists():
-        return
-    lines = path.read_text(encoding="utf-8").splitlines()
-    step_lines = [i for i, l in enumerate(lines) if l.startswith("- [ ]") or l.startswith("- [x]")]
-    if 0 <= step_index < len(step_lines):
-        i = step_lines[step_index]
-        lines[i] = lines[i].replace("- [ ]", "- [x]", 1)
-    path.write_text("\n".join(lines), encoding="utf-8")
-
-
 def record_last_change_set(workspace: str, change_set: dict) -> None:
     """Persist the latest undoable change set for this workspace."""
     path = _dir(workspace) / _LAST_CHANGE
@@ -684,10 +657,6 @@ def _append_session_log(workspace: str, date_heading: str, entry: str) -> None:
         path.write_text(existing + entry, encoding="utf-8")
     else:
         path.write_text(_SESSION_LOG_TEMPLATE + f"\n{date_heading}\n{entry}", encoding="utf-8")
-
-
-def _now_text() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
 def _ensure_memory_db(workspace: str) -> pathlib.Path:

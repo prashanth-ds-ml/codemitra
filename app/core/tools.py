@@ -809,6 +809,74 @@ class TestRun:
     output: str        # what the model sees (head + tail)
     full_path: str = ""
     seconds: float = 0.0
+    raw: str = ""      # the whole output (D-096: the fix flow reads the traceback from it)
+
+
+# ── D-096: a failing pytest run as a few lines (nanocoder's failure capsule) ──────────────────────────────────
+
+_FRAME = re.compile(r"^(\S+?\.py):(\d+):(?: (.*))?$")
+_FAILED_ID = re.compile(r"^(?:FAILED|ERROR) (\S+?)(?: - .*)?$")
+
+
+@dataclass
+class Failure:
+    name: str                                    # the section title: test_x, TestA.test_b, ERROR collecting ...
+    test_id: str = ""                            # tests/test_a.py::test_x when pytest printed it
+    frames: list = field(default_factory=list)   # (file as printed, line, text) in traceback order
+    errors: list = field(default_factory=list)   # the E lines
+    code: str = ""                               # the last ">" line: where it failed
+
+
+def failures(raw: str) -> list[Failure]:
+    """Each failing test of a pytest run (default traceback style): its id, the frames, the E lines, the line it
+    failed on. Empty when the output has no failure sections (a pass, or not pytest)."""
+    lines = (raw or "").splitlines()
+    ids = [m.group(1) for ln in lines if (m := _FAILED_ID.match(ln.strip()))]
+    out: list[Failure] = []
+    cur: Failure | None = None
+    for ln in lines:
+        if _SECTION.match(ln):
+            cur = Failure(ln.strip("_ ").strip())
+            out.append(cur)
+            continue
+        if cur is None:
+            continue
+        if ln.startswith("=="):
+            cur = None
+            continue
+        if (m := _FRAME.match(ln.strip())):
+            cur.frames.append((m.group(1), int(m.group(2)), (m.group(3) or "").strip()))
+        elif ln.startswith("E ") and len(cur.errors) < 12:
+            cur.errors.append(ln[1:].strip())
+        elif ln.startswith(">"):
+            cur.code = ln[1:].strip()
+    for f in out:
+        tail = "::" + f.name.replace(".", "::")
+        f.test_id = next((i for i in ids if i.endswith(tail)), "")
+    return out
+
+
+def capsule(raw: str, max_tests: int = 2) -> str:
+    """What the model needs from a failing run: per failing test (at most `max_tests`) where it failed, the E lines
+    and the frames it went through; then the result line. "" when nothing can be read."""
+    fs = failures(raw)
+    if not fs:
+        return ""
+    parts = []
+    for f in fs[:max_tests]:
+        where = f"{f.frames[-1][0]}:{f.frames[-1][1]}" if f.frames else ""
+        rows = [f"FAILED {f.test_id or f.name}" + (f" at {where}" if where else "")]
+        if f.code:
+            rows.append(f"  > {f.code}")
+        rows += [f"  E {e}" for e in f.errors[:8]]
+        if len(f.frames) > 1:
+            rows.append("  through: " + " -> ".join(f"{p}:{n}" for p, n, _ in f.frames[-4:]))
+        parts.append("\n".join(rows))
+    if len(fs) > max_tests:
+        parts.append(f"(+{len(fs) - max_tests} more failing: "
+                     + ", ".join(f.test_id or f.name for f in fs[max_tests:max_tests + 5]) + ")")
+    summary = test_summary(raw)
+    return "\n\n".join(parts) + (f"\n\n{summary}" if summary else "")
 
 
 def test_args(ws: Workspace, path: str = "", keyword: str = "", first_failure: bool = False) -> list[str]:
@@ -941,7 +1009,7 @@ def run_tests(ws: Workspace, command: str | None = None, extra: list[str] | None
     if len(shown) > MAX_OUTPUT_CHARS:
         head, tail = shown[: MAX_OUTPUT_CHARS // 3], shown[-(MAX_OUTPUT_CHARS * 2 // 3):]
         shown = f"{head}\n… {len(shown) - len(head) - len(tail)} characters cut …\n{tail}"
-    return TestRun(ok, last, shown, full_path, secs)
+    return TestRun(ok, last, shown, full_path, secs, raw=out)
 
 
 # ── tool specs for the model (kept short: the whole prompt stays under ~3K tokens) ──────────────────────────

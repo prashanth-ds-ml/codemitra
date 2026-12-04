@@ -6,11 +6,6 @@ import json
 MAX_AGENT_STEPS = 20  # model calls per agent run
 
 
-def stopped_message(steps: int = MAX_AGENT_STEPS) -> str:
-    return (f"✗ Stopped after {steps} model calls without a final answer (step limit). "
-            "The task may be too big for one request; split it, or ask again with more detail.")
-
-
 class RepeatGuard:
     """Stops the same call being made over and over (E-023: 100+ identical web searches).
 

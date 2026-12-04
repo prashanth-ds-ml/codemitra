@@ -10,8 +10,7 @@
                OWN rule from it, and the fair gate decides; the guidance keeps the result, so we see which advice
                helped. It runs when CodeMitra is stuck (the last STUCK_ROUNDS rounds kept nothing), or when you ask.
 
-Report: ~/.codemitra/coach/<date>.md (with the digest beside it). The chat header reminds you after REMIND_DAYS days or
-REMIND_TURNS new turns.
+Report: ~/.codemitra/coach/<date>.md (with the digest beside it). The chat header says when learning is stuck.
 """
 from __future__ import annotations
 
@@ -24,8 +23,6 @@ from pathlib import Path
 
 from app.core import harness as H
 
-REMIND_DAYS = 7
-REMIND_TURNS = 40
 DIGEST_MAX_CHARS = 60_000
 CLAUDE_TIMEOUT_S = 900
 SLOW_S = 60
@@ -166,18 +163,6 @@ def reminder(files: list[Path], now: float | None = None) -> str:
     return ""
 
 
-def due_by_time(files: list[Path], now: float | None = None) -> str:
-    """The old time-based reminder (kept for `codemitra coach --status`)."""
-    now = now or time.time()
-    since = last_review_t()
-    n = len(turns_since(files, since))
-    days = (now - since) / 86400 if since else None
-    if n >= REMIND_TURNS or (days is not None and days >= REMIND_DAYS and n >= 1):
-        when = f"last review {days:.0f} days ago" if days is not None else "no review yet"
-        return f"coach: {when}, {n} new turns · `codemitra coach`"
-    return ""
-
-
 # ── the digest ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 def _turn_text(t: dict, you_chars: int, codemitra_chars: int) -> str:
@@ -244,26 +229,6 @@ def run_claude(text: str, timeout_s: float = CLAUDE_TIMEOUT_S, claude: str | Non
     return p.stdout.strip()
 
 
-def parse_rules(report: str) -> list[dict]:
-    """The ```rules block: one JSON object per line -> [{text, why}]."""
-    m = re.search(r"```rules\s*\n(.*?)```", report or "", flags=re.S)
-    if not m:
-        return []
-    out = []
-    for line in m.group(1).splitlines():
-        line = line.strip().rstrip(",")
-        if not line.startswith("{"):
-            continue
-        try:
-            d = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        text = " ".join(str(d.get("text", "")).split())
-        if text and len(text) <= H.MAX_RULE_CHARS:
-            out.append({"text": text, "why": str(d.get("why", ""))[:200]})
-    return out
-
-
 GUIDANCE_TRIES = 2  # rounds that may use one piece of guidance before it is closed
 
 
@@ -328,7 +293,6 @@ def record_try(gid: int, result: str, rule: str = "", reason: str = "") -> None:
 def coach(files: list[Path], *, score_row: dict | None = None, ask=run_claude, now: float | None = None,
           say=print) -> dict:
     """One review. Returns {result, report, turns, findings_rules, queued}."""
-    from app.core import improve_chat as IC
     now = now or time.time()
     turns = turns_since(files, last_review_t())
     if not turns:

@@ -113,11 +113,6 @@ class EventBus:
 _global_bus = EventBus()
 
 
-def get_event_bus() -> EventBus:
-    """Get the global event bus instance."""
-    return _global_bus
-
-
 def emit(event: Event) -> None:
     """Emit an event on the global bus."""
     _global_bus.emit(event)

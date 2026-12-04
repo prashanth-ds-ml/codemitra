@@ -164,23 +164,6 @@ def extract(text: str) -> str:
     return text[start:].strip() + "\n"
 
 
-def make_plan(llm, task: str, pack: str, *, feedback: str = "", previous: str = "") -> tuple[str, str]:
-    """(plan text, problem). One repair round when the plan check finds problems."""
-    from langchain_core.messages import HumanMessage, SystemMessage
-    from app.core import plans
-    ask = f"Request:\n{task}\n\nProject:\n{pack}"
-    if previous:
-        ask += f"\n\nYour previous plan:\n{previous}\n\nChange it like this: {feedback}"
-    msgs = [SystemMessage(content=PLANNER_PROMPT), HumanMessage(content=ask)]
-    text = extract(_invoke(llm, msgs))
-    _, problem = plans.check_text(text)
-    if problem:
-        msgs += [HumanMessage(content=f"The plan cannot run: {problem} Write the whole plan again, fixed.")]
-        text = extract(_invoke(llm, msgs))
-        _, problem = plans.check_text(text)
-    return text, problem
-
-
 def make_spec(llm, task: str, pack: str, *, feedback: str = "", previous: str = "") -> tuple[str, str]:
     """Stage 2.2: (spec text, problem). A feature spec (criteria with checks, needs, tasks in the runnable plan
     format); one repair round when specs.check finds problems."""

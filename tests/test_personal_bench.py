@@ -126,6 +126,47 @@ def test_a_run_stops_when_its_remote_does_not_answer_never_falls_back_to_this_ma
     monkeypatch.setattr(B.subprocess, "run", lambda *a, **k: ran.append(a))
     monkeypatch.setattr(B, "RESULTS", tmp_path / "results")
     code = B.cmd_run(SimpleNamespace(home=str(tmp_path / "home"), tasks=str(tasks), only="", resume="",
-                                     work=str(tmp_path / "w"), wall=60))
+                                     work=str(tmp_path / "w"), wall=60, tests="hidden", engine="loop"))
     assert code == 3 and not ran
     assert "stopped before t1: the remote does not answer" in capsys.readouterr().out
+
+
+# ── D-096: visible tests and the fixed flow ───────────────────────────────────────────────────────────────────
+
+def test_visible_mode_keeps_the_failing_tests_names_them_and_restores_them_for_grading(project, tmp_path):
+    task = B.make(str(project), seed=3, n=10, out=tmp_path / "out", work=tmp_path / "w")[0]
+    ws = tmp_path / "v"
+    hidden = B.prepare_task(task, ws, keep_tests=True)
+    assert (ws / "tests" / "test_calc.py").is_file() and hidden
+    prompt = B.visible_prompt(task)
+    assert task["failing"][0] in prompt and "do not change it" in prompt and "write a test of your own" not in prompt
+    (ws / "tests" / "test_calc.py").write_text("def test_nothing():\n    pass\n", encoding="utf-8")
+    ok, _ = B.grade(ws, hidden)  # an edited test does not count: the original goes back first
+    assert not ok and (ws / "tests" / "test_calc.py").read_text(encoding="utf-8") == TESTS
+
+
+def test_the_flow_engine_with_visible_tests_fixes_the_planted_bug(project, tmp_path):
+    from tests.test_stream_guard import Streaming
+    task = B.make(str(project), seed=3, n=10, out=tmp_path / "out", work=tmp_path / "w")[0]
+    m = Streaming(script=[AIMessage(content=f"```python\n{CODE}```")], seen=[])  # one short file: shown whole
+    row = B.solve_task(task, tmp_path / "t", llm=m, tests="visible", engine="flow")
+    assert row["passed"] and row["claimed"] and not row["false_done"], row
+    assert row["engine"] == "flow" and row["tests"] == "visible" and row["steps"] == 1
+    assert "FAILED tests/test_calc.py::" in m.seen[0]["last"]
+
+
+def test_run_passes_the_tests_mode_and_engine_to_the_child(project, tmp_path, monkeypatch):
+    tasks_dir = tmp_path / "out"
+    B.make(str(project), seed=3, n=1, out=tasks_dir, work=tmp_path / "w")
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["cmd"] = cmd
+        raise B.subprocess.TimeoutExpired(cmd, 1)
+    monkeypatch.setattr(B.subprocess, "run", fake_run)
+    monkeypatch.setattr(B, "remote_ok", lambda home: "")
+    monkeypatch.setattr(B, "RESULTS", tmp_path / "res")
+    assert B.main(["run", "--tasks", str(tasks_dir), "--home", str(tmp_path / "home"), "--work", str(tmp_path / "wk"),
+                   "--tests", "visible", "--engine", "flow"]) == 0
+    assert seen["cmd"][-2:] == ["visible", "flow"]
+    assert list((tmp_path / "res").glob("*-flow-visible.jsonl"))

@@ -365,8 +365,9 @@ def cmd_solve(
     write_tests: bool = typer.Option(False, "--write-tests", help="Let CodeMitra write tests/ (tests-first plans)."),
     resume: bool = typer.Option(False, "--resume", help="With --plan: continue a stopped run from its next "
                                 "task (a checkpoint is kept after every task)."),
-    flow: bool = typer.Option(False, "--flow", help="Fixed steps for a one-file task (D-094): tests that quote "
-                              "the task, then the whole file, checked by CodeMitra; up to 3 repairs."),
+    flow: bool = typer.Option(False, "--flow", help="Fixed steps instead of the tool loop (D-096): a failing "
+                              "test -> the code its traceback leads to is fixed and the tests rerun, up to 4 tries; "
+                              "a one-file task -> tests that quote the task, then the whole file."),
 ) -> None:
     """Work on a task until its tests pass (the core loop, M1). Exit 0 = tests pass."""
     from app.core.cli import cmd_solve as _solve

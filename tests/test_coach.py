@@ -137,12 +137,6 @@ def test_guidance_that_did_not_help_twice_is_closed(tmp_path):
     assert CO.open_guidance() == [] and CO._guidance_rows()[0]["status"] == "did_not_help"
 
 
-def test_rules_block_parsing_is_tolerant():
-    rules = CO.parse_rules('x\n```rules\n{"text": "Ask one question back.", "why": "2"},\nnot json\n```\n')
-    assert rules == [{"text": "Ask one question back.", "why": "2"}]
-    assert CO.parse_rules("no block") == []
-
-
 # ── layer 1 by itself ────────────────────────────────────────────────────────────────────────────────────────────
 
 def test_a_queued_coach_rule_is_tested_before_asking_the_proposer():
