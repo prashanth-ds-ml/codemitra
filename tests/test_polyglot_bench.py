@@ -217,11 +217,11 @@ def test_ownref_reports_wrong_test_sets_for_a_work_dir_and_a_results_file(tmp_pa
 
 def test_sampling_reaches_the_child_and_get_local_llm(tmp_path, monkeypatch):
     cmd, _ = P.child("codemitra", "forth", tmp_path, "http://u", 32768, None, "model")
-    assert cmd[-5:] == ["forth", str(tmp_path), "32768", "model", "loop"]
+    assert cmd[-6:] == ["forth", str(tmp_path), "32768", "model", "loop", "hidden"]
     assert P.child("aider", "forth", tmp_path, "http://u", 32768, None, "model")[0][-1] == "32768", "aider unchanged"
     seen = {}
 
-    def fake_one(name, ws, url, num_ctx, llm=None, sampling="coding", engine="loop"):
+    def fake_one(name, ws, url, num_ctx, llm=None, sampling="coding", engine="loop", tests="hidden"):
         seen["child"] = sampling
         return {"tests_outcomes": [True]}
     real_one = P.codemitra_one
@@ -283,6 +283,55 @@ def test_resume_moves_rows_without_a_result_aside_and_runs_them_again(tmp_path):
 def test_the_engine_reaches_the_child_and_defaults_to_the_loop(tmp_path):
     """D-094 step 3: `--engine flow` runs solve_flow in the child; the loop stays the default."""
     cmd, _ = P.child("codemitra", "forth", tmp_path, "http://x", 32768, None, "coding", "flow")
-    assert cmd[-2:] == ["coding", "flow"]
+    assert cmd[-3:-1] == ["coding", "flow"]
     cmd, _ = P.child("codemitra", "forth", tmp_path, "http://x", 32768, None)
-    assert cmd[-1] == "loop"
+    assert cmd[-2] == "loop"
+
+
+# ── D-095: the tests-visible protocol ───────────────────────────────────────────────────────────────────────────
+
+def test_the_tests_mode_reaches_the_child_and_defaults_to_hidden(tmp_path):
+    cmd, _ = P.child("codemitra", "forth", tmp_path, "http://x", 32768, None, "coding", "loop", "visible")
+    assert cmd[-1] == "visible"
+    cmd, _ = P.child("codemitra", "forth", tmp_path, "http://x", 32768, None)
+    assert cmd[-1] == "hidden"
+
+
+@needs_set
+def test_prepare_and_grade_keep_the_tests_in_visible_mode(tmp_path):
+    ws = tmp_path / "proverb"
+    P.prepare("proverb", ws, keep_tests=True)
+    assert (ws / "proverb_test.py").is_file() and not (ws / ".meta").exists()
+    (ws / "proverb_test.py").write_text("def test_cheat():\n    assert True\n", encoding="utf-8")
+    ok, _ = P.grade("proverb", ws, keep=True)
+    assert not ok, "grading puts the real test back, so a changed test file never passes"
+    assert (ws / "proverb_test.py").is_file()
+
+
+@needs_set
+def test_the_visible_arm_runs_the_real_tests_read_only_and_writes_no_own_tests(tmp_path):
+    from langchain_core.messages import AIMessage
+    from tests.test_engine_langgraph import Chat, tc
+    name = "two-bucket"
+    sol = P.files_of(name)["solution"][0]
+    test_file = P.files_of(name)["test"][0]
+    right = (P.EXERCISES / name / P.files_of(name)["example"][0]).read_text(encoding="utf-8")
+    m = Chat(script=[AIMessage(content="", tool_calls=[tc("write_file", 0, path=test_file, content="x = 1\n"),
+                                                       tc("read_file", 1, path=sol)]),
+                     AIMessage(content="", tool_calls=[tc("write_file", 2, path=sol, content=right),
+                                                       tc("run_tests", 3)])], seen=[])
+    res = P.codemitra_one(name, tmp_path / "ws", "http://unused", 32768, llm=m, tests="visible")
+    first = next(str(x.content) for s in m.seen if "messages" in s for x in s["messages"]
+                 if type(x).__name__ == "HumanMessage")
+    assert f"The tests are in {test_file}" in first and "hidden" not in first
+    assert res["tests"] == "visible" and res["tests_outcomes"] == [True] and res["claimed"] == [True]
+    assert (tmp_path / "ws" / test_file).read_text(encoding="utf-8") != "x = 1\n", "the test file is read-only"
+
+
+def test_the_run_accepts_the_tests_flag(tmp_path, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(P, "cmd_run", lambda a: seen.setdefault("tests", a.tests) and 0)
+    P.main(["run", "--arm", "codemitra", "--home", str(tmp_path), "--tests", "visible"])
+    assert seen["tests"] == "visible"
+    with pytest.raises(SystemExit):
+        P.main(["run", "--arm", "codemitra", "--home", str(tmp_path), "--tests", "shown"])

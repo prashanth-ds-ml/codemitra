@@ -525,6 +525,29 @@ def _loose(s: str) -> str:
     return "\n".join(line.strip() for line in s.strip().splitlines())
 
 
+def closest_lines(text: str, old: str, rel: str) -> str:
+    """D-095 (nanocoder's edit recovery): when `old` is not in the file, the most similar block of the same length,
+    copied from the file with line numbers, so the next try copies real text instead of guessing again. "" when
+    nothing is close. Never applied by itself."""
+    import difflib
+    lines = text.splitlines()
+    want = [ln.strip() for ln in old.strip().splitlines()]
+    n = len(want)
+    if not n or n > 40 or len(lines) < n:
+        return ""
+    best, at = 0.0, -1
+    for i in range(len(lines) - n + 1):
+        score = difflib.SequenceMatcher(None, "\n".join(want),
+                                        "\n".join(ln.strip() for ln in lines[i:i + n])).ratio()
+        if score > best:
+            best, at = score, i
+    if best < 0.6:
+        return ""
+    block = "\n".join(f"{at + k + 1:>4}| {lines[at + k]}" for k in range(n))
+    return (f" The closest lines in '{rel}' are {at + 1}-{at + n} (not changed):\n{block}\n"
+            "Copy the exact text from there into `old` (without the line numbers).")
+
+
 def edit_file(ws: Workspace, path: str, old: str, new: str) -> str:
     full = ws.path(path)
     ws.check_writable(full)
@@ -535,9 +558,21 @@ def edit_file(ws: Workspace, path: str, old: str, new: str) -> str:
         raise ToolError(f"Read '{rel}' with read_file before editing it.")
     if full.stat().st_mtime != ws.seen[rel]:
         raise ToolError(f"'{rel}' changed since you read it. Read it again, then edit.")
-    text = full.read_text(encoding="utf-8")
+    if old == new:  # D-095 (Qwen Code): a no-op must not read as a change made
+        raise ToolError(f"No change: `old` and `new` are the same, so '{rel}' was not changed. Put the fixed code "
+                        "in `new`.")
+    before = full.read_text(encoding="utf-8")
+    text = before
     if old and text.count(old) == 1:
-        text = text.replace(old, new, 1)
+        pos = text.index(old)
+        start = text.rfind("\n", 0, pos) + 1
+        indent = text[start:pos]
+        if indent and not indent.strip() and new[:1] in (" ", "\t"):
+            # E-203: `old` without its indentation, `new` with it: replace from the line start, or the line gets the
+            # file's indentation plus new's (double)
+            text = text[:start] + new + text[pos + len(old):]
+        else:
+            text = text.replace(old, new, 1)
     elif old and text.count(old) > 1:
         raise ToolError(f"The old text appears {text.count(old)} times in '{rel}'. Include more lines to make it unique.")
     else:
@@ -550,7 +585,9 @@ def edit_file(ws: Workspace, path: str, old: str, new: str) -> str:
                   if [line.strip() for line in lines[i:i + len(want)]] == want]
         if len(starts) != 1:
             raise ToolError(f"Could not find the old text in '{rel}'"
-                            + (" exactly once" if starts else "") + ". Read the file again and copy the lines exactly.")
+                            + (" exactly once" if starts else "") + ". Check spaces and indentation; do not escape "
+                            "characters." + (closest_lines(before, old, rel) if not starts else
+                                            " Include more lines to make it unique."))
         i = starts[0]
         indent = re.match(r"\s*", lines[i]).group(0)
         first_new_indent = re.match(r"\s*", new.splitlines()[0]).group(0) if new.strip() else ""
@@ -558,8 +595,35 @@ def edit_file(ws: Workspace, path: str, old: str, new: str) -> str:
                      for line in new.splitlines()]
         lines[i:i + len(want)] = new_lines
         text = "\n".join(lines) + "\n"
+    if text == before:
+        raise ToolError(f"No change: the edit leaves '{rel}' exactly as it was. Put the fixed code in `new`.")
+    broken = new_syntax_error(rel, before, text)
+    if broken:  # D-095 (SWE-agent: lint-and-revert, +3.0 points): never leave a file that no longer parses
+        raise ToolError(broken)
     _commit(ws, full, text)
     return f"Edited {rel}." + syntax_note(rel, text)
+
+
+def new_syntax_error(rel: str, before: str, after: str) -> str:
+    """D-095: the refusal text when an edit makes a Python file that parsed stop parsing; "" otherwise (not Python,
+    the file was already broken, or it still parses). The file is not written."""
+    if not rel.endswith(".py"):
+        return ""
+    try:
+        compile(before, rel, "exec")
+    except (SyntaxError, ValueError):
+        return ""  # already broken: let the model mend it step by step
+    try:
+        compile(after, rel, "exec")
+    except (SyntaxError, ValueError) as exc:
+        line = getattr(exc, "lineno", None) or 0
+        lines = after.splitlines()
+        lo, hi = max(line - 3, 0), min(line + 2, len(lines))
+        shown = "\n".join(f"{k + 1:>4}| {lines[k]}" for k in range(lo, hi))
+        return (f"Not applied: this edit would break '{rel}' (line {line}: {getattr(exc, 'msg', exc)}). The file is "
+                f"unchanged. How it would have looked:\n{shown}\nFix the indentation or brackets in `new` and try "
+                "again; do not repeat the same edit.")
+    return ""
 
 
 def rollback(entries: list[dict]) -> int:

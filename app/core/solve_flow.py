@@ -288,8 +288,10 @@ class _Flow:
                 self.emit(L.Event("note", {"text": f"stopped a model call: its {stop.part} {stop.why}", "ok": False}))
                 if attempt == 2:
                     return ""
-                msgs = msgs + [HumanMessage(content=stop.note().replace("make the one tool call that moves the task "
-                                                                        "forward", "write the code block now"))]
+                msgs = msgs + [HumanMessage(content=m.content.replace("make the one tool call that moves the task "
+                                                                      "forward", "write the code block now"))
+                               if isinstance(m, HumanMessage) else m
+                               for m in stop.retry_messages()]  # D-095: a budget stop carries the thinking
                 continue
             self.result.steps += 1
             t_in, t_out = L._tokens(reply)

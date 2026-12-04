@@ -21,6 +21,7 @@ The only solve loop since D-090; the baseline every result is measured from (D-0
 """
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -146,6 +147,8 @@ class _Run:
         self.strikes = 0                     # D-094 C3: warnings since the tests last got better
         self.struck_at = 0                   # C2: the no-progress count the last warning fired at
         self.tools_used: dict[str, int] = {}  # C4: for the stuck report
+        self.budget_told = False              # D-095: the calls-left note says why only the first time
+        self.num_predict: int | None = None   # D-095: this call's fitted output cap (None = the model's own)
         if ws.journal is None:
             ws.journal = []
         self.journal_start = len(ws.journal)
@@ -417,8 +420,10 @@ class MitraModel(AgentMiddleware):
         if getattr(model, "reasoning", None) is True and run.think_policy == "plan_and_failures":
             thinking = run.think_next
         guard = SG.StreamGuard()
-        req = request.override(messages=msgs, model=SG.with_guard(model, guard, thinking=thinking))
         sent = ([request.system_message] if request.system_message is not None else []) + msgs
+        run.num_predict = self._fit(model, sent)
+        req = request.override(messages=msgs, model=SG.with_guard(model, guard, thinking=thinking,
+                                                                  num_predict=run.num_predict))
         t_call = time.monotonic()
         try:
             # LangChain keeps the run's config (callbacks, the graph's context) in contextvars: cancel.call carries
@@ -472,6 +477,19 @@ class MitraModel(AgentMiddleware):
             run.emit(L.Event("say", {"text": text}))
         return ModelResponse(result=results, structured_response=getattr(response, "structured_response", None))
 
+    def _fit(self, model, sent) -> int | None:
+        """D-095: the output cap for this call (None = the model's own), recorded when it was lowered."""
+        from langchain_core.messages.utils import count_tokens_approximately
+        run = self.run
+        cap = getattr(model, "num_predict", None)
+        if not isinstance(cap, int):
+            return None
+        prompt = count_tokens_approximately(list(sent)) + len(json.dumps(run.specs)) // 4
+        fitted = SG.fitted_output(prompt, run.num_ctx, cap)
+        if fitted is not None:
+            run.rec.write("output_cap", step=run.result.steps + 1, prompt_tokens=prompt, num_ctx=run.num_ctx,
+                          cap=cap, fitted=fitted)
+        return fitted
 
     def _answer_now(self, request, handler, msgs, model, stop: "SG.LoopAbort", guard: "SG.StreamGuard", sent):
         """B3: the stream guard stopped the call. Record it, then ask once more with thinking off and a note to act
@@ -487,8 +505,8 @@ class MitraModel(AgentMiddleware):
         run.emit(L.Event("note", {"text": f"stopped a model call: its {stop.part} {stop.why} "
                                           f"({stop.tokens} tokens); asking again without thinking", "ok": False}))
         again = SG.StreamGuard(budget=None)
-        retry = request.override(messages=msgs + [HumanMessage(content=stop.note())],
-                                 model=SG.with_guard(model, again, thinking=False))
+        retry = request.override(messages=msgs + stop.retry_messages(),  # D-095: a budget stop carries the thinking
+                                 model=SG.with_guard(model, again, thinking=False, num_predict=run.num_predict))
         try:
             return cancel.call(handler, retry, timeout=run.call_timeout, what="the model")
         except SG.LoopAbort as second:
@@ -497,6 +515,19 @@ class MitraModel(AgentMiddleware):
             run.rec.write("loop_abort", step=step, why=second.why, part=second.part, tokens=second.tokens,
                           detail=second.detail[:200], retry=True)
             return ModelResponse(result=[AIMessage(content="")], structured_response=None)
+
+
+BUDGET_FIRST = (" Use them to land a working change: this is not a reason to stop early, and never call work done "
+                "when it is not.")
+
+
+def budget_note(run: "_Run") -> str:
+    """D-095 (Qoder harness in Qwen Code 1.0): the model sees how many model calls it has left after every tool
+    result; the first time with why. Before this the 20-call budget was only mentioned once it was spent."""
+    left = max(run.max_steps - run.result.steps, 0)
+    first = not run.budget_told
+    run.budget_told = True
+    return f"\n[CodeMitra: {left} model call{'s' if left != 1 else ''} left.{BUDGET_FIRST if first else ''}]"
 
 
 def think_policy() -> str:
@@ -627,7 +658,7 @@ class MitraControl(AgentMiddleware):
                           path=str(args.get("path", ""))[:200])
         elif refused and run.guard.last:
             run.rec.write("loop_guard", step=run.result.steps, check=run.guard.last, tool=name)
-        reply = L.ToolMessage(content=output + ladder, tool_call_id=tid, name=name)
+        reply = L.ToolMessage(content=output + ladder + budget_note(run), tool_call_id=tid, name=name)
         repeats = run.cycles.add(name, args)  # C1
         if repeats >= CYCLE_STOP or (repeats == CYCLE_WARN and not (test is not None and test.passed)):
             if run.strike(run.cycles.detail) or repeats >= CYCLE_STOP:

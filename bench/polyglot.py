@@ -11,7 +11,7 @@ CodeMitra could); a wall cap per exercise (the 2026-04 9B post used 3,600 s).
 
   python -m bench.polyglot list
   python -m bench.polyglot run --arm aider|codemitra --home DIR [--only a,b] [--resume FILE] [--num-ctx 32768]
-                               [--sampling coding|model|fixed]
+                               [--sampling coding|model|fixed] [--engine loop|flow] [--tests hidden|visible]
   python -m bench.polyglot report FILE
   python -m bench.polyglot ownref RESULTS.jsonl|WORK_DIR   CodeMitra's own tests against the reference solution
 
@@ -81,12 +81,13 @@ def instructions(name: str) -> str:
     return text + INSTRUCTIONS_ADDENDUM.format(file_list=" ".join(Path(f).name for f in files_of(name)["solution"]))
 
 
-def prepare(name: str, ws: Path) -> list[Path]:
-    """A fresh copy with the solution stub and the docs only. Returns the solution files."""
+def prepare(name: str, ws: Path, keep_tests: bool = False) -> list[Path]:
+    """A fresh copy with the solution stub and the docs only (D-095 `keep_tests`: the test files stay too, for the
+    tests-visible protocol). Returns the solution files."""
     if ws.exists():
         shutil.rmtree(ws)
     f = files_of(name)
-    hidden = set(f["test"]) | set(f["example"])
+    hidden = set(f["example"]) | (set() if keep_tests else set(f["test"]))
     shutil.copytree(EXERCISES / name, ws, ignore=shutil.ignore_patterns(".meta"))
     for t in hidden:
         (ws / t).unlink(missing_ok=True)
@@ -98,8 +99,9 @@ def cleanup_test_output(output: str, ws: Path) -> str:
     return res.replace(str(ws), ws.name)
 
 
-def grade(name: str, ws: Path) -> tuple[bool, str]:
-    """Copy the tests in, run pytest, take them out again. (passed, cleaned output)."""
+def grade(name: str, ws: Path, keep: bool = False) -> tuple[bool, str]:
+    """Copy the tests in, run pytest, take them out again (`keep`: leave them, the tests-visible protocol; the copy
+    also puts back the original, so a changed test file never grades). (passed, cleaned output)."""
     tests = files_of(name)["test"]
     for t in tests:
         shutil.copy(EXERCISES / name / t, ws / t)
@@ -111,7 +113,8 @@ def grade(name: str, ws: Path) -> tuple[bool, str]:
         ok, out = False, "Tests timed out!"
     finally:
         for t in tests:
-            (ws / t).unlink(missing_ok=True)
+            if not keep:
+                (ws / t).unlink(missing_ok=True)
     return ok, cleanup_test_output(out, ws)
 
 
@@ -164,8 +167,19 @@ test file), make them pass, then call finish. Do not change the names of the exi
 """
 
 
+VISIBLE_TESTS = """
+
+####
+
+The tests are in {tests}: run them with run_tests, make them pass, then call finish. You cannot change the test
+files. Do not change the names of the existing functions or classes.
+"""
+
+TESTS_MODES = ("hidden", "visible")
+
+
 def codemitra_one(name: str, ws: Path, base_url: str, num_ctx: int, llm=None, sampling: str = "coding",
-                  engine: str = "loop") -> dict:
+                  engine: str = "loop", tests: str = "hidden") -> dict:
     """CodeMitra on one exercise, with what Aider gets: the same instructions word for word, the same files, the
     same model and context, the same answer cap, 2 tries with the real test output before try 2. CodeMitra decides
     "done" with tests it writes itself (its way of working), so each try also says whether it claimed done: a claim
@@ -178,11 +192,17 @@ def codemitra_one(name: str, ws: Path, base_url: str, num_ctx: int, llm=None, sa
         # the same cap per answer as the Aider arm (E-168); thinking on, as Ollama runs qwen3.5 for Aider too
         llm = get_local_llm(MODEL, num_ctx=num_ctx, num_predict=MAX_OUTPUT_TOKENS, reasoning="auto",
                             base_url=base_url, sampling=sampling)
-    fnames = prepare(name, ws)
+    visible = tests == "visible"
+    fnames = prepare(name, ws, keep_tests=visible)
     file_list = " ".join(f.name for f in fnames)
-    work = T.Workspace(ws, test_command="python -m pytest -q tests", read_only=())
-    # D-094 step 3: the flow writes its own checks from the task (anchors), so it gets the instructions alone
-    message = instructions(name) + ("" if engine == "flow" else OWN_TESTS)
+    if visible:  # D-095: the real tests in the workspace, read-only, and the check `done` is decided by
+        test_files = tuple(files_of(name)["test"])
+        work = T.Workspace(ws, test_command="python -m pytest -q " + " ".join(test_files), read_only=test_files)
+        message = instructions(name) + VISIBLE_TESTS.format(tests=", ".join(test_files))
+    else:
+        work = T.Workspace(ws, test_command="python -m pytest -q tests", read_only=())
+        # D-094 step 3: the flow writes its own checks from the task (anchors), so it gets the instructions alone
+        message = instructions(name) + ("" if engine == "flow" else OWN_TESTS)
     outcomes, claimed, statuses, dur, last = [], [], [], 0.0, ""
     tokens_in = tokens_out = steps = 0
     for n in range(TRIES):
@@ -197,7 +217,7 @@ def codemitra_one(name: str, ws: Path, base_url: str, num_ctx: int, llm=None, sa
         tokens_in, tokens_out, steps = tokens_in + res.tokens_in, tokens_out + res.tokens_out, steps + res.steps
         statuses.append(res.status)
         claimed.append(res.status == "passed")
-        ok, last = grade(name, ws)
+        ok, last = grade(name, ws, keep=visible)
         outcomes.append(ok)
         if ok:
             break
@@ -206,6 +226,7 @@ def codemitra_one(name: str, ws: Path, base_url: str, num_ctx: int, llm=None, sa
             message = instructions(name) + "\n\n####\n\n" + message
     return {"tests_outcomes": outcomes, "claimed": claimed, "statuses": statuses, "duration": round(dur, 1),
             "tokens_in": tokens_in, "tokens_out": tokens_out, "steps": steps, "engine": "flow" if engine == "flow" else L.ENGINE, "sampling": sampling,
+            "tests": tests,
             "false_done": [c and not o for c, o in zip(claimed, outcomes)],
             "detail": last[-600:] if not outcomes[-1] else ""}
 
@@ -325,7 +346,7 @@ def remote_ok(url: str) -> bool:
 
 
 def child(arm: str, name: str, ws: Path, url: str, num_ctx: int, home: Path | None,
-          sampling: str = "coding", engine: str = "loop") -> tuple[list[str], dict]:
+          sampling: str = "coding", engine: str = "loop", tests: str = "hidden") -> tuple[list[str], dict]:
     """The command and environment that run one exercise in a child process."""
     if arm == "aider":
         cmd = [str(AIDER_PY), str(Path(__file__).resolve()), "_aider_one", name, str(ws), str(num_ctx)]
@@ -333,21 +354,22 @@ def child(arm: str, name: str, ws: Path, url: str, num_ctx: int, home: Path | No
                "LITELLM_LOCAL_MODEL_COST_MAP": "True"}  # no download of litellm's price list at start
     else:  # CodeMitra in this checkout's Python, its records in the scratch home (never ~/.codemitra)
         cmd = [str(TEST_PY), str(Path(__file__).resolve()), "_codemitra_one", name, str(ws), str(num_ctx), sampling,
-               engine]
+               engine, tests]
         env = {**os.environ, "POLYGLOT_URL": url, "PYTHONIOENCODING": "utf-8",
                **({"CODEMITRA_HOME": str(home)} if home else {})}
     return cmd, env
 
 
 def run_one(arm: str, name: str, work: Path, url: str, num_ctx: int, home: Path | None = None,
-            sampling: str = "coding", engine: str = "loop") -> dict:
+            sampling: str = "coding", engine: str = "loop", tests: str = "hidden") -> dict:
     ws = work / f"{arm}-{name}"
     t0 = time.time()
     row = {"arm": arm, "exercise": name, "model": MODEL, "num_ctx": num_ctx}
     if arm == "codemitra":
         row["sampling"] = sampling
         row["engine"] = engine
-    cmd, env = child(arm, name, ws, url, num_ctx, home, sampling, engine)
+        row["tests"] = tests
+    cmd, env = child(arm, name, ws, url, num_ctx, home, sampling, engine, tests)
     sys.path.insert(0, str(ROOT))
     from app.core.proc import kill_tree, popen_kw  # here, not at the top: Aider's Python loads this file too
     log = work / f"{arm}-{name}.log"
@@ -443,21 +465,23 @@ def cmd_run(a) -> int:
         return 3
     names = [n for n in exercises() if not a.only or n in a.only.split(",")]
     RESULTS.mkdir(parents=True, exist_ok=True)
-    out = Path(a.resume) if a.resume else RESULTS / time.strftime(f"%Y%m%d-%H%M%S-{a.arm}.jsonl")
+    tests = a.tests if a.arm == "codemitra" else "hidden"
+    tag = "-visible" if tests == "visible" else ""  # D-095: a different protocol, never mixed with hidden rows
+    out = Path(a.resume) if a.resume else RESULTS / time.strftime(f"%Y%m%d-%H%M%S-{a.arm}{tag}.jsonl")
     if out.is_file():
         drop_infra_rows(out)
     done = {r["exercise"] for r in read_rows(out)} if out.is_file() else set()
     work = Path(a.work).resolve() if a.work else ROOT.parent / f".polyglot-work-{a.arm}"
     work.mkdir(parents=True, exist_ok=True)
     print(f"{len(names)} exercises, arm {a.arm}, num_ctx {a.num_ctx}"
-          f"{f', sampling {a.sampling}, engine {a.engine}' if a.arm == 'codemitra' else ''} -> {out}")
+          f"{f', sampling {a.sampling}, engine {a.engine}, tests {tests}' if a.arm == 'codemitra' else ''} -> {out}")
     for name in names:
         if name in done:
             continue
         if not remote_ok(url):
             print(f"✗ the remote stopped answering; resume with --resume {out}")
             return 3
-        row = run_one(a.arm, name, work, url, a.num_ctx, home, a.sampling, a.engine)
+        row = run_one(a.arm, name, work, url, a.num_ctx, home, a.sampling, a.engine, tests)
         if row.get("infra"):  # E-199: stop here instead of writing 0s for every exercise left
             print(f"✗ {name}: the child process ended without a result ({row['error']}, log "
                   f"{work / f'{a.arm}-{name}.log'}); not recorded. Fix the machine, then --resume {out}")
@@ -498,7 +522,9 @@ def main(argv: list[str] | None = None) -> int:
         name, ws, num_ctx = argv[1], Path(argv[2]), int(argv[3])
         sampling = argv[4] if len(argv) > 4 else "coding"
         engine = argv[5] if len(argv) > 5 else "loop"
-        res = codemitra_one(name, ws, os.environ["POLYGLOT_URL"], num_ctx, sampling=sampling, engine=engine)
+        tests = argv[6] if len(argv) > 6 else "hidden"
+        res = codemitra_one(name, ws, os.environ["POLYGLOT_URL"], num_ctx, sampling=sampling, engine=engine,
+                            tests=tests)
         (ws / ".polyglot.json").write_text(json.dumps(res), encoding="utf-8")
         return 0
     if argv[:1] == ["_aider_one"]:  # the child, in Aider's own Python
@@ -521,6 +547,9 @@ def main(argv: list[str] | None = None) -> int:
                         "fixed = temperature 0.2 (before D-094)")
     r.add_argument("--engine", choices=["loop", "flow"], default="loop",
                    help="CodeMitra arm (D-094 step 3): loop = the tool loop, flow = fixed steps (solve_flow)")
+    r.add_argument("--tests", choices=TESTS_MODES, default="hidden",
+                   help="CodeMitra arm (D-095): hidden = Aider's protocol (CodeMitra writes its own tests); visible = "
+                        "the real tests in the workspace, read-only, as on a project that has tests")
     o = sub.add_parser("ownref")
     o.add_argument("target", help="a results .jsonl or a work dir with codemitra-* workspaces")
     o.add_argument("--work", default="", help="where a results file's workspaces are (default .polyglot-work-codemitra)")

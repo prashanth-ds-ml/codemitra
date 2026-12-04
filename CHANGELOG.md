@@ -3,6 +3,13 @@
 All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
 
 ## [Unreleased]
+- **Edits that fail say why and never break a file (D-095):** an edit that changes nothing is an error instead of "Edited"; an edit that would make a Python file stop parsing is refused, the file kept, with how it would have looked; an edit whose `old` text is not found shows the closest real lines with line numbers.
+- **Double indentation fixed (E-203):** `old` without its indentation and `new` with it no longer doubles the line's indentation.
+- **Thinking that runs long is not lost (D-095):** the thinking cap is 2048 tokens (was 4000) and what was thought so far goes into the re-ask with thinking off.
+- **The model sees its budget (D-095):** after each tool result in `solve`: "N model calls left".
+- **No silent context overflow (D-095):** each solve call's answer cap is lowered when the prompt leaves less room in the context, and the record says so.
+- **`bench.polyglot run --tests visible` (D-095):** the real tests stay in the workspace, read-only, and decide done; results go to a separate `-visible` file.
+- **Harness fixes against loops and false done (D-094):** Qwen's coding sampling, a stream guard that stops repeating or over-long thinking, a stuck guard with a report, a 20-call budget per solve, `codemitra solve --flow` (opt-in fixed flow), and new numbers per Polyglot run.
 
 ## [0.9.0] - 2026-12-02 · LangGraph engine, project memory, safer auto mode
 - **Project memory (I-41, E-188, E-196):** `.codemitra/memory.md` is read at every chat start, so "let's continue" works on the first turn. It holds where the work stands (task, next, decisions, and what the last turn really did, from the records), each changed file with its own test verdict, and facts you asked it to remember. Your own sections in it are kept. Notes from the old `context.md` move in once.

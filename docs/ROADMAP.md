@@ -75,6 +75,27 @@ The chat keeps its free loop and gets steps 0-2; step 3 changes `solve` only, be
 
 **Notes from building (2026-12-03):** Gemini CLI's loop rule caught none of the 13 real runaways (the 9B repeats 500-2000-char paragraphs, not short phrases); `guards.RepetitionDetector` adds a long-passage rule: all 13 caught, median at char 12,272 (~3K tokens), 1 flag in 480 normal calls (itself a near-runaway). B3 re-asks with thinking off rather than Qwen's prefill recipe (Ollama's chat API has no thinking prefill). A step limit or stuck stop now ends as status `stuck` with a report; a flow run with nothing that could check it ends as `unverified`, never `passed`.
 
+### One useful goal, proven fixes only (D-095, 2026-12-04)
+
+**Goal:** CodeMitra completes real tasks in your own projects, each decided by a real test, with no false "done".
+First set: the 10 `bench.personal` Trip tasks (`results/personal/tasks-trip-seed1-e184/`). A new idea waits on the
+"not now" list unless this score shows a gap it would close.
+
+| Item | Source | State |
+|---|---|---|
+| A no-op edit is an error | Qwen Code | built 2026-12-04 |
+| An edit that breaks a Python file is refused, file kept | SWE-agent (+3.0 in its ablation) | built 2026-12-04 |
+| A missed edit shows the closest real lines | nanocoder | built 2026-12-04 |
+| Thinking cap 2048 (was 4000), the thinking carried into the re-ask | little-coder | built 2026-12-04 |
+| The model sees its model calls left | Qoder harness (Qwen Code 1.0) | built 2026-12-04 |
+| Output cap fitted to the room left in the context | Qwen Code | built 2026-12-04 |
+| `bench.polyglot run --tests visible` (real tests, read-only) | little-coder's protocol | built 2026-12-04 |
+| E-203 double indentation | found while testing | fixed 2026-12-04 |
+| Run the 10 Trip tasks: before/after numbers | | next, on your go |
+
+**Gap found:** the chat does not use the stream guard (D-094 steps 0-2 reached `solve` only, despite the note above).
+**Not now:** self-improvement (Harness²-style), 4B, llama.cpp backend, the 34-vs-34 comparison, phase 4 clean-up.
+
 **Paused until 3 is decided:** ONE_AGENT (D-092 refactor), new MCP servers and the git/github MCP tests, the memory-MCP
 A/B, Kaggle and dashboard work, self-improvement. **Rule:** a change to the solve engine re-runs the benchmark before it
 becomes the default.

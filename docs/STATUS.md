@@ -4,6 +4,17 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-04 (later): one goal, proven fixes built (D-095).**
+- **Direction (user):** stop the research and redesign loop; build something useful and working. Goal: CodeMitra
+  completes real tasks in your own projects, each decided by a real test, with no false "done". First set: the 10
+  `bench.personal` Trip tasks, never run on CodeMitra yet.
+- **Built (unit tests only):** no-op edit error, edits that break Python refused, closest lines on a missed edit,
+  thinking cap 2048 with the thinking carried over, "N model calls left", output cap fitted to the context,
+  `bench.polyglot --tests visible`, E-203 fixed.
+- **Quick set run 1** (before these fixes): pass 1/4, false done 5/7, loops and the 1 h cap gone (EVALS).
+- **Next, on your go:** run the 10 Trip tasks on the laptop for the starting number; fix only what that shows.
+- **Gap:** the chat does not use the stream guard yet.
+
 **2026-12-04: harness fixes A-G (D-094) built and committed, not yet run live.**
 - **Why:** the first Polyglot run's traces (493 calls) showed thinking loops (E-200, 25% of model time), wrong own
   tests (E-201, 12 of 14 sets fail on the reference) and no stop when stuck (E-202). Research and plan:
