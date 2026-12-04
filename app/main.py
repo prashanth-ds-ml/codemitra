@@ -360,18 +360,20 @@ def cmd_solve(
     workspace: str = typer.Option(".", "--workspace", "-w", help="Project folder."),
     model: str = typer.Option("", "--model", help="Local model (default: the last one used, else qwen3.5:4b)."),
     max_steps: int = typer.Option(0, "--max-steps", help="Model calls per task before stopping (0 = the harness "
-                                  "setting, 40 by default)."),
+                                  "setting, 20 by default)."),
     as_json: bool = typer.Option(False, "--json", help="Print a JSON result instead of progress."),
     write_tests: bool = typer.Option(False, "--write-tests", help="Let CodeMitra write tests/ (tests-first plans)."),
     resume: bool = typer.Option(False, "--resume", help="With --plan: continue a stopped run from its next "
                                 "task (a checkpoint is kept after every task)."),
+    flow: bool = typer.Option(False, "--flow", help="Fixed steps for a one-file task (D-094): tests that quote "
+                              "the task, then the whole file, checked by CodeMitra; up to 3 repairs."),
 ) -> None:
     """Work on a task until its tests pass (the core loop, M1). Exit 0 = tests pass."""
     from app.core.cli import cmd_solve as _solve
 
     raise typer.Exit(_solve(task, test=test, plan=plan, workspace=workspace, model=model,
                             max_steps=max_steps or None, as_json=as_json, write_tests=write_tests,
-                            resume=resume))
+                            resume=resume, flow=flow))
 
 
 def cmd_night(

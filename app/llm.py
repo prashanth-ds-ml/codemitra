@@ -27,8 +27,9 @@ def get_llm(
     num_predict: int | None = None,
     reasoning: bool | None = None,
     keep_alive: str | None = None,
+    sampling: str | None = None,
 ) -> ChatOllama:
-    """Return a ChatOllama instance for the given model name."""
+    """Return a ChatOllama instance for the given model name. `sampling`: a profile name (see sampling_kwargs)."""
     kwargs = {
         "model": model,
         "temperature": temperature,
@@ -45,8 +46,42 @@ def get_llm(
         kwargs["reasoning"] = reasoning
     if keep_alive:
         kwargs["keep_alive"] = keep_alive
+    if sampling is not None:
+        kwargs.update(sampling_kwargs(sampling, temperature))
     kwargs["client_kwargs"] = {**(_make_client_kwargs(api_key) or {}), "timeout": stream_timeout()}
-    return (RemoteChatOllama if is_remote_url(base_url) else ChatOllama)(**kwargs)
+    return (RemoteChatOllama if is_remote_url(base_url) else SampledChatOllama)(**kwargs)
+
+
+# D-094 A1 (E-200): Qwen3.5-9B model card, "Best Practices", thinking mode for precise coding. The old 0.2 is near
+# greedy, which Qwen warns causes endless repetition; presence_penalty 0 is sent so Ollama's stored 1.5 does not apply
+# (Ollama looks back only repeat_last_n = 64 tokens anyway, too short to stop a repeated paragraph).
+CODING_SAMPLING = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "extra_options": {"min_p": 0.0,
+                                                                                         "presence_penalty": 0.0}}
+
+
+def sampling_kwargs(sampling: str, temperature: float | None) -> dict:
+    """ChatOllama fields for a sampling profile: "coding" = CODING_SAMPLING; "model" = send none of them, so the
+    model's own stored settings apply (Ollama's qwen3.5: temperature 1, presence_penalty 1.5); "fixed" = the caller's
+    temperature only (the behaviour before D-094)."""
+    if sampling == "coding":
+        return {k: (dict(v) if isinstance(v, dict) else v) for k, v in CODING_SAMPLING.items()}
+    if sampling == "model":
+        return {"temperature": None}
+    if sampling == "fixed":
+        return {"temperature": temperature}
+    raise ValueError(f"unknown sampling profile {sampling!r} (coding, model, fixed)")
+
+
+class SampledChatOllama(ChatOllama):
+    """ChatOllama plus `extra_options`: Ollama options ChatOllama has no field for (min_p, presence_penalty), added to
+    every request's options."""
+    extra_options: dict | None = None
+
+    def _chat_params(self, messages, stop=None, **kwargs):
+        params = super()._chat_params(messages, stop=stop, **kwargs)
+        if self.extra_options:
+            params["options"] = {**self.extra_options, **(params.get("options") or {})}
+        return params
 
 
 REDACTED = "[REDACTED_SECRET]"
@@ -69,7 +104,7 @@ def redact(text: str) -> str:
     return text
 
 
-class RemoteChatOllama(ChatOllama):
+class RemoteChatOllama(SampledChatOllama):
     """E-194: a model on another machine. PIIMiddleware covered only the solve loop's last message and tool results;
     the system prompt (me.md, project memory), commit diffs, compaction and memory updates went out as they were.
     Here every message is redacted at the one place all of them pass, just before the request is built."""
@@ -136,15 +171,21 @@ def get_local_llm(
     num_predict: int | None = None,
     reasoning: bool | None | str = "auto",
     keep_alive: str | None = None,
+    sampling: str = "auto",
 ) -> ChatOllama:
     """Return a client for the local Ollama daemon. `keep_alive` ("30m"): how long Ollama keeps the model loaded
     after a call (default: Ollama's own, 5 min).
+
+    sampling (D-094 A2): "auto" = Qwen's coding profile when the model thinks (temperature 0.2 with thinking on looped,
+    E-200), the given temperature when it does not; or a profile name for sampling_kwargs.
 
     reasoning="auto" turns thinking on for models that report the `thinking` capability, so the model's reasoning
     arrives separately (shown as the thinking line) instead of being dropped by langchain-ollama (E-016).
     """
     if reasoning == "auto":
         reasoning = model_supports_thinking(model)
+    if sampling == "auto":
+        sampling = "coding" if reasoning is True else "fixed"
     return get_llm(
         model,
         temperature,
@@ -154,6 +195,7 @@ def get_local_llm(
         num_predict=num_predict if num_predict is not None else MAX_OUTPUT_TOKENS,
         reasoning=reasoning,
         keep_alive=keep_alive,
+        sampling=sampling,
     )
 
 

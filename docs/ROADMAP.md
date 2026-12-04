@@ -30,6 +30,51 @@ After the 2026-12-01 review, this order comes before the stages below; paused it
 | 3 The deciding comparison | CodeMitra vs stock Aider vs OpenCode, same qwen3.5 9B, Polyglot Python 34 + spec set; pass rate, **false-done rate (headline)**, time, tokens, GPU Wh; one round, then 3 repeats for the top two; GPU-hour quote first; then D-003 | waits for go + GPU quote |
 | 4 Clean up and tell the truth | delete dead code (agents/response.py, old filesystem tools, share.py's scrubber), plain loop for the chat, `_chat` out of main.py, behaviour tests for prompt-sentence tests, README + CASE_STUDY from results/ | only if 3 says continue |
 
+### Harness fixes before the 34-vs-34 comparison (D-094, 2026-12-03, inside phase 3)
+
+The first Polyglot run showed why CodeMitra is slow and claims false done: thinking loops (E-200), wrong own tests
+(E-201), no stop when stuck (E-202). Evidence and other harnesses: [HARNESS_RESEARCH.md](HARNESS_RESEARCH.md). Built in
+this order; each step is measured on the quick set (G1) before the next. **Success:** about 10 min per exercise or
+less, false done 2/9 or less, pass rate not lower, no exercise at the 1 h cap without a stuck report.
+
+| Step | ID | Feature | State |
+|---|---|---|---|
+| 0 Settings | A1 | Coding sampling profile: temperature 0.6, top_p 0.95, top_k 20, min_p 0, presence_penalty 0 | built 2026-12-03 |
+| | A2 | Profile per call type (code calls A1, chat replies keep theirs) | built 2026-12-03 |
+| | A3 | Sampling A/B on the quick set (A1 vs Ollama's stored temp 1 + presence 1.5) | built 2026-12-03 |
+| 1 Thinking | B1 | Streaming repetition detector on thinking and content (Gemini CLI: 50-char window, 10 hits, gap <= 250) | built 2026-12-03 |
+| | B2 | Thinking budget (~3-4K tokens) instead of the 8192 cap | built 2026-12-03 |
+| | B3 | "Answer now" recovery: re-ask with the thinking so far + Qwen's stop sentence + `</think>` | built 2026-12-03 |
+| | B4 | Thinking per step: on for the spec and after a failure, off for writing and fixing | built 2026-12-03 |
+| 2 Stuck | C1 | Repeated tool-call detector (same call or a cycle of 1-5): remind at 3, stop at 5 | built 2026-12-03 |
+| | C2 | No-progress counter: N calls with no new passing test -> warning | built 2026-12-03 |
+| | C3 | Two strikes: first a "step back" message, then stop | built 2026-12-03 |
+| | C4 | "Stuck at X" report: what it tried, what fails, why it stopped | built 2026-12-03 |
+| | C5 | Call budget per solve (~20 model calls) | built 2026-12-03 |
+| 3 Solve flow | D1 | `solve` as a LangGraph StateGraph: interface -> code -> check -> test -> repair (<= 3) -> done | built 2026-12-03 |
+| | D2 | Interface reader: names, arguments, classes from the starter file with `ast` | built 2026-12-03 |
+| | D3 | Whole-file writing | built 2026-12-03 |
+| | D4 | Interface check after writing, by code | built 2026-12-03 |
+| | D5 | Tests run by the harness after every write | built 2026-12-03 |
+| | D6 | Short context per step (spec, code, last error), not the whole history | built 2026-12-03 |
+| Tests | E1 | Anchors: examples quoted in the instructions are the trusted tests | built 2026-12-03 |
+| | E2 | Own tests from the spec only, before code, with the interface's names | built 2026-12-03 |
+| | E3 | Frozen tests once a failure was seen | built 2026-12-03 |
+| | E4 | Own tests are advice; only anchors and real tests count for done | built 2026-12-03 |
+| | E5 | Ambiguity written down as an assumption, not tested as fact | built 2026-12-03 |
+| Done | F1 | Done only after the harness ran the checks fresh | built 2026-12-03 |
+| | F2 | Report: verified / assumed / not tested | built 2026-12-03 |
+| | F3 | Reopen and check the written file before done | built 2026-12-03 |
+| Measure | G1 | Quick set: forth, go-counting, connect, grade-school x 2 runs | exists |
+| | G2 | New numbers per run: loops caught, calls, thinking tokens, stuck reports, false done | built 2026-12-03 |
+| | G3 | Own tests checked against the reference solution, automatically | built 2026-12-03 |
+| | G4 | Full 34 on Kaggle vs Aider (step 4) | after the quick checks |
+| Later | H1-H4 | Hand-off when stuck, Harness²-lite overnight, honest lessons, context reset at 80% | only if G4 shows gaps |
+
+The chat keeps its free loop and gets steps 0-2; step 3 changes `solve` only, behind `codemitra solve --flow` and `bench.polyglot run --engine flow` until the quick check shows it is better (then it becomes the default).
+
+**Notes from building (2026-12-03):** Gemini CLI's loop rule caught none of the 13 real runaways (the 9B repeats 500-2000-char paragraphs, not short phrases); `guards.RepetitionDetector` adds a long-passage rule: all 13 caught, median at char 12,272 (~3K tokens), 1 flag in 480 normal calls (itself a near-runaway). B3 re-asks with thinking off rather than Qwen's prefill recipe (Ollama's chat API has no thinking prefill). A step limit or stuck stop now ends as status `stuck` with a report; a flow run with nothing that could check it ends as `unverified`, never `passed`.
+
 **Paused until 3 is decided:** ONE_AGENT (D-092 refactor), new MCP servers and the git/github MCP tests, the memory-MCP
 A/B, Kaggle and dashboard work, self-improvement. **Rule:** a change to the solve engine re-runs the benchmark before it
 becomes the default.

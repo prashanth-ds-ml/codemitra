@@ -100,4 +100,4 @@ def test_solve_uses_the_harness_step_limit_when_none_is_given(tmp_path):
 
     h = H.Harness(limits={"solve_max_steps": 2, "max_failures": 50, "max_repeats": 50})
     res = L.solve("x", T.Workspace(tmp_path, test_command="python -m pytest -q"), Model(), harness=h)
-    assert res.status == "stopped" and res.steps == 2
+    assert res.status == "stuck" and res.steps == 2  # D-094 C5: the step limit ends as stuck, with a report

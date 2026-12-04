@@ -20,7 +20,7 @@ from pathlib import Path
 
 DEFAULT_LIMITS = {
     "chat_max_steps": 40,
-    "solve_max_steps": 40,
+    "solve_max_steps": 20,   # D-094 C5: Qwen-Agent caps a run at 20 model calls; was 40 (~35 used per exercise)
     "explain_max_steps": 6,   # D-068 step 2: a question about the code: read only, then answer
     "deep_max_steps": 14,     # D-078 1b: a "deep dive" look-up: several searches and pages before the answer
     "deep_min_searches": 3,   # searches a deep dive is nudged to make (1 = off)

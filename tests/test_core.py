@@ -155,7 +155,7 @@ def test_replies_without_tools_are_nudged_then_stopped(ws):
 def test_repeated_calls_are_stopped(ws):
     model = Scripted(*[tool_msg(call("read_file", n, path="tests/test_calc.py")) for n in range(10)])
     res = L.solve("x", ws, model)
-    assert res.status == "stopped" and "kept repeating" in res.summary
+    assert res.status == "stuck" and "repeated" in res.summary  # D-094 C1: the cycle guard stops it first
 
 
 def test_model_error_is_retried_once_then_reported(ws):
@@ -167,7 +167,7 @@ def test_model_error_is_retried_once_then_reported(ws):
 def test_step_limit(ws):
     model = Scripted(*[tool_msg(call("search", n, pattern=f"p{n}")) for n in range(10)])
     res = L.solve("x", ws, model, max_steps=4)
-    assert res.status == "stopped" and "Step limit" in res.summary and model.calls == 4
+    assert res.status == "stuck" and "step limit" in res.summary and model.calls == 4  # D-094 C4/C5
 
 
 # ── the plan runner ──────────────────────────────────────────────────────────

@@ -120,7 +120,7 @@ def test_the_step_limit_is_langchains_model_call_limit(tmp_path):
     ws = _ws(tmp_path)
     m = Chat(script=[AIMessage(content="", tool_calls=[tc("list_files", i, path=f"d{i}")]) for i in range(10)], seen=[])
     res = L.solve("make f return 2", ws, m, max_steps=3)
-    assert res.status == "stopped" and "Step limit reached (3)" in res.summary
+    assert res.status == "stuck" and "the step limit (3) was reached" in res.summary  # D-094 C4/C5
     assert sum(1 for s in m.seen if "messages" in s) == 3
 
 

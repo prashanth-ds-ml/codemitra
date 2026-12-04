@@ -4,6 +4,17 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-04: harness fixes A-G (D-094) built and committed, not yet run live.**
+- **Why:** the first Polyglot run's traces (493 calls) showed thinking loops (E-200, 25% of model time), wrong own
+  tests (E-201, 12 of 14 sets fail on the reference) and no stop when stuck (E-202). Research and plan:
+  [HARNESS_RESEARCH.md](HARNESS_RESEARCH.md), ROADMAP "Harness fixes (D-094)".
+- **Built:** A coding sampling profile; B stream loop guard (13/13 real runaways caught), 4K thinking budget, re-ask
+  with thinking off, thinking only first call and after a failure; C stuck guard (cycles, no progress, two strikes,
+  `stuck` report, 20 calls); D `solve --flow` LangGraph flow (opt-in); E anchored, frozen tests; F done only after a
+  fresh check, `unverified` when nothing checks; G2/G3 new run numbers and own tests vs the reference.
+- **Tested:** unit tests only. **Next:** the quick set (G1) for the A3 sampling A/B and `--engine flow`, then the full
+  34 vs Aider (G4). The 25 crashed rows of the 2026-12-02 run are in `-dropped.jsonl`; the comparison reruns all 34.
+
 **2026-12-03: v0.9.0 pushed (CI green, no tag or GitHub release yet); the first Polyglot CodeMitra run is partial.**
 - **The run** (2026-12-02 evening): 9 of 34 exercises ran. 3 passed, Aider passed 1 of the same 9. False "done" was
   7 of 9 claims. The other 25 never started: the laptop was failing, and its NVIDIA driver crashed it at 00:42 (E-199,

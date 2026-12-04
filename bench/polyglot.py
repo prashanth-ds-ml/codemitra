@@ -11,7 +11,13 @@ CodeMitra could); a wall cap per exercise (the 2026-04 9B post used 3,600 s).
 
   python -m bench.polyglot list
   python -m bench.polyglot run --arm aider|codemitra --home DIR [--only a,b] [--resume FILE] [--num-ctx 32768]
+                               [--sampling coding|model|fixed]
   python -m bench.polyglot report FILE
+  python -m bench.polyglot ownref RESULTS.jsonl|WORK_DIR   CodeMitra's own tests against the reference solution
+
+D-094: `--sampling` (A3) picks the CodeMitra arm's sampling profile (app/llm.py sampling_kwargs); each CodeMitra row
+also carries its model calls, thinking tokens, capped calls, loop aborts and stuck flag (G2), and whether its own tests
+pass on the exercise's reference solution (G3: a test set that fails on the reference is wrong).
 """
 from __future__ import annotations
 
@@ -37,6 +43,7 @@ TEST_TIMEOUT_S = 180
 WALL_S = 3600
 REQUEST_TIMEOUT_S = 1800
 MAX_OUTPUT_TOKENS = 8192  # thinking + answer, per model call (Ollama num_predict)
+SAMPLINGS = ("coding", "model", "fixed")  # D-094 A3; app/llm.py sampling_kwargs
 
 # copied word for word from references/aider-v0.86.2/benchmark/prompts.py
 INSTRUCTIONS_ADDENDUM = """
@@ -157,7 +164,8 @@ test file), make them pass, then call finish. Do not change the names of the exi
 """
 
 
-def codemitra_one(name: str, ws: Path, base_url: str, num_ctx: int, llm=None) -> dict:
+def codemitra_one(name: str, ws: Path, base_url: str, num_ctx: int, llm=None, sampling: str = "coding",
+                  engine: str = "loop") -> dict:
     """CodeMitra on one exercise, with what Aider gets: the same instructions word for word, the same files, the
     same model and context, the same answer cap, 2 tries with the real test output before try 2. CodeMitra decides
     "done" with tests it writes itself (its way of working), so each try also says whether it claimed done: a claim
@@ -169,17 +177,22 @@ def codemitra_one(name: str, ws: Path, base_url: str, num_ctx: int, llm=None) ->
         from app.llm import get_local_llm
         # the same cap per answer as the Aider arm (E-168); thinking on, as Ollama runs qwen3.5 for Aider too
         llm = get_local_llm(MODEL, num_ctx=num_ctx, num_predict=MAX_OUTPUT_TOKENS, reasoning="auto",
-                            base_url=base_url)
+                            base_url=base_url, sampling=sampling)
     fnames = prepare(name, ws)
     file_list = " ".join(f.name for f in fnames)
     work = T.Workspace(ws, test_command="python -m pytest -q tests", read_only=())
-    message = instructions(name) + OWN_TESTS
+    # D-094 step 3: the flow writes its own checks from the task (anchors), so it gets the instructions alone
+    message = instructions(name) + ("" if engine == "flow" else OWN_TESTS)
     outcomes, claimed, statuses, dur, last = [], [], [], 0.0, ""
     tokens_in = tokens_out = steps = 0
     for n in range(TRIES):
         t0 = time.time()
-        res = L.solve(message, work, llm, num_ctx=num_ctx, record_path=ws / ".codemitra" / f"try{n + 1}.jsonl",
-                      rollback=False)
+        record = ws / ".codemitra" / f"try{n + 1}.jsonl"
+        if engine == "flow":
+            from app.core import solve_flow
+            res = solve_flow.solve(message, work, llm, num_ctx=num_ctx, record_path=record)
+        else:
+            res = L.solve(message, work, llm, num_ctx=num_ctx, record_path=record, rollback=False)
         dur += time.time() - t0
         tokens_in, tokens_out, steps = tokens_in + res.tokens_in, tokens_out + res.tokens_out, steps + res.steps
         statuses.append(res.status)
@@ -189,10 +202,109 @@ def codemitra_one(name: str, ws: Path, base_url: str, num_ctx: int, llm=None) ->
         if ok:
             break
         message = last + TEST_FAILURES.format(file_list=file_list)
+        if engine == "flow":  # each flow call is fresh: try 2 keeps the instructions next to the failures
+            message = instructions(name) + "\n\n####\n\n" + message
     return {"tests_outcomes": outcomes, "claimed": claimed, "statuses": statuses, "duration": round(dur, 1),
-            "tokens_in": tokens_in, "tokens_out": tokens_out, "steps": steps, "engine": L.ENGINE,
+            "tokens_in": tokens_in, "tokens_out": tokens_out, "steps": steps, "engine": "flow" if engine == "flow" else L.ENGINE, "sampling": sampling,
             "false_done": [c and not o for c, o in zip(claimed, outcomes)],
             "detail": last[-600:] if not outcomes[-1] else ""}
+
+
+# ── D-094 G2 / G3: what the traces say, and whether CodeMitra's own tests are right ─────────────────────────────
+
+def _jsonl(path: Path) -> list[dict]:
+    rows = []
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                pass  # a line cut off by a killed child
+    return rows
+
+
+def trace_stats(ws: Path, num_predict: int = MAX_OUTPUT_TOKENS) -> dict:
+    """G2, from ws/.codemitra/try*.jsonl (records) and ws/.codemitra/traces/try*.jsonl (full calls): model calls,
+    thinking tokens (characters // 4), calls that hit the answer cap, calls the stream guard stopped, and whether a
+    try ended "stuck". The trace has every call in full; without one, the record's `model` rows are counted."""
+    calls = thinking = capped = aborts = 0
+    stuck = False
+    for rec in sorted((ws / ".codemitra").glob("try*.jsonl")):
+        records = _jsonl(rec)
+        traced = [r for r in _jsonl(rec.parent / "traces" / rec.name) if r.get("kind") == "call"]
+        rows = traced or [r for r in records if r.get("kind") == "model"]
+        calls += len(rows)
+        for r in rows:
+            reply = r.get("reply") if traced else r
+            think = (reply or {}).get("thinking") if isinstance(reply, dict) else ""
+            thinking += len(think or "") // 4
+            capped += (r.get("gen_tokens") or 0) >= num_predict
+        aborts += sum(1 for r in records if r.get("kind") == "loop_abort")
+        stuck = stuck or any(r.get("kind") == "end" and r.get("status") == "stuck" for r in records)
+    return {"model_calls": calls, "thinking_tokens": thinking, "capped_calls": capped, "loop_aborts": aborts,
+            "stuck": stuck}
+
+
+_COUNTS = re.compile(r"(\d+) (passed|failed|error|errors)\b")
+
+
+def own_tests_on_reference(name: str, ws: Path) -> dict | None:
+    """G3: CodeMitra's own tests (ws/tests/) run against the exercise's reference solution, in a temp folder.
+    {"passed": n, "failed": n} (errors count as failed), or None when it wrote no test file. A test set that fails on
+    the reference is wrong: it would have pushed correct code to fit it (E-201)."""
+    import tempfile
+    tests = ws / "tests"
+    if not tests.is_dir() or not (any(tests.rglob("test*.py")) or any(tests.rglob("*_test.py"))):
+        return None
+    f = files_of(name)
+    with tempfile.TemporaryDirectory(prefix="polyglot-ownref-") as tmp:
+        d = Path(tmp)
+        shutil.copytree(tests, d / "tests", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copy(EXERCISES / name / f["example"][0], d / Path(f["solution"][0]).name)
+        try:
+            p = subprocess.run([str(TEST_PY), "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"], cwd=d,
+                               capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               timeout=TEST_TIMEOUT_S, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+            out = p.stdout + p.stderr
+        except subprocess.TimeoutExpired:
+            return {"passed": 0, "failed": 0, "timeout": True}
+    n = {"passed": 0, "failed": 0}
+    tail = out.strip().splitlines()[-1] if out.strip() else ""
+    for count, word in _COUNTS.findall(tail):
+        n["passed" if word == "passed" else "failed"] += int(count)
+    if n == {"passed": 0, "failed": 0} and p.returncode not in (0, 5):  # crashed before any summary
+        n["failed"] = 1
+    return n
+
+
+def own_wrong(own: dict | None) -> bool:
+    return bool(own) and (own.get("failed", 0) > 0 or own.get("timeout", False))
+
+
+def cmd_ownref(target: Path, work: Path | None = None) -> int:
+    """G3 for workspaces already on disk: a results file (its CodeMitra rows; workspaces in --work or the default
+    work dir) or a work dir (every codemitra-* workspace in it)."""
+    if target.is_file():
+        work = work or ROOT.parent / ".polyglot-work-codemitra"
+        names = [r["exercise"] for r in read_rows(target) if r.get("arm", "codemitra") == "codemitra"]
+        pairs = [(n, work / f"codemitra-{n}") for n in names]
+    else:
+        pairs = [(p.name[len("codemitra-"):], p) for p in sorted(target.glob("codemitra-*")) if p.is_dir()]
+    checked = wrong = 0
+    for name, ws in pairs:
+        if not ws.is_dir() or not (EXERCISES / name).is_dir():
+            print(f"{name:24} no workspace")
+            continue
+        own = own_tests_on_reference(name, ws)
+        if own is None:
+            print(f"{name:24} no own tests")
+            continue
+        checked += 1
+        wrong += own_wrong(own)
+        print(f"{name:24} {'WRONG' if own_wrong(own) else 'right'} {own['passed']} passed, {own['failed']} failed"
+              f"{' (timeout)' if own.get('timeout') else ''}", flush=True)
+    print(f"own test sets wrong on the reference: {wrong} of {checked}")
+    return 0
 
 
 # ── the run ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -212,24 +324,30 @@ def remote_ok(url: str) -> bool:
         return False
 
 
-def child(arm: str, name: str, ws: Path, url: str, num_ctx: int, home: Path | None) -> tuple[list[str], dict]:
+def child(arm: str, name: str, ws: Path, url: str, num_ctx: int, home: Path | None,
+          sampling: str = "coding", engine: str = "loop") -> tuple[list[str], dict]:
     """The command and environment that run one exercise in a child process."""
     if arm == "aider":
         cmd = [str(AIDER_PY), str(Path(__file__).resolve()), "_aider_one", name, str(ws), str(num_ctx)]
         env = {**os.environ, "POLYGLOT_URL": url, "PYTHONIOENCODING": "utf-8",
                "LITELLM_LOCAL_MODEL_COST_MAP": "True"}  # no download of litellm's price list at start
     else:  # CodeMitra in this checkout's Python, its records in the scratch home (never ~/.codemitra)
-        cmd = [str(TEST_PY), str(Path(__file__).resolve()), "_codemitra_one", name, str(ws), str(num_ctx)]
+        cmd = [str(TEST_PY), str(Path(__file__).resolve()), "_codemitra_one", name, str(ws), str(num_ctx), sampling,
+               engine]
         env = {**os.environ, "POLYGLOT_URL": url, "PYTHONIOENCODING": "utf-8",
                **({"CODEMITRA_HOME": str(home)} if home else {})}
     return cmd, env
 
 
-def run_one(arm: str, name: str, work: Path, url: str, num_ctx: int, home: Path | None = None) -> dict:
+def run_one(arm: str, name: str, work: Path, url: str, num_ctx: int, home: Path | None = None,
+            sampling: str = "coding", engine: str = "loop") -> dict:
     ws = work / f"{arm}-{name}"
     t0 = time.time()
     row = {"arm": arm, "exercise": name, "model": MODEL, "num_ctx": num_ctx}
-    cmd, env = child(arm, name, ws, url, num_ctx, home)
+    if arm == "codemitra":
+        row["sampling"] = sampling
+        row["engine"] = engine
+    cmd, env = child(arm, name, ws, url, num_ctx, home, sampling, engine)
     sys.path.insert(0, str(ROOT))
     from app.core.proc import kill_tree, popen_kw  # here, not at the top: Aider's Python loads this file too
     log = work / f"{arm}-{name}.log"
@@ -257,6 +375,9 @@ def run_one(arm: str, name: str, work: Path, url: str, num_ctx: int, home: Path 
     row["cloudflare_524"] = text.count("Error code 524")  # E-168: an infra failure, not the model's; must be 0
     row["passed"] = bool(row.get("tests_outcomes")) and row["tests_outcomes"][-1]
     row["pass_1"] = bool(row.get("tests_outcomes")) and row["tests_outcomes"][0]
+    if arm == "codemitra" and not row.get("infra"):
+        row.update(trace_stats(ws, MAX_OUTPUT_TOKENS))  # G2
+        row["own_tests"] = own_tests_on_reference(name, ws) if ws.is_dir() else None  # G3
     return row
 
 
@@ -265,6 +386,22 @@ def summarize(rows: list[dict]) -> dict:
     n = len(done)
     claims = [r for r in done if r.get("claimed")]
     false = sum(1 for r in claims for f in r.get("false_done") or [] if f)
+    g2 = {}
+    traced = [r for r in done if "model_calls" in r]
+    if traced:  # D-094 G2: CodeMitra rows only
+        for k in ("model_calls", "thinking_tokens", "capped_calls", "loop_aborts"):
+            total = sum(r.get(k, 0) for r in traced)
+            g2[k] = total
+            g2[k + "_mean"] = round(total / len(traced), 1)
+        g2["stuck"] = sum(bool(r.get("stuck")) for r in traced)
+    owned = [r for r in done if r.get("own_tests")]
+    if owned:  # D-094 G3
+        g2["own_tests_checked"] = len(owned)
+        g2["own_tests_wrong_on_reference"] = sum(own_wrong(r["own_tests"]) for r in owned)
+    return {**_summary(done, n, claims, false), **g2}
+
+
+def _summary(done: list[dict], n: int, claims: list[dict], false: int) -> dict:
     return {"exercises": n, "pass_2": sum(r.get("passed", False) for r in done),
             "claims": sum(sum(1 for c in r["claimed"] if c) for r in claims), "false_done": false,
             "pass_1": sum(r.get("pass_1", False) for r in done), "errors": sum("error" in r for r in done),
@@ -312,14 +449,15 @@ def cmd_run(a) -> int:
     done = {r["exercise"] for r in read_rows(out)} if out.is_file() else set()
     work = Path(a.work).resolve() if a.work else ROOT.parent / f".polyglot-work-{a.arm}"
     work.mkdir(parents=True, exist_ok=True)
-    print(f"{len(names)} exercises, arm {a.arm}, num_ctx {a.num_ctx} -> {out}")
+    print(f"{len(names)} exercises, arm {a.arm}, num_ctx {a.num_ctx}"
+          f"{f', sampling {a.sampling}, engine {a.engine}' if a.arm == 'codemitra' else ''} -> {out}")
     for name in names:
         if name in done:
             continue
         if not remote_ok(url):
             print(f"✗ the remote stopped answering; resume with --resume {out}")
             return 3
-        row = run_one(a.arm, name, work, url, a.num_ctx, home)
+        row = run_one(a.arm, name, work, url, a.num_ctx, home, a.sampling, a.engine)
         if row.get("infra"):  # E-199: stop here instead of writing 0s for every exercise left
             print(f"✗ {name}: the child process ended without a result ({row['error']}, log "
                   f"{work / f'{a.arm}-{name}.log'}); not recorded. Fix the machine, then --resume {out}")
@@ -358,7 +496,9 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["_codemitra_one"]:  # the child, in this checkout's Python
         name, ws, num_ctx = argv[1], Path(argv[2]), int(argv[3])
-        res = codemitra_one(name, ws, os.environ["POLYGLOT_URL"], num_ctx)
+        sampling = argv[4] if len(argv) > 4 else "coding"
+        engine = argv[5] if len(argv) > 5 else "loop"
+        res = codemitra_one(name, ws, os.environ["POLYGLOT_URL"], num_ctx, sampling=sampling, engine=engine)
         (ws / ".polyglot.json").write_text(json.dumps(res), encoding="utf-8")
         return 0
     if argv[:1] == ["_aider_one"]:  # the child, in Aider's own Python
@@ -376,6 +516,14 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--resume", default="")
     r.add_argument("--work", default="")
     r.add_argument("--num-ctx", type=int, default=32768)
+    r.add_argument("--sampling", choices=SAMPLINGS, default="coding",
+                   help="CodeMitra arm (D-094 A3): coding = Qwen's coding profile, model = Ollama's stored settings, "
+                        "fixed = temperature 0.2 (before D-094)")
+    r.add_argument("--engine", choices=["loop", "flow"], default="loop",
+                   help="CodeMitra arm (D-094 step 3): loop = the tool loop, flow = fixed steps (solve_flow)")
+    o = sub.add_parser("ownref")
+    o.add_argument("target", help="a results .jsonl or a work dir with codemitra-* workspaces")
+    o.add_argument("--work", default="", help="where a results file's workspaces are (default .polyglot-work-codemitra)")
     st = sub.add_parser("selftest")
     st.add_argument("--work", default="")
     rp = sub.add_parser("report")
@@ -390,6 +538,8 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "report":
         print(json.dumps(summarize(read_rows(Path(a.file))), indent=2))
         return 0
+    if a.cmd == "ownref":
+        return cmd_ownref(Path(a.target).resolve(), Path(a.work).resolve() if a.work else None)
     return cmd_run(a)
 
 

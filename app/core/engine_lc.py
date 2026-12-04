@@ -38,8 +38,10 @@ from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from app.agents.limits import LoopGuard
 from app.core import cancel
 from app.core import finish_gate as FG
+from app.core import guards as G
 from app.core import harness as H
 from app.core import loop as L
+from app.core import stream_guard as SG
 from app.core import tools as T
 from app.core.parse import for_model, text_tool_calls
 
@@ -60,6 +62,47 @@ The one next step.
 <messages>
 {messages}
 </messages>"""
+
+
+# D-094 step 2 (E-202): stop when stuck. Gemini CLI stops a cycle at 5 repeats; Qwen Code reminds at 3, ends at 5-6.
+CYCLE_WARN = 3
+CYCLE_STOP = 5
+NO_PROGRESS_CALLS = 8   # model calls with no better test result before a warning (Harness²'s "N calls without an
+                        # artifact" plugin); the second warning ends the run
+STEP_BACK_NOTE = ("[CodeMitra: you are not moving forward ({reason}). Step back: re-read the task and the first "
+                  "failure, say in one line what you think is wrong and why, then make one different change. Do not "
+                  "repeat what already failed.]")
+
+
+def test_counts(summary: str) -> tuple[int | None, int | None]:
+    """(passed, failed) from a pytest summary line such as \"FAILED (...): 1 failed, 13 passed in 0.28s\"."""
+    import re
+    passed = re.search(r"(\d+) passed", summary or "")
+    failed = sum(int(n) for n in re.findall(r"(\d+) (?:failed|errors?)\b", summary or ""))
+    if passed is None and not failed:
+        return None, None
+    return (int(passed.group(1)) if passed else 0), failed
+
+
+def first_failure(output: str) -> str:
+    for line in (output or "").splitlines():
+        t = line.strip()
+        if t.startswith(("E ", "FAILED ", "ERROR ")) or "Error:" in t:
+            return t[:200]
+    return ""
+
+
+def stuck_report(run: "_Run", reason: str) -> str:
+    """D-094 C4: where a stuck run stands: why it stopped, what it tried, what still fails."""
+    tried = ", ".join(f"{n} x{c}" for n, c in sorted(run.tools_used.items(), key=lambda x: -x[1])) or "nothing"
+    changed = ", ".join(sorted(run.ws.changed)) or "no files"
+    tests = run.result.tests
+    state = tests.summary if tests else "the tests were never run"
+    first = first_failure(tests.output) if tests and not tests.passed else ""
+    best = run.progress.best_passed
+    return (f"Stuck: {reason}. Tried {run.result.steps} model calls ({tried}); changed {changed}. "
+            f"Tests now: {state}" + (f"; first failure: {first}" if first else "")
+            + (f". Best so far: {best} passed" if best is not None else "") + ".")
 
 
 class _Run:
@@ -95,6 +138,14 @@ class _Run:
         self.last_text = ""
         self.attempt = 0          # failed attempts of the current model call (ModelRetryMiddleware retries)
         self.on_fallback = False  # D-086 #8: the laptop model has taken over
+        self.think_policy = think_policy()  # D-094 B4
+        self.think_next = True    # B4: the first call plans; later calls think only after a failure
+        self.loop_aborts = 0      # D-094 B1/B2: calls stopped by the stream guard
+        self.cycles = G.ToolCycleDetector()  # D-094 C1
+        self.progress = G.Progress()         # D-094 C2
+        self.strikes = 0                     # D-094 C3: warnings since the tests last got better
+        self.struck_at = 0                   # C2: the no-progress count the last warning fired at
+        self.tools_used: dict[str, int] = {}  # C4: for the stuck report
         if ws.journal is None:
             ws.journal = []
         self.journal_start = len(ws.journal)
@@ -167,6 +218,19 @@ class _Run:
                 return FG.CHECKLIST_SHORT.format(n=len(self.checklist), added=max(added, 0))
         return ""
 
+    def strike(self, reason: str) -> bool:
+        """D-094 C3: the first warning is a step-back note before the next call; the second ends the run as stuck
+        (C4). Progress on the tests clears the count. True when the run ended."""
+        self.strikes += 1
+        self.rec.write("stuck_check", step=self.result.steps, reason=reason, strike=self.strikes)
+        if self.strikes >= 2:
+            self.finish_with("stuck", stuck_report(self, reason))
+            return True
+        self.think_next = True
+        self.pending = (self.pending + "\n\n" if self.pending else "") + STEP_BACK_NOTE.format(reason=reason)
+        self.emit(L.Event("note", {"text": f"not moving forward: {reason}", "ok": False}))
+        return False
+
     def finish_with(self, status: str, summary: str) -> L.RunResult:
         if self.final is not None:
             return self.final
@@ -189,6 +253,7 @@ class _Run:
 
     def fresh_round_note(self, reason: str) -> str:
         self.round_no += 1
+        self.think_next = True  # B4: a fresh round plans again
         note = L.handoff_note(self.task, self.ws, self.result.tests, self.round_no, reason)
         if self.last_ladder:
             note += "\n\nFrom the last round:" + self.last_ladder
@@ -347,13 +412,21 @@ class MitraModel(AgentMiddleware):
             run.rec.write("fallback", step=run.result.steps, model=model.model, by="ModelFallbackMiddleware")
             run.emit(L.Event("note", {"text": f"the remote stopped answering: this run goes on with the laptop "
                                               f"model {model.model}", "ok": False}))
-        req = request.override(messages=msgs)
+        # D-094 B1/B2/B4: the call streams through a guard (repetition, thinking budget); thinking per step
+        thinking = None
+        if getattr(model, "reasoning", None) is True and run.think_policy == "plan_and_failures":
+            thinking = run.think_next
+        guard = SG.StreamGuard()
+        req = request.override(messages=msgs, model=SG.with_guard(model, guard, thinking=thinking))
         sent = ([request.system_message] if request.system_message is not None else []) + msgs
         t_call = time.monotonic()
         try:
             # LangChain keeps the run's config (callbacks, the graph's context) in contextvars: cancel.call carries
             # them over, and a call that times out stops at its next token instead of running on (E-193)
-            response = cancel.call(handler, req, timeout=run.call_timeout, what="the model")
+            try:
+                response = cancel.call(handler, req, timeout=run.call_timeout, what="the model")
+            except SG.LoopAbort as stop:
+                response = self._answer_now(request, handler, msgs, model, stop, guard, sent)
         except Exception as exc:  # recorded per attempt; ModelRetryMiddleware (outside) decides on a retry
             run.rec.write("model_error", error=str(exc), attempt=run.attempt)
             run.attempt += 1
@@ -368,6 +441,8 @@ class MitraModel(AgentMiddleware):
             return response
         reply = results[idx]
         run.attempt = 0
+        run.think_next = False  # B4: think again only after a failure
+        run.progress.note_call()  # C2
         run.result.steps += 1
         step = run.result.steps
         run.rec.trace(sent, reply, tools=run.specs, model=run.model_name, num_ctx=run.num_ctx,
@@ -396,6 +471,41 @@ class MitraModel(AgentMiddleware):
         if text:
             run.emit(L.Event("say", {"text": text}))
         return ModelResponse(result=results, structured_response=getattr(response, "structured_response", None))
+
+
+    def _answer_now(self, request, handler, msgs, model, stop: "SG.LoopAbort", guard: "SG.StreamGuard", sent):
+        """B3: the stream guard stopped the call. Record it, then ask once more with thinking off and a note to act
+        now. If that answer loops too, an empty reply goes back (the empty-answer rule handles it, never a pass)."""
+        run = self.run
+        run.loop_aborts += 1
+        step = run.result.steps + 1
+        run.result.tokens_out += guard.tokens  # what it generated before the stop is part of the cost
+        run.rec.write("loop_abort", step=step, why=stop.why, part=stop.part, tokens=stop.tokens,
+                      detail=stop.detail[:200], retry=False)
+        run.rec.trace(sent, None, tools=run.specs, model=run.model_name, num_ctx=run.num_ctx, step=step,
+                      purpose="loop_abort", error=str(stop)[:500], harness_version=run.h.version, engine=ENGINE)
+        run.emit(L.Event("note", {"text": f"stopped a model call: its {stop.part} {stop.why} "
+                                          f"({stop.tokens} tokens); asking again without thinking", "ok": False}))
+        again = SG.StreamGuard(budget=None)
+        retry = request.override(messages=msgs + [HumanMessage(content=stop.note())],
+                                 model=SG.with_guard(model, again, thinking=False))
+        try:
+            return cancel.call(handler, retry, timeout=run.call_timeout, what="the model")
+        except SG.LoopAbort as second:
+            run.loop_aborts += 1
+            run.result.tokens_out += again.tokens
+            run.rec.write("loop_abort", step=step, why=second.why, part=second.part, tokens=second.tokens,
+                          detail=second.detail[:200], retry=True)
+            return ModelResponse(result=[AIMessage(content="")], structured_response=None)
+
+
+def think_policy() -> str:
+    """D-094 B4: "plan_and_failures" (default): a thinking model thinks on the first call and on the call after a
+    failed test run or a refused finish, and answers without thinking otherwise (Aider ran Qwen3 with thinking off);
+    "always": every call thinks (the behaviour before D-094). CODEMITRA_THINK_POLICY picks one, for A/B runs."""
+    import os
+    value = (os.environ.get("CODEMITRA_THINK_POLICY") or "plan_and_failures").strip().lower()
+    return value if value in ("always", "plan_and_failures") else "plan_and_failures"
 
 
 class MitraEnd(AgentMiddleware):
@@ -436,8 +546,15 @@ class MitraControl(AgentMiddleware):
                                           f"({run.result.tests.summary if run.result.tests else 'no test run'}).")
                 return {"jump_to": "end"}
             note = run.fresh_round_note(f"the tests failed {run.failing_runs} times in a row")
+            if run.pending:  # D-094 C3: a step-back warning given at the same moment is kept, not dropped
+                note += "\n\n" + run.pending
             run.pending = ""
             return {"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), L.HumanMessage(content=note)]}
+        stalled = run.progress.calls_since_progress
+        if stalled >= NO_PROGRESS_CALLS and stalled >= run.struck_at + NO_PROGRESS_CALLS:  # C2
+            run.struck_at = stalled
+            if run.strike(f"{stalled} model calls without the tests getting better"):
+                return {"jump_to": "end"}
         if run.pending:
             note, run.pending = run.pending, ""
             return {"messages": [L.HumanMessage(content=note)]}
@@ -486,6 +603,9 @@ class MitraControl(AgentMiddleware):
             output = msg.content if isinstance(msg.content, str) else str(msg.content)
             test = run.last_test
         tool_s = round(time.monotonic() - t_tool, 3)
+        run.tools_used[name] = run.tools_used.get(name, 0) + 1
+        if test is not None and run.progress.note_tests(*test_counts(test.summary)):
+            run.strikes, run.struck_at = 0, 0  # C3: the tests got better, the warnings start again
         ok = test.passed if test is not None else not output.startswith("✗")
         run.emit(L.Event("result", {"name": name, "args": args, "ok": ok, "output": output}))
         run.rec.write("tool", step=run.result.steps, name=name, args=args, ok=ok, output=output[:4000],
@@ -508,6 +628,12 @@ class MitraControl(AgentMiddleware):
         elif refused and run.guard.last:
             run.rec.write("loop_guard", step=run.result.steps, check=run.guard.last, tool=name)
         reply = L.ToolMessage(content=output + ladder, tool_call_id=tid, name=name)
+        repeats = run.cycles.add(name, args)  # C1
+        if repeats >= CYCLE_STOP or (repeats == CYCLE_WARN and not (test is not None and test.passed)):
+            if run.strike(run.cycles.detail) or repeats >= CYCLE_STOP:
+                if run.final is None:
+                    run.finish_with("stuck", stuck_report(run, run.cycles.detail))
+                return reply
         if test is not None:
             run.result.tests = test
             run.emit(L.Event("tests", {"passed": test.passed, "summary": test.summary}))
@@ -520,6 +646,7 @@ class MitraControl(AgentMiddleware):
                     run.finish_with("passed", run.last_text or f"Tests pass: {test.summary}")
                 return reply
             run.failing_runs += 1
+            run.think_next = True  # B4
         stop = run.guard.after(name, output, ok)
         if stop:
             run.finish_with("stopped", stop)
@@ -534,6 +661,7 @@ class MitraControl(AgentMiddleware):
         if test.passed:
             note = run.before_done()
             if note:  # E-164 scope, E-167 earlier checks, E-166 edge cases: before "done"
+                run.think_next = True  # B4
                 return L.ToolMessage(content=note, tool_call_id=tid, name="finish")
             run.finish_with("passed", str(args.get("summary") or run.last_text or "Tests pass."))
             return L.ToolMessage(content="Tests pass. Done.", tool_call_id=tid, name="finish")
@@ -545,6 +673,7 @@ class MitraControl(AgentMiddleware):
                                          f"run this task again ({test.summary}).")
             return L.ToolMessage(content=test.output, tool_call_id=tid, name="finish")
         run.failed_finishes += 1
+        run.think_next = True  # B4
         if run.failed_finishes >= run.max_failed_finishes:
             run.finish_with("failed", f"Called finish {run.failed_finishes} times with failing tests ({test.summary}).")
         return L.ToolMessage(content=(f"✗ Not done: the tests still fail ({test.summary}).\n\n{test.output}\n\n"
@@ -622,11 +751,11 @@ def solve(task: str, ws: T.Workspace, llm, *, max_steps: int | None = None, max_
         if run.final is None:
             from langgraph.errors import GraphRecursionError
             if isinstance(exc, GraphRecursionError):
-                return run.finish_with("stopped", f"Step limit reached ({max_steps}) before the tests passed.")
+                return run.finish_with("stuck", stuck_report(run, f"the step limit ({max_steps}) was reached"))
             return run.finish_with("error", f"The model call failed twice ({type(exc).__name__}: {exc}). "
                                             "Is Ollama running?")
     if run.final is None:
-        return run.finish_with("stopped", f"Step limit reached ({max_steps}) before the tests passed."
-                               if run.result.steps >= max_steps else
-                               "The model stopped using tools before the tests passed.")
+        if run.result.steps >= max_steps:  # C5: the call budget is spent; say where it stands
+            return run.finish_with("stuck", stuck_report(run, f"the step limit ({max_steps}) was reached"))
+        return run.finish_with("stopped", "The model stopped using tools before the tests passed.")
     return run.final

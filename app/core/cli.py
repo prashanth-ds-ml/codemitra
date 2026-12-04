@@ -71,7 +71,7 @@ def _laptop_fallback(cfg: dict, model: str):
 
 def cmd_solve(task: str = "", *, test: str = "python -m pytest -q", plan: str = "", workspace: str = ".",
               model: str = "", max_steps: int | None = None, as_json: bool = False, write_tests: bool = False,
-              resume: bool = False) -> int:
+              resume: bool = False, flow: bool = False) -> int:
     console = ui.apply(Console())
     cfg = config.load()
     from app import remote
@@ -131,8 +131,12 @@ def cmd_solve(task: str = "", *, test: str = "python -m pytest -q", plan: str = 
     if not task:
         console.print("[m.err]Give a task, or --plan <file>.[/m.err]")
         return 2
-    res = solve(task, ws, llm, max_steps=max_steps, on_event=printer, record_path=runs / "run.jsonl",
-                num_ctx=num_ctx, fallback_llm=fallback, fallback_ctx=fallback_ctx)
+    if flow:  # D-094 step 3: fixed steps; the free loop stays the default until the benchmark says otherwise
+        from app.core import solve_flow
+        res = solve_flow.solve(task, ws, llm, on_event=printer, record_path=runs / "run.jsonl", num_ctx=num_ctx)
+    else:
+        res = solve(task, ws, llm, max_steps=max_steps, on_event=printer, record_path=runs / "run.jsonl",
+                    num_ctx=num_ctx, fallback_llm=fallback, fallback_ctx=fallback_ctx)
     if as_json:
         print(json.dumps(res.to_json(), indent=2))
     else:

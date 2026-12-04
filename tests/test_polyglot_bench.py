@@ -128,6 +128,144 @@ def test_the_wall_cap_ends_the_childs_own_children(tmp_path, monkeypatch):
     assert beat.stat().st_size == size, "the grandchild still runs after the wall cap"
 
 
+# ── D-094 A3 / G2 / G3 ─────────────────────────────────────────────────────────────────────────────────────
+
+def _w(path, rows):
+    import json
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def _fake_workspace(ws):
+    """try1 with a full trace (3 calls: one at the cap, one stopped by the stream guard), try2 with records only."""
+    _w(ws / ".codemitra" / "try1.jsonl", [
+        {"kind": "start"}, {"kind": "model", "thinking": "x" * 400},
+        {"kind": "loop_abort", "why": "repeats", "tokens": 3000}, {"kind": "end", "status": "failed"}])
+    _w(ws / ".codemitra" / "traces" / "try1.jsonl", [
+        {"kind": "prompt"},
+        {"kind": "call", "reply": {"thinking": "a" * 400, "content": ""}, "gen_tokens": 120},
+        {"kind": "call", "reply": {"thinking": "b" * 32000}, "gen_tokens": 8192},
+        {"kind": "call", "reply": None, "purpose": "loop_abort"}])
+    _w(ws / ".codemitra" / "try2.jsonl", [
+        {"kind": "model", "thinking": "c" * 80}, {"kind": "model", "thinking": ""},
+        {"kind": "loop_abort", "why": "budget", "tokens": 4000}, {"kind": "end", "status": "stuck"}])
+
+
+def test_trace_stats_counts_calls_thinking_caps_aborts_and_stuck(tmp_path):
+    _fake_workspace(tmp_path)
+    s = P.trace_stats(tmp_path, 8192)
+    assert s == {"model_calls": 5, "thinking_tokens": 100 + 8000 + 20, "capped_calls": 1, "loop_aborts": 2,
+                 "stuck": True}
+    assert P.trace_stats(tmp_path / "none") == {"model_calls": 0, "thinking_tokens": 0, "capped_calls": 0,
+                                                "loop_aborts": 0, "stuck": False}
+
+
+def test_summarize_adds_the_g2_and_g3_numbers_for_codemitra_rows_only():
+    rows = [{"exercise": "a", "tests_outcomes": [True], "passed": True, "model_calls": 10, "thinking_tokens": 100,
+             "capped_calls": 1, "loop_aborts": 0, "stuck": False, "own_tests": {"passed": 5, "failed": 0}},
+            {"exercise": "b", "tests_outcomes": [False], "passed": False, "model_calls": 30, "thinking_tokens": 900,
+             "capped_calls": 0, "loop_aborts": 3, "stuck": True, "own_tests": {"passed": 1, "failed": 2}},
+            {"exercise": "c", "error": "wall cap 3600s", "model_calls": 2, "thinking_tokens": 0, "capped_calls": 0,
+             "loop_aborts": 0, "stuck": False, "own_tests": None}]
+    s = P.summarize(rows)
+    assert (s["model_calls"], s["model_calls_mean"], s["thinking_tokens"], s["capped_calls"]) == (42, 14.0, 1000, 1)
+    assert (s["loop_aborts"], s["loop_aborts_mean"], s["stuck"]) == (3, 1.0, 1)
+    assert (s["own_tests_checked"], s["own_tests_wrong_on_reference"]) == (2, 1)
+    assert "model_calls" not in P.summarize([{"exercise": "a", "tests_outcomes": [True], "passed": True}]), "aider"
+
+
+_OWN = ("from proverb import proverb\n\n\ndef test_empty():\n    assert proverb(qualifier=None) == []\n\n\n"
+        "def test_one():\n    assert proverb('nail', qualifier=None) == ['And all for the want of a nail.']\n\n\n"
+        "def test_wrong_guess():\n    assert proverb('nail', qualifier=None) == 'And all for the want of a nail.'\n")
+
+
+@needs_set
+def test_own_tests_run_against_the_reference_solution(tmp_path):
+    ws = tmp_path / "codemitra-proverb"
+    P.prepare("proverb", ws)
+    assert P.own_tests_on_reference("proverb", ws) is None, "no tests/ folder"
+    (ws / "tests").mkdir()
+    (ws / "tests" / "test_proverb.py").write_text(_OWN, encoding="utf-8")
+    own = P.own_tests_on_reference("proverb", ws)
+    assert own == {"passed": 2, "failed": 1} and P.own_wrong(own)
+    assert (ws / "proverb.py").read_text(encoding="utf-8").strip().endswith("pass"), "the workspace is not touched"
+    (ws / "tests" / "test_proverb.py").write_text(_OWN.split("\n\n\ndef test_wrong")[0] + "\n", encoding="utf-8")
+    assert P.own_tests_on_reference("proverb", ws) == {"passed": 2, "failed": 0}
+    (ws / "tests" / "test_proverb.py").write_text("from proverb import nothing_here\n", encoding="utf-8")
+    assert P.own_wrong(P.own_tests_on_reference("proverb", ws)), "a collection error is a wrong test set"
+
+
+@needs_set
+def test_ownref_reports_wrong_test_sets_for_a_work_dir_and_a_results_file(tmp_path, capsys):
+    import json
+    work = tmp_path / "work"
+    for name, text in (("proverb", _OWN), ("beer-song", None)):
+        ws = work / f"codemitra-{name}"
+        P.prepare(name, ws)
+        if text:
+            (ws / "tests").mkdir()
+            (ws / "tests" / "test_mine.py").write_text(text, encoding="utf-8")
+    assert P.main(["ownref", str(work)]) == 0
+    out = capsys.readouterr().out
+    assert "proverb                  WRONG 2 passed, 1 failed" in out and "beer-song                no own tests" in out
+    assert "own test sets wrong on the reference: 1 of 1" in out
+    res = tmp_path / "run.jsonl"
+    res.write_text(json.dumps({"arm": "codemitra", "exercise": "proverb"}) + "\n", encoding="utf-8")
+    assert P.main(["ownref", str(res), "--work", str(work)]) == 0
+    assert "wrong on the reference: 1 of 1" in capsys.readouterr().out
+
+
+def test_sampling_reaches_the_child_and_get_local_llm(tmp_path, monkeypatch):
+    cmd, _ = P.child("codemitra", "forth", tmp_path, "http://u", 32768, None, "model")
+    assert cmd[-5:] == ["forth", str(tmp_path), "32768", "model", "loop"]
+    assert P.child("aider", "forth", tmp_path, "http://u", 32768, None, "model")[0][-1] == "32768", "aider unchanged"
+    seen = {}
+
+    def fake_one(name, ws, url, num_ctx, llm=None, sampling="coding", engine="loop"):
+        seen["child"] = sampling
+        return {"tests_outcomes": [True]}
+    real_one = P.codemitra_one
+    monkeypatch.setattr(P, "codemitra_one", fake_one)
+    monkeypatch.setenv("POLYGLOT_URL", "http://u")
+    (tmp_path / "ws").mkdir()
+    assert P.main(["_codemitra_one", "forth", str(tmp_path / "ws"), "32768", "fixed"]) == 0 and seen["child"] == "fixed"
+    assert P.main(["_codemitra_one", "forth", str(tmp_path / "ws"), "32768"]) == 0 and seen["child"] == "coding"
+
+    import app.llm
+
+    class Stop(Exception):
+        pass
+
+    def fake_llm(model, **kw):
+        seen["llm"] = kw
+        raise Stop
+    monkeypatch.setattr(app.llm, "get_local_llm", fake_llm)
+    with pytest.raises(Stop):
+        real_one("forth", tmp_path / "ws2", "http://u", 32768, sampling="model")
+    assert seen["llm"]["sampling"] == "model" and seen["llm"]["num_predict"] == P.MAX_OUTPUT_TOKENS
+
+
+def test_the_run_rejects_an_unknown_sampling_profile(tmp_path):
+    with pytest.raises(SystemExit):
+        P.main(["run", "--arm", "codemitra", "--home", str(tmp_path), "--sampling", "greedy"])
+
+
+def test_a_codemitra_row_carries_sampling_and_the_trace_numbers(tmp_path, monkeypatch):
+    work = tmp_path / "w"
+    ws = work / "codemitra-forth"
+    _fake_workspace(ws)
+    out = ws / ".polyglot.json"
+    _fake_child(monkeypatch, f"import json; open({str(out)!r}, 'w').write(json.dumps("
+                             f"{{'tests_outcomes': [False, False], 'claimed': [True, False]}}))")
+    monkeypatch.setattr(P, "own_tests_on_reference", lambda name, ws: {"passed": 3, "failed": 1})
+    row = P.run_one("codemitra", "forth", work, "http://unused", 32768, None, "model")
+    assert row["sampling"] == "model" and row["model_calls"] == 5 and row["stuck"] and row["loop_aborts"] == 2
+    assert row["own_tests"] == {"passed": 3, "failed": 1} and row["passed"] is False
+    _fake_child(monkeypatch, "pass")
+    row = P.run_one("aider", "forth", work, "http://unused", 32768, None, "model")
+    assert "sampling" not in row and "model_calls" not in row
+
+
 def test_resume_moves_rows_without_a_result_aside_and_runs_them_again(tmp_path):
     import json
     out = tmp_path / "run.jsonl"
@@ -140,3 +278,11 @@ def test_resume_moves_rows_without_a_result_aside_and_runs_them_again(tmp_path):
     assert [r["exercise"] for r in P.read_rows(out)] == ["a", "b"], "a wall cap is the model's result; it stays"
     assert [r["exercise"] for r in P.read_rows(tmp_path / "run-dropped.jsonl")] == ["c", "d"]
     assert P.drop_infra_rows(out) == []
+
+
+def test_the_engine_reaches_the_child_and_defaults_to_the_loop(tmp_path):
+    """D-094 step 3: `--engine flow` runs solve_flow in the child; the loop stays the default."""
+    cmd, _ = P.child("codemitra", "forth", tmp_path, "http://x", 32768, None, "coding", "flow")
+    assert cmd[-2:] == ["coding", "flow"]
+    cmd, _ = P.child("codemitra", "forth", tmp_path, "http://x", 32768, None)
+    assert cmd[-1] == "loop"

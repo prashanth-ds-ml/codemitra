@@ -48,7 +48,7 @@ class Event:
 
 @dataclass
 class RunResult:
-    status: str                      # "passed" | "failed" | "stopped" | "error"
+    status: str                      # "passed" | "failed" | "stopped" | "stuck" (D-094 C4) | "needs_env" | "error"
     summary: str
     steps: int = 0
     tests: T.TestRun | None = None
