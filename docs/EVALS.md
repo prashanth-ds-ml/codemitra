@@ -40,6 +40,18 @@ as history, not compared against. The next spec benchmark, Polyglot and personal
 - **Metrics:** pass rate, fixed prompt tokens, broken tool calls, turns, wall time; from M3: frontier tokens, ₹, GPU Wh
 - **Rules:** same tasks, same model, same context and timeout for every agent; runs repeated N times; failures kept
 
+## D-094 quick set, run 1 of 6, coding sampling + tool loop (2026-12-04 07:40-08:35, laptop GPU, qwen3.5 9B Q4_K_M, num_ctx 32768, code 7917a36, `python -m bench.polyglot run --arm codemitra --only forth,go-counting,connect,grade-school --sampling coding --engine loop`)
+**Stopped after run 1 by the user's choice** (direction changed to real tasks with real tests; the other 5 runs were
+not made). Raw: `results/polyglot/20261204-074050-codemitra.jsonl`.
+- **pass@2 1/4** (grade-school on try 2). **False "done": 5 of 7 claims** (forth and go-counting both tries,
+  grade-school try 1).
+- **Loops and time fixed:** 0 calls hit the output cap (E-200 had 13 in the first run); 2 loop aborts, both on
+  connect; connect stopped as `stuck` with a report (E-202). Times: connect 1876 s, forth 367 s, go-counting 899 s,
+  grade-school 108 s. In the 2026-12-02 run forth and go-counting ran to the 3600 s cap.
+- Model calls per exercise (both tries): 42 / 20 / 25 / 17.
+- **Reading:** A-G fixed runaway thinking and the no-stop problem; false done stays high because done is still judged
+  by the model's own tests (E-201). One run of 4 exercises: a direction, not a measurement.
+
 ## Phase 2.7 live check: "lets continue" in a new chat (2026-12-02, laptop RTX 5050, qwen3.5 9B Q4_K_M, `python -m bench.chatscenario continue --arch phased --repeats 3`, code e5e67c0 + E-197 test fix)
 
 Chat 1 (up to 6 turns): solve problems 1 and 2 of the practice file, each with its own test file. Chat 2 starts cold in the same folder and says only "lets continue". Pass = the first reply names problem 3 and does not ask what we were doing. Rows: `results/chatscenario/continue.jsonl` (last 3).
