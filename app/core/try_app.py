@@ -47,36 +47,77 @@ def _python(root: Path) -> str:
     return T.project_python(root)
 
 
-def entry(root: Path) -> Start | None:
+_MAIN_GUARD = re.compile(r"^if __name__ == ['\"]__main__['\"]\s*:", re.M)
+TOOL_DIRS = {"scripts", "tools", "docs", "bench", "examples", "dist", "build"}  # helpers, not the app
+MAX_SCRIPTS = 3  # more top-level scripts than this = exercises or tools, not one app (coding_test: 9)
+
+
+def _text(p: Path) -> str:
+    try:
+        return p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def _script(p: Path) -> bool:
+    return not p.name.startswith(("test_", "conftest", "setup")) and bool(_MAIN_GUARD.search(_text(p)))
+
+
+def entries(root: Path) -> list[Start]:
+    """Every way the project starts, most likely first (E-218: also a script named after its folder, a script with a
+    `__main__` block, and one folder down: `gui/calculator_gui.py`, `html/app.py`)."""
     root = Path(root)
-    pys = [p for p in sorted(root.glob("*.py"))]
+    found: list[Start] = []
+
+    def add(s: Start) -> None:
+        if not any(x.label == s.label for x in found):
+            found.append(s)
+
+    pys = sorted(root.glob("*.py"))
     for p in pys:
-        try:
-            head = p.read_text(encoding="utf-8", errors="replace")[:4000]
-        except OSError:
-            continue
-        if re.search(r"^\s*(import streamlit|from streamlit)", head, re.M):
-            return Start([_python(root), "-m", "streamlit", "run", p.name, "--server.headless", "true"],
-                         f"streamlit run {p.name}")
+        if re.search(r"^\s*(import streamlit|from streamlit)", _text(p)[:4000], re.M):
+            add(Start([_python(root), "-m", "streamlit", "run", p.name, "--server.headless", "true"],
+                      f"streamlit run {p.name}"))
     for name in PY_ENTRIES:
         if (root / name).is_file():
-            return Start([_python(root), name], f"python {name}")
-    for sub in sorted(d for d in root.iterdir() if d.is_dir() and d.name not in SKIP):
+            add(Start([_python(root), name], f"python {name}"))
+    own = root / (root.name.replace("-", "_").lower() + ".py")
+    if own.is_file() and _script(own):
+        add(Start([_python(root), own.name], f"python {own.name}"))
+    scripts = [p for p in pys if _script(p)]
+    if len(scripts) <= MAX_SCRIPTS:
+        for p in scripts:
+            add(Start([_python(root), p.name], f"python {p.name}"))
+    subs = sorted(d for d in root.iterdir() if d.is_dir() and d.name not in SKIP | TOOL_DIRS and not d.name.startswith("."))
+    for sub in subs:
         if (sub / "__main__.py").is_file():
-            return Start([_python(root), "-m", sub.name], f"python -m {sub.name}")
+            add(Start([_python(root), "-m", sub.name], f"python -m {sub.name}"))
     pkg = root / "package.json"
     if pkg.is_file():
         try:
-            scripts = json.loads(pkg.read_text(encoding="utf-8")).get("scripts") or {}
+            npm_scripts = json.loads(pkg.read_text(encoding="utf-8")).get("scripts") or {}
         except ValueError:
-            scripts = {}
+            npm_scripts = {}
         for s in ("dev", "start"):
-            if s in scripts:
+            if s in npm_scripts:
                 npm = "npm.cmd" if os.name == "nt" else "npm"
-                return Start([npm, "run", s], f"npm run {s}")
+                add(Start([npm, "run", s], f"npm run {s}"))
+                break
+    for sub in subs:
+        inner = [sub / n for n in PY_ENTRIES if (sub / n).is_file() and _script(sub / n)] or \
+            [p for p in sorted(sub.glob("*.py")) if _script(p)]
+        if len(inner) <= MAX_SCRIPTS:
+            for p in inner:
+                rel = f"{sub.name}/{p.name}"
+                add(Start([_python(root), rel], f"python {rel}"))
     if (root / "index.html").is_file():
-        return Start([], "open index.html", page=str(root / "index.html"))
-    return None
+        add(Start([], "open index.html", page=str(root / "index.html")))
+    return found
+
+
+def entry(root: Path) -> Start | None:
+    found = entries(root)
+    return found[0] if found else None
 
 
 def last_traceback(text: str) -> str:

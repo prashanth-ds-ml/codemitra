@@ -8,6 +8,7 @@ again.
 
 | ID | Date | Fixes | Title | Files | Regression test | Result |
 |---|---|---|---|---|---|---|
+| F-213 | 2026-12-06 | E-218 | `try_app.entries`: also a script named after its folder, top-level scripts with a `__main__` block (at most 3, more = exercises), and one folder down after npm (not scripts/, tools/, docs/). Several ways → `/try` asks which, once a session | app/core/try_app.py, app/main.py | tests/test_e218_try_entries.py (6) | fixed |
 | F-212 | 2026-12-06 | E-217 | `/fix` runs the command once: passes → nothing to do; pytest failures that lead to project code → the fix flow (as the debug flow); anything else → the loop as before. The reply names the path | app/main.py (`_cmd_fix`) | tests/test_e217_fix_command.py (3) | fixed |
 | F-211 | 2026-12-06 | E-216 | Removed the role MCP lists, `allowed_mcp`, the `mcp` fields in the route and turn_end records (trace check no longer expects `used.mcp`) and the two search helpers; `/role` says model, tools and thinking | app/core/roles.py, app/core/chat.py, app/core/trace_check.py, app/mcp.py, app/main.py | tests/test_roles.py::test_routes_carry_tools_thinking_and_read_only_and_no_mcp, ::test_mcp_search_helpers_are_gone | fixed |
 | F-210 | 2026-12-05 | E-215 | The chat remembers the request it handed to the planner; the planner's turn for the same words is not a new ask (no rephrase, no verdict on the turn before). Asking again afterwards still is | app/core/chat.py | tests/test_feedback_d079.py::test_the_planners_turn_for_a_handed_off_request_is_not_a_rephrase | fixed |

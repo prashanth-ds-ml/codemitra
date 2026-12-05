@@ -3423,6 +3423,7 @@ def _chat():
     )
     typed_ahead = ""
     session_changes: list[list[dict]] = []  # one journal per turn, for /undo all
+    try_choice: dict[str, str] = {}  # E-218: how /try starts each project, once picked
     messages = [SystemMessage(content=system_prompt)]
     sess_in = sess_out = 0  # cumulative session token counts (work done)
     ctx_used = 0            # prompt tokens of the latest model call = how full the context is (E-025)
@@ -4423,12 +4424,21 @@ def _chat():
             from app.core import try_app as try_mod
             _root = pathlib.Path(cfg["workspace"])
             _focus = chat.focus if chat.focus and chat._projects() else ""
-            _start = try_mod.entry(_root / _focus)
-            if _start is None:
-                _say("I can't tell how this project starts (no main.py, app.py, run.py, gui.py, __main__.py, "
+            _starts = try_mod.entries(_root / _focus)
+            if not _starts:
+                _say("I can't tell how this project starts (no main.py, app.py, a script with a `__main__` block, "
                      "package.json script or index.html" + (f" in `{_focus}`" if _focus else "") + "). Run it "
                      "yourself with `! <command>`, e.g. `! python my_app.py`.")
                 continue
+            _start = _starts[0]
+            _key = str(_root / _focus)
+            if _key in try_choice:  # E-218: the way you picked last time in this session
+                _start = next((s for s in _starts if s.label == try_choice[_key]), _start)
+            elif len(_starts) > 1 and session_mode != "auto":
+                _pick = ui.menu.choose(console, "This project starts more than one way. Which one?",
+                                       [(s.label, s.label) for s in _starts[:6]], default=_starts[0].label)
+                _start = next((s for s in _starts if s.label == _pick), _start)
+                try_choice[_key] = _start.label
             console.print(Text(f"  ▶ {_start.label}" + (f"  (in {_focus})" if _focus else ""), style="m.tool"))
             _w = try_mod.watch(_start, _root / _focus,
                                _root / ".codemitra" / "runs" / f"app-{time.strftime('%Y%m%d-%H%M%S')}.log")
