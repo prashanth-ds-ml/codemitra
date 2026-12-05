@@ -1041,7 +1041,8 @@ class ChatSession:
             return []
         try:
             return sorted(d.name for d in self.ws.root.iterdir() if d.is_dir() and not d.name.startswith((".", "_"))
-                          and d.name not in T._TEST_SKIP and d.name not in ("mitra-home", "codemitra-home"))
+                          and d.name not in T._TEST_SKIP and d.name not in T.SHARED_DIRS
+                          and d.name not in ("mitra-home", "codemitra-home"))
         except OSError:
             return []
 

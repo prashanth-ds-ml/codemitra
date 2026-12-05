@@ -787,35 +787,50 @@ def uncovered(root: Path, changed: list[str], max_depth: int = 4) -> list[str]:
 
 
 _PROJECT_MARKS = ("pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini", "conftest.py", "tests", "test")
+_CONFIG_MARKS = ("pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini")  # a project's own settings
+SHARED_DIRS = frozenset({"tests", "test", "specs"})  # folders at a folder of projects' top that are never a project
+
+
+def _sub_projects(root: Path) -> list[str]:
+    try:
+        return sorted(d.name for d in Path(root).iterdir() if d.is_dir() and not d.name.startswith((".", "_"))
+                      and d.name not in _TEST_SKIP and d.name not in SHARED_DIRS
+                      and any((d / m).exists() for m in _PROJECT_MARKS))
+    except OSError:
+        return []
 
 
 def is_multi_project(root: Path) -> bool:
-    """A folder of projects: the root has no project files of its own and at least one top-level folder does
-    (mitra-try: brick-breaker/tests). The snake game's snake/ and web/ are parts of one project, not projects."""
+    """A folder of projects: at least one top-level folder is a project (mitra-try: brick-breaker/tests) and the
+    root is not one itself. The snake game's snake/ and web/ are parts of one project, not projects.
+    E-208 (live 2026-12-04): a spec wrote `tests/test_ac1_readme.py` and `tests/conftest.py` at mitra-try's root;
+    that alone made the root "one project", the focus never switched on, and every test run collected brick-breaker
+    and neon_chomp together (their two `tests/test_game.py` clash), so 9 runs failed on another project. Only a
+    project's own settings file (pyproject.toml, pytest.ini, ...) makes the root one project now; loose tests at the
+    root do when at most one folder below is a project (a package with its own tests inside one project)."""
     root = Path(root)
-    if any((root / m).exists() for m in _PROJECT_MARKS):
+    if any((root / m).exists() for m in _CONFIG_MARKS):
         return False
-    try:
-        tops = [d for d in root.iterdir() if d.is_dir() and not d.name.startswith(".") and d.name not in _TEST_SKIP]
-    except OSError:
-        return False
-    return any(any((d / m).exists() for m in _PROJECT_MARKS) for d in tops)
+    subs = _sub_projects(root)
+    loose = any((root / m).exists() for m in ("conftest.py", "tests", "test"))
+    return len(subs) >= (2 if loose else 1)
 
 
 def project_dir(root: Path, path: str) -> str:
     """E-126 (live 2026-11-13): mitra-try holds two projects, brick-breaker/ and neon_chomp/. After CodeMitra wrote
     neon_chomp files, the tests that ran were brick-breaker's ("37 passed"), so broken code looked green. The project
-    a file belongs to: its top-level folder when the workspace root is not itself one project (no tests or project
-    files of its own at the top); '' when the root is the project."""
+    a file belongs to: its top-level folder when the workspace is a folder of projects; '' when the root is the
+    project, or the file is in a shared folder at the top (tests/, specs/) or at the top itself."""
     root = Path(root).resolve()
-    if any((root / m).exists() for m in _PROJECT_MARKS) or not is_multi_project(root):
+    if not is_multi_project(root):
         return ""
     try:
         p = (root / path).resolve()
         rel = (p if p.is_dir() else p.parent).relative_to(root)
     except (ValueError, OSError):
         return ""
-    return rel.parts[0] if rel.parts and (root / rel.parts[0]).is_dir() else ""
+    top = rel.parts[0] if rel.parts else ""
+    return top if top and top not in SHARED_DIRS and (root / top).is_dir() else ""
 
 
 def _has_pytest(python: str) -> bool:
@@ -1076,6 +1091,8 @@ def run_tests(ws: Workspace, command: str | None = None, extra: list[str] | None
     from app.core import proc as P
     from app.core.scrub import child_env
     env = child_env(PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
+    if folder:  # E-208: a project's tests may import it from the workspace root (`from calculator_app.engine ...`)
+        env["PYTHONPATH"] = os.pathsep.join(x for x in (env.get("PYTHONPATH", ""), str(ws.root)) if x)
     try:
         proc = P.run(args, cwd=cwd, capture_output=True, text=True, timeout=TEST_TIMEOUT_S,
                               encoding="utf-8", errors="replace", env=env)

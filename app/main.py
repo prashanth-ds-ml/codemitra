@@ -3660,7 +3660,8 @@ def _chat():
             console.print(Text("  writing the spec …", style="m.faint"))
             try:
                 text, problem = planner_mod.make_spec(local_llm, task, pack, feedback=feedback,
-                                                      previous=text if feedback else "")
+                                                      previous=text if feedback else "",
+                                                      root=pathlib.Path(cfg["workspace"]))
             except KeyboardInterrupt:
                 console.print(Text("  planning stopped", style="m.info"))
                 return {"outcome": "interrupted", "choice": "stopped", "rounds": rounds}
@@ -3745,6 +3746,13 @@ def _chat():
         from app.core import specs as specs_mod
         _, tasks = loop_mod.parse_plan(text)
         titles = {t.id: t.title for t in tasks}
+        # E-208: in a folder of projects the spec lives in one project folder: the chat works on it from now on,
+        # and the full tests after the steps are that project's, never every project's together
+        folder = planner_mod.spec_folder(text) if chat._projects() else ""
+        full_tests = f"python -m pytest -q {folder}" if folder else "python -m pytest -q"
+        if folder and folder != chat.focus:
+            chat.focus = folder
+            chat.rec.write("focus", turn=chat.turn_no, folder=folder, by="spec")
         console.print(Text(f"  ▶ building {len(tasks)} steps, one at a time (each with a fresh, small context) · "
                            "ctrl+c stops", style="m.tool"))
         record_dir = pathlib.Path(cfg["workspace"]) / ".codemitra" / "runs" / f"plan-{time.strftime('%Y%m%d-%H%M%S')}"
@@ -3758,7 +3766,7 @@ def _chat():
         results: dict = {}
         final = "not run"
         try:
-            out = loop_mod.run_plan(text, chat.ws, local_llm, full_test_command="python -m pytest -q",
+            out = loop_mod.run_plan(text, chat.ws, local_llm, full_test_command=full_tests,
                                     on_event=EventPrinter(console), record_dir=record_dir, num_ctx=num_ctx,
                                     git=False, harness=harness, record_ctx=_plan_ctx, fail_first=spec is not None)
             results, final = dict(out["tasks"]), out["final_tests"]
@@ -3777,7 +3785,7 @@ def _chat():
                     console.print(Text(f"  ▶ running {', '.join(t.id for t in again)} again with the library "
                                        "installed", style="m.tool"))
                     # their checks already failed before their work: no fail-first on the rerun
-                    out3 = loop_mod.run_plan(sub, chat.ws, local_llm, full_test_command="python -m pytest -q",
+                    out3 = loop_mod.run_plan(sub, chat.ws, local_llm, full_test_command=full_tests,
                                              on_event=EventPrinter(console), record_dir=record_dir, num_ctx=num_ctx,
                                              git=False, harness=harness, record_ctx={**_plan_ctx, "after_install": True})
                     results.update(out3["tasks"])
@@ -3798,7 +3806,7 @@ def _chat():
                     _, rtasks = loop_mod.parse_plan(retry)
                     titles.update({t.id: t.title for t in rtasks})
                     console.print(Markdown(retry[retry.find("### "):]))
-                    out2 = loop_mod.run_plan(retry, chat.ws, local_llm, full_test_command="python -m pytest -q",
+                    out2 = loop_mod.run_plan(retry, chat.ws, local_llm, full_test_command=full_tests,
                                              on_event=EventPrinter(console), record_dir=record_dir,
                                              num_ctx=num_ctx, git=False, harness=harness,
                                              record_ctx={**_plan_ctx, "replan": True},

@@ -131,6 +131,9 @@ def context_pack(root: Path, task: str) -> str:
         tree = []
     shown = tree[:MAX_TREE_LINES] + ([f"… {len(tree) - MAX_TREE_LINES} more"] if len(tree) > MAX_TREE_LINES else [])
     parts.append("## Files\n" + "\n".join(shown))
+    note = projects_note(Path(root))
+    if note:
+        parts.append(note)
     want = _words(task)
     scored = []
     for line in tree:
@@ -164,21 +167,82 @@ def extract(text: str) -> str:
     return text[start:].strip() + "\n"
 
 
-def make_spec(llm, task: str, pack: str, *, feedback: str = "", previous: str = "") -> tuple[str, str]:
+def projects_note(root: Path) -> str:
+    """E-208: in a folder of several projects, the spec's work goes inside ONE project folder (tests too). Said to
+    the planner here; `folder_problem` holds it to it."""
+    from app.core import tools as T
+    if not T.is_multi_project(Path(root)):
+        return ""
+    names = T._sub_projects(Path(root))
+    return ("## Projects\nThis folder holds several projects: " + ", ".join(f"{n}/" for n in names) + ". Put this "
+            "feature inside ONE project folder (the one it belongs to, or a new folder named for it): every path "
+            "starts with that folder, tests too, e.g. `<folder>/tests/test_ac1_<name>.py` checked by "
+            "`python -m pytest -q <folder>/tests/test_ac1_<name>.py`. Never write files at the top level or in a "
+            "top-level tests/ folder.")
+
+
+_PATH = re.compile(r"(?<![\w./\\-])([\w.-]+(?:[/\\][\w.-]+)*\.(?:py|md|txt|json|toml|cfg|ini|ya?ml|js|ts|html|css))\b")
+_PATH_LINE = re.compile(r"^\s*-\s*(?:Files|Done when)\s*:|·\s*check\s*:", re.I)
+
+
+def spec_paths(text: str) -> list[str]:
+    """The file paths a spec's tasks and checks name: in backticks on Files, Done when and check lines (a
+    criterion's own words, "README.md links ...", are not paths)."""
+    out = []
+    for line in (text or "").splitlines():
+        if _PATH_LINE.search(line):
+            for code in re.findall(r"`([^`]+)`", line):
+                out += [p.replace("\\", "/") for p in _PATH.findall(code)]
+    return out
+
+
+def spec_folder(text: str) -> str:
+    """The one top-level folder every path of the spec is in, or '' (paths at the top, or in several folders)."""
+    tops = {p.split("/")[0] if "/" in p else "" for p in spec_paths(text)}
+    return next(iter(tops)) if len(tops) == 1 else ""
+
+
+def folder_problem(text: str, root: Path | None) -> str:
+    """E-208: a spec in a folder of projects whose files are not all inside one project folder ('' when fine).
+    Its tests at the top made the whole folder look like one project, and every later test run collected every
+    project's tests."""
+    from app.core import tools as T
+    if root is None or not T.is_multi_project(Path(root)):
+        return ""
+    paths = spec_paths(text)
+    loose = sorted({p for p in paths if "/" not in p or p.split("/")[0] in T.SHARED_DIRS})
+    if loose:
+        return (f"this folder holds several projects, but {', '.join(loose[:3])} "
+                f"{'is' if len(loose) == 1 else 'are'} not inside a project folder: put every file, tests too, "
+                "under one project folder (e.g. `calculator/tests/test_ac1_x.py`)")
+    tops = sorted({p.split("/")[0] for p in paths})
+    if len(tops) > 1:
+        return f"the files are in {len(tops)} project folders ({', '.join(tops)}): keep this feature in one"
+    return ""
+
+
+def make_spec(llm, task: str, pack: str, *, feedback: str = "", previous: str = "",
+              root: Path | None = None) -> tuple[str, str]:
     """Stage 2.2: (spec text, problem). A feature spec (criteria with checks, needs, tasks in the runnable plan
-    format); one repair round when specs.check finds problems."""
+    format); one repair round when specs.check (or, in a folder of projects, folder_problem) finds problems."""
     from langchain_core.messages import HumanMessage, SystemMessage
     from app.core import specs
+
+    def problems(t: str) -> str:
+        _, p = specs.check(t)
+        where = folder_problem(t, root)
+        return "; ".join(x.rstrip(".") for x in (p, where) if x) + "." if (p or where) else ""
+
     ask = f"Request:\n{task}\n\nProject:\n{pack}"
     if previous:
         ask += f"\n\nYour previous spec:\n{previous}\n\nChange it like this: {feedback}"
     msgs = [SystemMessage(content=SPEC_PROMPT), HumanMessage(content=ask)]
     text = extract_spec(_invoke(llm, msgs))
-    _, problem = specs.check(text)
+    problem = problems(text)
     if problem:
         msgs += [HumanMessage(content=f"The spec cannot run: {problem} Write the whole spec again, fixed.")]
         text = extract_spec(_invoke(llm, msgs))
-        _, problem = specs.check(text)
+        problem = problems(text)
     return text, problem
 
 
