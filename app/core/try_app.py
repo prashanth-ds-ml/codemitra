@@ -159,3 +159,28 @@ def watch(start: Start, root: Path, log: Path, seconds: float = WATCH_S, opener=
     if code == 0 and not tb:
         return Watched("exited", f"`{start.label}` ran and ended normally (exit 0).", tail, str(log))
     return Watched("crashed", f"`{start.label}` failed (exit {code}):", tail, str(log), tb)
+
+
+@dataclass
+class Running:
+    """E-219: an app `/try` left running; its later errors (a Tkinter callback after a click) go to its log."""
+    log: Path
+    label: str
+    seen: int = 0   # bytes of the log already shown to the user
+
+
+def follow(w: Watched, label: str) -> Running | None:
+    if w.state != "running" or not w.log:
+        return None
+    log = Path(w.log)
+    return Running(log, label, log.stat().st_size if log.is_file() else 0)
+
+
+def new_traceback(run: Running) -> str:
+    """The last traceback the app wrote since the log was last read ('' = none); everything so far counts as seen."""
+    try:
+        data = run.log.read_bytes()
+    except OSError:
+        return ""
+    new, run.seen = data[run.seen:], len(data)
+    return last_traceback(new.decode("utf-8", errors="replace"))

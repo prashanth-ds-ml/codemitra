@@ -3424,6 +3424,7 @@ def _chat():
     typed_ahead = ""
     session_changes: list[list[dict]] = []  # one journal per turn, for /undo all
     try_choice: dict[str, str] = {}  # E-218: how /try starts each project, once picked
+    try_running = None  # E-219: the app /try left running; its later errors are read on your next message
     messages = [SystemMessage(content=system_prompt)]
     sess_in = sess_out = 0  # cumulative session token counts (work done)
     ctx_used = 0            # prompt tokens of the latest model call = how full the context is (E-025)
@@ -4150,6 +4151,21 @@ def _chat():
             _cmd_run(bang_command, folded=ui_state.folded)
             continue
 
+        if try_running is not None and not user_input.strip().startswith("/"):
+            from app.core import try_app as _late_mod
+            _late = _late_mod.new_traceback(try_running)
+            if _late:  # E-219: an error the running app printed after /try returned (a click in a GUI, a request)
+                console.print(Text(f"  ⚠ `{try_running.label}` printed an error since it started:", style="m.info"))
+                console.print(Text("\n".join(_late.splitlines()[-12:]), style="m.faint"))
+                if session_mode != "auto" and ui.menu.choose(
+                        console, "Fix it with the debug flow? (your message is the bug report)",
+                        [("yes", "Yes: reproduce it as a test, fix, run the tests"), ("no", "No: just answer my message")],
+                        default="yes") == "yes":
+                    _report = f"{user_input}\n\nRunning `{try_running.label}`, it printed:\n{_late}"
+                    if _debug_first(_report):
+                        continue
+                    user_input = _report  # the flow does not fit: the normal turn sees the error too
+
         # ── Slash commands ────────────────────────────────────────────────────
         user_input = _strip_sentence_dot(user_input)
         _git_cmd = intent_mod.quick_command(user_input)
@@ -4445,6 +4461,7 @@ def _chat():
             ai_reply = _w.text + (f"\n```\n{_w.output}\n```" if _w.output else "")
             _say(ai_reply)
             chat.note_request(user_input, "run", "try_app", _w.state)
+            try_running = try_mod.follow(_w, _start.label)
             messages.append(HumanMessage(content=user_input))
             messages.append(_AIMessage(content=ai_reply))
             if _w.traceback and session_mode != "auto" and ui.menu.choose(
