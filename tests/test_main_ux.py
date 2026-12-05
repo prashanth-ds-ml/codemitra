@@ -1017,6 +1017,6 @@ def test_fix_runs_the_core_loop(tmp_path, monkeypatch):
     monkeypatch.setattr("app.core.loop.solve", fake_solve)
     reply = main_mod._cmd_fix("pytest -q", str(tmp_path), object())
     assert seen["test"] == "pytest -q" and "pytest -q" in seen["task"]
-    assert reply.startswith("`pytest -q`: fixed.")
+    assert reply.startswith("`pytest -q`: fixed (loop).")
     from app import memory
     assert memory.load_last_change_set(str(tmp_path))["entries"][0]["path"].endswith("a.py")

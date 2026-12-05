@@ -5005,21 +5005,34 @@ def _cmd_fix(command: str, workspace: str, codegen_llm) -> str:
     if not command:
         return _build_fix_usage(_LAST_SHELL_COMMAND)
     _LAST_SHELL_COMMAND = command
+    from app.core import fix_flow as FF
+    from app.core import tools as T
     from app.core.cli import EventPrinter
     from app.core.loop import solve
-    from app.core.tools import Workspace
 
-    ws = Workspace(pathlib.Path(workspace), test_command=command, read_only=())
+    ws = T.Workspace(pathlib.Path(workspace), test_command=command, read_only=())
     ws.spill_dir = ws.root / ".codemitra" / "output"
     journal: list = []
     ws.journal = journal
-    res = solve(f"Make this command succeed: `{command}`. Find the cause of the failure and fix the code.",
-                ws, codegen_llm, on_event=EventPrinter(console),
-                record_path=ws.root / ".codemitra" / "runs" / time.strftime("fix-%Y%m%d-%H%M%S.jsonl"))
+    task = f"Make this command succeed: `{command}`. Find the cause of the failure and fix the code."
+    record = ws.root / ".codemitra" / "runs" / time.strftime("fix-%Y%m%d-%H%M%S.jsonl")
+    first = T.run_tests(ws)
+    if first.passed:
+        return f"`{command}` already passes ({first.summary}); nothing to fix."
+    fails = T.failures(first.raw)
+    # E-217: a failing pytest run that leads to project code takes the fix flow (D-096), as a pasted error does;
+    # any other failure (not pytest, a crash outside a test) takes the loop, as before
+    if fails and FF.locate(ws, fails):
+        console.print(Text("  → fix flow: the failing tests, the code they reach, fix, run again", style="m.faint"))
+        res = FF.fix(task, ws, codegen_llm, first=first, on_event=EventPrinter(console), record_path=record)
+        how = "fix flow"
+    else:
+        res = solve(task, ws, codegen_llm, on_event=EventPrinter(console), record_path=record)
+        how = "loop"
     if journal:
         memory.record_last_change_set(workspace, {"entries": journal})
     status = "fixed" if res.status == "passed" else f"not fixed ({res.status})"
-    return f"`{command}`: {status}. {res.summary}"
+    return f"`{command}`: {status} ({how}). {res.summary}"
 
 
 def _extract_command(request: str) -> str:
