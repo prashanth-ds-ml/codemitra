@@ -137,7 +137,7 @@ a skill is text only, nothing in it runs.
 |---|---|---|---|
 | 1 | **Role → MCP server lists are dead config.** `roles.MCP` and `chat.allowed_mcp` still exist and `/role` still says it switches MCP servers, but since D-101 the model gets no MCP tool | `/role` promises something that does nothing | **Fixed (E-216/F-211):** removed; `/role` switches model, tools and thinking. MCP by trigger stays I-44 |
 | 2 | **Two fix paths:** `/fix <cmd>` (the older free loop from a failing command) and the debug flow | which one a user gets depends on how they ask | **Fixed (E-217/F-212):** `/fix` takes the fix flow for failing pytest tests, the loop only for other failures |
-| 3 | **Loop vs flow never measured on your tasks** | the default (the loop) is not chosen by data | the D-095 run |
+| 3 | **Loop vs flow never measured on your tasks** | the default (the loop) is not chosen by data | **Tasks ready (2026-12-06):** 16 (Trip 3, Neon 3, Brick 10, EVALS). The run (each task with `--engine loop` and `--engine flow`) needs the GPU and your go: about 3 h (estimate: flow ~3 min, loop ~8 min a task), at most 16 h at the 30-min wall cap |
 | 4 | **Debug and fix flows: Python + pytest only;** `/try`: Python, npm, static HTML only | JS / other projects fall back to the loop | add only when a real project needs it |
 | 5 | **No UI check:** `/try` sees crashes and tracebacks, not a wrong screen (BEHAVIOUR's "deploy" path) | GUI bugs that print nothing are missed | Playwright (ROADMAP 4.3) for web apps |
 | 6 | **A GUI's later errors** (a Tkinter callback error after a click) go to the app log, not back to CodeMitra | you still paste them | read the `/try` log on the next turn, or paste as today |

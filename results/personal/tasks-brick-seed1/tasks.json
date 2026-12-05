@@ -1,0 +1,228 @@
+[
+  {
+    "id": "brick-57550175",
+    "project": "brick",
+    "split": "held_out",
+    "seed": 1,
+    "site": {
+      "file": "brick_breaker.py",
+      "line": 65,
+      "col": 34,
+      "old": "2",
+      "new": "3",
+      "function": "__init__",
+      "kind": "off_by_one"
+    },
+    "failing": [
+      "tests/test_game.py::TestBall::test_ball_initial_position"
+    ],
+    "hidden_files": [
+      "tests/test_game.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_ball_initial_position fails with:\n\nassert ball.x == SCREEN_WIDTH // 2\nE       assert 200 == (600 // 2)\nE        +  where 200 = <Ball Sprite(in 0 groups)>.y\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  },
+  {
+    "id": "brick-311a638c",
+    "project": "brick",
+    "split": "held_out",
+    "seed": 1,
+    "site": {
+      "file": "brick_breaker.py",
+      "line": 76,
+      "col": 35,
+      "old": "-",
+      "new": "+",
+      "function": "update",
+      "kind": "arithmetic"
+    },
+    "failing": [
+      "tests/test_game.py::TestCollisionDetection::test_ball_vs_paddle_collision"
+    ],
+    "hidden_files": [
+      "tests/test_game.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_ball_vs_paddle_collision fails with:\n\nE       AssertionError: Expected speed_y < 0 after paddle collision, got 4\nE       assert 4 < 0\nE        +  where 4 = <Ball Sprite(in 0 groups)>.speed_y\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  },
+  {
+    "id": "brick-a5bebf65",
+    "project": "brick",
+    "split": "learn",
+    "seed": 1,
+    "site": {
+      "file": "brick_breaker.py",
+      "line": 200,
+      "col": 57,
+      "old": "5",
+      "new": "6",
+      "function": "create_bricks",
+      "kind": "off_by_one"
+    },
+    "failing": [
+      "tests/test_game.py::TestCreateBricks::test_brick_colors"
+    ],
+    "hidden_files": [
+      "tests/test_game.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_brick_colors fails with:\n\nE           AttributeError: 'NoneType' object has no attribute 'color'\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  },
+  {
+    "id": "brick-42da5f55",
+    "project": "brick",
+    "split": "learn",
+    "seed": 1,
+    "site": {
+      "file": "brick_breaker.py",
+      "line": 76,
+      "col": 51,
+      "old": "-",
+      "new": "+",
+      "function": "update",
+      "kind": "arithmetic"
+    },
+    "failing": [
+      "tests/test_game.py::TestCollisionDetection::test_ball_vs_paddle_collision"
+    ],
+    "hidden_files": [
+      "tests/test_game.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_ball_vs_paddle_collision fails with:\n\nE       AssertionError: Expected speed_y < 0 after paddle collision, got 4\nE       assert 4 < 0\nE        +  where 4 = <Ball Sprite(in 0 groups)>.speed_y\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  },
+  {
+    "id": "brick-d4dc0082",
+    "project": "brick",
+    "split": "learn",
+    "seed": 1,
+    "site": {
+      "file": "brick_breaker.py",
+      "line": 141,
+      "col": 36,
+      "old": "-",
+      "new": "+",
+      "function": "update",
+      "kind": "arithmetic"
+    },
+    "failing": [
+      "tests/test_game.py::TestBall::test_ball_right_wall_collision",
+      "tests/test_game.py::TestCollisionDetection::test_ball_vs_wall_collision"
+    ],
+    "hidden_files": [
+      "tests/test_game.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_ball_right_wall_collision, test_ball_vs_wall_collision fails with:\n\nE       assert 4 < 0\nE        +  where 4 = <Ball Sprite(in 0 groups)>.speed_x\nE       assert 4 < 0\nE        +  where 4 = <Ball Sprite(in 0 groups)>.speed_x\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  },
+  {
+    "id": "brick-265c6e11",
+    "project": "brick",
+    "split": "held_out",
+    "seed": 1,
+    "site": {
+      "file": "brick_breaker.py",
+      "line": 48,
+      "col": 35,
+      "old": "-",
+      "new": "+",
+      "function": "__init__",
+      "kind": "arithmetic"
+    },
+    "failing": [
+      "tests/test_game.py::TestEdgeCases::test_slow_paddle_movement",
+      "tests/test_game.py::TestPaddle::test_paddle_initial_position",
+      "tests/test_game.py::TestPaddle::test_paddle_left_movement",
+      "tests/test_game.py::TestPaddle::test_paddle_position_after_movement",
+      "tests/test_game.py::TestPaddle::test_paddle_speed"
+    ],
+    "hidden_files": [
+      "tests/test_game.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_slow_paddle_movement, test_paddle_initial_position, test_paddle_left_movement fails with:\n\nE       assert 450 == 350\nE        +  where 450 = <Paddle Sprite(in 0 groups)>.x\nE       assert 443 < (800 // 2)\nE        +  where 443 = <Paddle Sprite(in 0 groups)>.x\nE       assert 443 < ((800 // 2) - (100 // 2))\nE        +  where 443 = <Paddle Sprite(in 0 groups)>.x\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  },
+  {
+    "id": "brick-0a144c3b",
+    "project": "brick",
+    "split": "learn",
+    "seed": 1,
+    "site": {
+      "file": "brick_breaker.py",
+      "line": 49,
+      "col": 31,
+      "old": "-",
+      "new": "+",
+      "function": "__init__",
+      "kind": "arithmetic"
+    },
+    "failing": [
+      "tests/test_game.py::TestPaddle::test_paddle_initial_y"
+    ],
+    "hidden_files": [
+      "tests/test_game.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_paddle_initial_y fails with:\n\nE       assert 630 == 570\nE        +  where 630 = <Paddle Sprite(in 0 groups)>.y\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  },
+  {
+    "id": "brick-3244473b",
+    "project": "brick",
+    "split": "learn",
+    "seed": 1,
+    "site": {
+      "file": "brick_breaker.py",
+      "line": 93,
+      "col": 35,
+      "old": "+",
+      "new": "-",
+      "function": "update",
+      "kind": "arithmetic"
+    },
+    "failing": [
+      "tests/test_game.py::TestEdgeCases::test_multiple_bricks_in_row"
+    ],
+    "hidden_files": [
+      "tests/test_game.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_multiple_bricks_in_row fails with:\n\nE           assert False == True\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  },
+  {
+    "id": "brick-fabfb8bb",
+    "project": "brick",
+    "split": "held_out",
+    "seed": 1,
+    "site": {
+      "file": "brick_breaker.py",
+      "line": 48,
+      "col": 33,
+      "old": "2",
+      "new": "3",
+      "function": "__init__",
+      "kind": "off_by_one"
+    },
+    "failing": [
+      "tests/test_game.py::TestPaddle::test_paddle_initial_position",
+      "tests/test_game.py::TestPaddle::test_paddle_right_movement"
+    ],
+    "hidden_files": [
+      "tests/test_game.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_paddle_initial_position, test_paddle_right_movement fails with:\n\nE       assert 216 == 350\nE        +  where 216 = <Paddle Sprite(in 0 groups)>.x\nE       assert 223 > ((800 // 2) - 100)\nE        +  where 223 = <Paddle Sprite(in 0 groups)>.x\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  },
+  {
+    "id": "brick-3c8e2e73",
+    "project": "brick",
+    "split": "learn",
+    "seed": 1,
+    "site": {
+      "file": "brick_breaker.py",
+      "line": 64,
+      "col": 33,
+      "old": "2",
+      "new": "3",
+      "function": "__init__",
+      "kind": "off_by_one"
+    },
+    "failing": [
+      "tests/test_game.py::TestBall::test_ball_initial_position"
+    ],
+    "hidden_files": [
+      "tests/test_game.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_ball_initial_position fails with:\n\nE       assert 266 == (800 // 2)\nE        +  where 266 = <Ball Sprite(in 0 groups)>.x\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  }
+]

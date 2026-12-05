@@ -1,0 +1,76 @@
+[
+  {
+    "id": "neon-d5dddb95",
+    "project": "neon",
+    "split": "learn",
+    "seed": 1,
+    "site": {
+      "file": "maze.py",
+      "line": 107,
+      "col": 35,
+      "old": "10",
+      "new": "11",
+      "function": "_load_maze",
+      "kind": "off_by_one"
+    },
+    "failing": [
+      "tests/test_game.py::TestLevelClear::test_level_clear_detection",
+      "tests/test_game.py::TestMaze::test_count_collectibles",
+      "tests/test_neon_chomp.py::TestLevelClear::test_level_clear_detection",
+      "tests/test_neon_chomp.py::TestMaze::test_count_collectibles"
+    ],
+    "hidden_files": [
+      "tests/test_game.py",
+      "tests/test_neon_chomp.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_level_clear_detection, test_count_collectibles, test_level_clear_detection fails with:\n\nE       assert 215 == 214\nE        +  where 215 = len({(0, 10), (1, 1), (1, 2), (1, 4), (1, 5), (1, 6), ...})\nE        +    where {(0, 10), (1, 1), (1, 2), (1, 4), (1, 5), (1, 6), ...} = <maze.Maze object at 0x000001F52E994990>.pellets\nE       assert False\nE        +  where False = is_cleared()\nE        +    where is_cleared = <maze.Maze object at 0x000001F52E906910>.is_cleared\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  },
+  {
+    "id": "neon-44b7453a",
+    "project": "neon",
+    "split": "held_out",
+    "seed": 1,
+    "site": {
+      "file": "entities.py",
+      "line": 172,
+      "col": 56,
+      "old": "4",
+      "new": "5",
+      "function": "__init__",
+      "kind": "off_by_one"
+    },
+    "failing": [
+      "tests/test_game.py::TestAI::test_orchid_targets_ahead",
+      "tests/test_neon_chomp.py::TestAI::test_orchid_targets_ahead"
+    ],
+    "hidden_files": [
+      "tests/test_game.py",
+      "tests/test_neon_chomp.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_orchid_targets_ahead, test_orchid_targets_ahead fails with:\n\nE       assert 1.0 < 0.1\nE        +  where 1.0 = abs((15 - (10.0 + 4)))\nE        +    where 15 = <entities.Drone object at 0x0000022CEABD6490>.target_x\nE        +    and   10.0 = <entities.Player object at 0x0000022CEABD6910>.x\nE       assert 1.0 < 0.1\nE        +  where 1.0 = abs((15 - (10.0 + 4)))\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  },
+  {
+    "id": "neon-923b4bf3",
+    "project": "neon",
+    "split": "learn",
+    "seed": 1,
+    "site": {
+      "file": "maze.py",
+      "line": 194,
+      "col": 49,
+      "old": "0",
+      "new": "1",
+      "function": "is_cleared",
+      "kind": "off_by_one"
+    },
+    "failing": [
+      "tests/test_game.py::TestLevelClear::test_level_clear_detection",
+      "tests/test_neon_chomp.py::TestLevelClear::test_level_clear_detection"
+    ],
+    "hidden_files": [
+      "tests/test_game.py",
+      "tests/test_neon_chomp.py"
+    ],
+    "prompt": "Something that used to work is now broken. A check named test_level_clear_detection, test_level_clear_detection fails with:\n\nE       assert False\nE        +  where False = is_cleared()\nE        +    where is_cleared = <maze.Maze object at 0x00000243BB301790>.is_cleared\nE       assert False\nE        +  where False = is_cleared()\nE        +    where is_cleared = <maze.Maze object at 0x00000243BB847710>.is_cleared\n\nFind the cause in the code and fix it. The tests that show it are not in the folder: write a test of your own that shows the bug first, then make it pass without breaking the other tests."
+  }
+]
