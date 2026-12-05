@@ -255,9 +255,11 @@ def repo_url(repo: str) -> str:
 
 
 def _git(args: list[str], cwd: Path | None = None) -> tuple[bool, str]:
+    from app.core import github as GH
+    net = args[:1] in (["push"], ["pull"], ["clone"], ["fetch"], ["ls-remote"])  # D-099: as your GitHub account
     try:
         p = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=GIT_TIMEOUT_S,
-                           encoding="utf-8", errors="replace")
+                           encoding="utf-8", errors="replace", env=GH._env(GH.token()) if net else None)
         return p.returncode == 0, (p.stdout + p.stderr).strip()
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, str(exc)

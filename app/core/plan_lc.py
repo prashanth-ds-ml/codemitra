@@ -68,7 +68,8 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
              on_event: Callable[[L.Event], None] | None = None, record_dir: Path | None = None,
              num_ctx: int = 65536, git: bool = True, rollback: bool = True, harness=None,
              record_ctx: dict | None = None, fail_first: bool = False, resume: bool = False,
-             fallback_llm=None, fallback_ctx: int = 0) -> dict:
+             fallback_llm=None, fallback_ctx: int = 0, min_ram_gb: float | None = None) -> dict:
+    """`min_ram_gb`: the RAM guard's floor (None = MIN_RUN_RAM_GB; 0 = you chose to go on anyway, E-214)."""
     emit = on_event or (lambda e: None)
     header, tasks = L.parse_plan(plan_text)
     if ws.journal is None:
@@ -86,8 +87,9 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
         task = tasks[idx]
         from app.core import engine_lc, runinfo
         free = runinfo.ram_free_gb()
-        if not engine_lc.is_remote(llm) and free is not None and free < MIN_RUN_RAM_GB:
-            raise PlanPaused(f"only {free} GB RAM is free on this machine (at least {MIN_RUN_RAM_GB:.0f} GB while a "
+        floor = MIN_RUN_RAM_GB if min_ram_gb is None else min_ram_gb
+        if not engine_lc.is_remote(llm) and free is not None and free < floor:
+            raise PlanPaused(f"only {free} GB RAM is free on this machine (at least {floor:.0f} GB while a "
                              f"model runs here); paused before {task.id}")
         results = dict(state.get("results") or {})
         kept = [tuple(x) for x in state.get("kept") or []]

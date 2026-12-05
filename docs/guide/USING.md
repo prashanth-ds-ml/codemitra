@@ -38,6 +38,9 @@ or Kaggle) and a memory check (**✓** fine; **⚠ / ✗** not enough free memor
 | `/model use <name>` · `/context 64k\|128k\|auto` | switch model or context size, live |
 | `/free` | close programs to make RAM room for the model (you tick which) |
 | `/undo` | undo CodeMitra's last changes |
+| `/try` | start your app the way it starts and watch it for errors (or say "run it", "open the app") |
+| `/push` · `/pull` | your commits to GitHub / new ones from it (or say "push it to github"); push asks first, never forces, pull only fast-forwards |
+| `/github` · `/github use <account>` | which GitHub account CodeMitra uses (checked with GitHub's MCP server); any account you are logged in to with `gh auth login` |
 | `/good` · `/bad <why>` | how the last answer was, with a reason |
 | `/copy` | the last answer to the clipboard |
 | `/kaggle start\|stop\|status` · `/kaggle use now\|when-needed\|never` | the free Kaggle GPU ([guide](KAGGLE.md)) |

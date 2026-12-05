@@ -1119,6 +1119,9 @@ _COMMAND_HELP = [
         ("/undo [all]",    "Undo CodeMitra's last change (all: every change this session)"),
         ("/copy",          "Copy CodeMitra's last answer (e.g. a drafted mail) to the clipboard"),
         ("/commit [msg]",  "Commit staged changes (--generate drafts the message); never pushes"),
+        ("/try",           "Start the app the way it starts, watch it for errors (\"run it\", \"open the app\")"),
+        ("/push · /pull",  "Push your commits to GitHub / pull new ones (asks first; never forces; pull fast-forwards)"),
+        ("/github [use <account>]", "Your GitHub account: who CodeMitra is signed in as (GitHub's MCP), switch it"),
         ("/review [staged]", "Review the current or staged diff for real problems"),
         ("/mcp",           "MCP servers: list, test, tools, add, remove, on/off, trust, import, call"),
         ("/skills",        "Skills: list, show <name>, add <folder or git URL>, remove, import claude"),
@@ -1981,6 +1984,60 @@ def _generate_commit_message(workspace: str, llm, *, staged: bool = True) -> str
         response = llm.invoke([HumanMessage(content=prompt)])
     msg = (response.content or "").strip()
     return msg if msg else None
+
+
+def _cmd_github(workspace: str, line: str, ask) -> str:
+    """D-099: `/github [use <account>]`, `/push`, `/pull`. Code only, no model call; push asks first."""
+    from app.core import github as GH
+    parts = line.split()
+    head = parts[0].lower()
+    if head == "/github":
+        if len(parts) >= 3 and parts[1].lower() == "use":
+            return GH.use(parts[2])
+        name = GH.account()
+        login, problem = GH.whoami(workspace)
+        lines = [f"**GitHub:** signed in as **{login}** (checked with GitHub's MCP server)" if login else
+                 f"**GitHub:** not connected: {problem}",
+                 f"Account setting: `{name or 'gh active account'}` · logged in with gh: "
+                 f"{', '.join(GH.accounts()) or 'none'}"]
+        if login and name and login.lower() != name.lower():
+            lines.append(f"⚠ the token signs in as {login}, not {name}")
+        st = GH.state(workspace, fetch=False)
+        if st.get("repo"):
+            lines.append(f"This project: `{st['branch'] or 'detached'}` → {st['url'] or 'no remote'}")
+        lines.append("Switch: `/github use <account>` · `/push` · `/pull` (or say \"push it to github\")")
+        return "\n\n".join(lines)
+    name = GH.account()
+    tok = GH.token(name)
+    if name and not tok:
+        return f"No gh login for `{name}` on this machine: run `gh auth login` in a terminal, or `/github use <account>`."
+    st = GH.state(workspace, tok)
+    if head == "/pull":
+        text, verdict = GH.pull_preview(st, name)
+        if verdict != "go":
+            return text
+        _, out = GH.pull(workspace, st, tok)
+        return f"{text}\n\n{out}"
+    text, verdict = GH.push_preview(st, name)
+    if verdict == "no_remote":
+        repo = pathlib.Path(workspace).resolve().name
+        if not ask(f"No remote yet. Create a private GitHub repository `{repo}`{GH._who(name)} and push to it?"):
+            return "Not pushed. (A remote of your own: `! git remote add origin <url>`, then `/push`.)"
+        url, problem = GH.create_repo(workspace, repo, True, approve=lambda *_: True)
+        if problem:
+            return f"Could not create the repository: {problem}"
+        ok, out = GH.git(workspace, ["remote", "add", "origin", url], timeout=30)
+        if not ok:
+            return f"Created {url}, but adding it as `origin` failed: {out}"
+        st = GH.state(workspace, tok)
+        text, verdict = GH.push_preview(st, name)
+    if verdict != "go":
+        return text
+    console.print(Markdown(text))
+    if not ask("Push now?"):
+        return "Not pushed."
+    _, out = GH.push(workspace, st, tok)
+    return out
 
 
 def _cmd_commit(workspace: str, llm, message: str | None = None, *, staged: bool = True, generate: bool = False) -> str:
@@ -3755,7 +3812,8 @@ def _chat():
             console.print(Text(f"  saved · `/run {rel} 4` builds it unattended", style="m.tool"))
             return {"outcome": "plan_saved", "choice": "save", "rounds": rounds, "feature": fid}
         done = _run_planned(task, text, path, spec=spec)
-        return {"outcome": "tests_passed" if done["ok"] else "tests_failed", "choice": "go", "rounds": rounds,
+        return {"outcome": "paused" if done.get("paused") else "tests_passed" if done["ok"] else "tests_failed",
+                "choice": "go", "rounds": rounds,
                 "steps_passed": done["passed"], "steps_total": done["total"], "feature": fid}
 
     def _offer_installs(spec=None, names=None, why: str = "The spec needs") -> list[str]:
@@ -3810,12 +3868,36 @@ def _chat():
         chat.ws.journal = []
         results: dict = {}
         final = "not run"
+        paused = ""
+
+        def _plan(plan_text: str, **kw) -> dict:
+            """E-214: a plan the RAM guard paused is yours to decide (go on anyway, make room, stop), never a failure
+            to re-plan. The guard counts the chat model's own memory, so in the chat it asks instead of stopping."""
+            nonlocal paused
+            kw = {"full_test_command": full_tests, "on_event": EventPrinter(console), "record_dir": record_dir,
+                  "num_ctx": num_ctx, "git": False, "harness": harness, **kw}
+            got = loop_mod.run_plan(plan_text, chat.ws, local_llm, **kw)
+            while got.get("paused"):
+                said = "stop" if session_mode == "auto" else ui.menu.choose(
+                    console, f"Paused before the next step: {got['paused']}. Most of that memory is the model itself; "
+                             "going on works but is slower.",
+                    [("anyway", "Go on anyway (slower)"), ("free", "Make room first (/free), then go on"),
+                     ("stop", "Stop here (nothing is half-done)")], default="anyway")
+                chat.rec.write("plan_paused", reason=got["paused"], choice=said or "stop", by="user")
+                if said == "free":
+                    _cmd_free(model, num_ctx, cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434")
+                    got = loop_mod.run_plan(plan_text, chat.ws, local_llm, **{**kw, "resume": True})
+                elif said == "anyway":
+                    got = loop_mod.run_plan(plan_text, chat.ws, local_llm, **{**kw, "resume": True, "min_ram_gb": 0.0})
+                else:
+                    paused = got["paused"]
+                    break
+            return got
+
         try:
-            out = loop_mod.run_plan(text, chat.ws, local_llm, full_test_command=full_tests,
-                                    on_event=EventPrinter(console), record_dir=record_dir, num_ctx=num_ctx,
-                                    git=False, harness=harness, record_ctx=_plan_ctx, fail_first=spec is not None)
+            out = _plan(text, record_ctx=_plan_ctx, fail_first=spec is not None)
             results, final = dict(out["tasks"]), out["final_tests"]
-            env = dict(out.get("needs_env") or {})
+            env = dict(out.get("needs_env") or {}) if not paused else {}
             if env:  # Stage 2.4 (E-152): a task stopped on a missing library: install it (your OK), run those again
                 still = _offer_installs(names=sorted(set(env.values())), why="A step needs")
                 ready = {tid for tid, mod in env.items() if mod not in still}
@@ -3830,20 +3912,22 @@ def _chat():
                     console.print(Text(f"  ▶ running {', '.join(t.id for t in again)} again with the library "
                                        "installed", style="m.tool"))
                     # their checks already failed before their work: no fail-first on the rerun
-                    out3 = loop_mod.run_plan(sub, chat.ws, local_llm, full_test_command=full_tests,
-                                             on_event=EventPrinter(console), record_dir=record_dir, num_ctx=num_ctx,
-                                             git=False, harness=harness, record_ctx={**_plan_ctx, "after_install": True})
+                    out3 = _plan(sub, record_ctx={**_plan_ctx, "after_install": True})
                     results.update(out3["tasks"])
                     final = out3["final_tests"]
                     env = dict(out3.get("needs_env") or {})
             failed = {tid: f"{r.get('tests', '')} · {str(r.get('summary', ''))[:300]}"
                       for tid, r in results.items() if r.get("status") not in ("passed", "needs_env")}
-            failed.update({t.id: "skipped: it needed a step that failed" for t in tasks
-                           if t.id not in results and not env})
+            if not paused:  # E-214: a paused plan's later steps were not skipped for a failure; they wait
+                failed.update({t.id: "skipped: it needed a step that failed" for t in tasks
+                               if t.id not in results and not env})
+            else:
+                console.print(Text(f"  ⏸ stopped before the next step ({paused}); nothing is half-done. Ask again "
+                                   "when there is room (`/free` helps).", style="m.info"))
             if env:
                 console.print(Text(f"  ⚠ still needs installing: {', '.join(sorted(set(env.values())))} "
                                    "(the steps that need it keep their work; `/run` the spec again after)", style="m.info"))
-            if failed:
+            if failed and not paused:  # E-214: no re-plan of a pause
                 console.print(Text(f"  ↻ {len(failed)} step(s) did not pass: re-planning them once, smaller …",
                                    style="m.info"))
                 retry = planner_mod.replan_failed(local_llm, text, failed)
@@ -3851,11 +3935,7 @@ def _chat():
                     _, rtasks = loop_mod.parse_plan(retry)
                     titles.update({t.id: t.title for t in rtasks})
                     console.print(Markdown(retry[retry.find("### "):]))
-                    out2 = loop_mod.run_plan(retry, chat.ws, local_llm, full_test_command=full_tests,
-                                             on_event=EventPrinter(console), record_dir=record_dir,
-                                             num_ctx=num_ctx, git=False, harness=harness,
-                                             record_ctx={**_plan_ctx, "replan": True},
-                                             fail_first=spec is not None)
+                    out2 = _plan(retry, record_ctx={**_plan_ctx, "replan": True}, fail_first=spec is not None)
                     results.update(out2["tasks"])
                     final = out2["final_tests"]
                 else:
@@ -3869,6 +3949,8 @@ def _chat():
         for tid, r in results.items():
             r["title"] = titles.get(tid, "")
         note = planner_mod.resume_note(task, path, results, final)
+        if paused:  # E-214: say why nothing (more) was built, not "tests failed"
+            note += f"\nPaused before the next step: {paused}. Nothing is half-done.\n"
         if spec is not None:
             # Stage 2.3: every criterion's own check once more after the build (a later task may have broken an
             # earlier one), and the "you check" ones asked: your answer is recorded, never assumed
@@ -3921,10 +4003,62 @@ def _chat():
         messages.append(_AIMessage(content="I planned this and built it step by step:\n" + note))
         ok = bool(results) and all(r.get("status") == "passed" for r in results.values())
         chat.turn_log.append({"no": len(chat.turn_log) + 1, "user": task[:300],
-                              "outcome": "tests_passed" if ok else "tests_failed",
+                              "outcome": "paused" if paused else "tests_passed" if ok else "tests_failed",
                               "files": [e["path"] for e in journal]})
         return {"ok": ok, "passed": sum(1 for r in results.values() if r.get("status") == "passed"),
-                "total": len(results)}
+                "total": len(results), "paused": paused}
+
+    def _debug_first(task: str) -> bool:
+        """D-100: a reported bug goes through the debug flow (reproduce as a test, fix flow, a fresh full run decides).
+        True when the flow handled the turn; False when it does not fit (a normal turn runs, as before)."""
+        from app.core import debug_flow as dbg_mod
+        from app.core import tools as tools_mod
+        root = pathlib.Path(cfg["workspace"])
+        focus = chat.focus if chat.focus and chat._projects() else ""
+        ws = tools_mod.Workspace(root=root / focus, test_command=chat.ws.test_command, python=chat.ws.python,
+                                 pythonpath=str(root) if focus else "", journal=[])
+        if not dbg_mod.is_python_project(ws):
+            return False
+        t0 = time.monotonic()
+        console.print(Text("  → debug flow: reproduce it as a test, fix, run the tests (done only when they pass)",
+                           style="m.faint"))
+        record = root / ".codemitra" / "runs" / f"debug-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
+        record.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            result, test, why = dbg_mod.debug(task, ws, local_llm, num_ctx=num_ctx, on_event=EventPrinter(console),
+                                              record_path=record)
+        except KeyboardInterrupt:
+            result, test, why = None, "", ""
+            console.print(Text("  stopped: `/undo` takes back what changed", style="m.info"))
+            if not ws.journal:
+                return True
+        if ws.journal:
+            memory.record_last_change_set(cfg["workspace"], {"entries": list(ws.journal)})
+            session_changes.append(list(ws.journal))
+        if result is None and why:
+            console.print(Text(f"  debug flow: {why}; working on it the usual way", style="m.info"))
+            chat.rec.write("debug_flow", outcome="did_not_fit", why=why, by="code")
+            return False
+        if result is None:
+            return True
+        where = f"{focus}/" if focus else ""
+        changed = ", ".join(f"`{where}{c}`" for c in result.changed) or "nothing"
+        if result.status == "passed":
+            note = (f"✓ **Fixed and checked:** {result.summary}\n\nChanged: {changed}"
+                    + (f"\n\nThe bug is reproduced by `{where}{test}`, which now passes and stays as a regression test."
+                       if test else ""))
+        else:
+            note = (f"**Not fixed yet ({result.status}):** {result.summary}\n\nChanged: {changed}"
+                    + (f"\n\n`{where}{test}` reproduces the bug and still fails." if test else "")
+                    + " `/undo` takes back these changes.")
+        console.print(Markdown(note))
+        from langchain_core.messages import AIMessage as _AIMessage
+        messages.append(HumanMessage(content=task))
+        messages.append(_AIMessage(content=note))
+        chat.note_request(task, "small", "debug_flow", "tests_passed" if result.status == "passed" else "tests_failed",
+                          seconds=time.monotonic() - t0, flow_status=result.status, repro=test,
+                          changed=list(result.changed))
+        return True
 
     if _kaggle_died_turns is not None:
         _kaggle_report("the Kaggle GPU ended while CodeMitra was closed", turns=_kaggle_died_turns, summarize=False,
@@ -4031,6 +4165,10 @@ def _chat():
 
         # ── Slash commands ────────────────────────────────────────────────────
         user_input = _strip_sentence_dot(user_input)
+        _git_cmd = intent_mod.quick_command(user_input)
+        if _git_cmd:  # D-099 / D-100: "push it to github", "undo that", "run it": one command, done by code
+            console.print(Text(f"  → {_git_cmd}", style="m.faint"))
+            user_input = _git_cmd
         cmd = user_input.strip().lower()
         force_kind = ""  # D-065 P3: /plan <task> plans first, /do <task> skips planning
         if cmd.startswith("/plan ") and not cmd.startswith(("/plan template", "/plan check", "/plan help")):
@@ -4121,7 +4259,8 @@ def _chat():
             continue
 
         if cmd.startswith("/test"):
-            target = user_input.strip()[5:].strip() or "pytest"
+            target = user_input.strip()[5:].strip() or (  # D-100: in a folder of projects, the one you work on
+                f"python -m pytest -q {chat.focus}" if chat.focus and chat._projects() else "pytest")
             ai_reply = _cmd_test(target, cfg["workspace"])
             memory.append_activity(cfg["workspace"], user_input, ai_reply)
             memory.update_context(cfg["workspace"], user_input)
@@ -4292,8 +4431,45 @@ def _chat():
             memory.update_context(cfg["workspace"], user_input)
             continue
 
+        if cmd == "/try":  # D-100: start the app, watch it, say what happened; an error can go to the debug flow
+            from langchain_core.messages import AIMessage as _AIMessage
+
+            from app.core import try_app as try_mod
+            _root = pathlib.Path(cfg["workspace"])
+            _focus = chat.focus if chat.focus and chat._projects() else ""
+            _start = try_mod.entry(_root / _focus)
+            if _start is None:
+                _say("I can't tell how this project starts (no main.py, app.py, run.py, gui.py, __main__.py, "
+                     "package.json script or index.html" + (f" in `{_focus}`" if _focus else "") + "). Run it "
+                     "yourself with `! <command>`, e.g. `! python my_app.py`.")
+                continue
+            console.print(Text(f"  ▶ {_start.label}" + (f"  (in {_focus})" if _focus else ""), style="m.tool"))
+            _w = try_mod.watch(_start, _root / _focus,
+                               _root / ".codemitra" / "runs" / f"app-{time.strftime('%Y%m%d-%H%M%S')}.log")
+            ai_reply = _w.text + (f"\n```\n{_w.output}\n```" if _w.output else "")
+            _say(ai_reply)
+            chat.note_request(user_input, "run", "try_app", _w.state)
+            messages.append(HumanMessage(content=user_input))
+            messages.append(_AIMessage(content=ai_reply))
+            if _w.traceback and session_mode != "auto" and ui.menu.choose(
+                    console, "It printed an error. Fix it with the debug flow?",
+                    [("yes", "Yes: reproduce it as a test, fix, run the tests"), ("no", "No")],
+                    default="yes") == "yes":
+                if not _debug_first(f"Running `{_start.label}` fails:\n{_w.traceback}"):
+                    _say("The debug flow does not fit this project: describe the error and I'll work on it.")
+            continue
+
+        if cmd in ("/push", "/pull") or cmd == "/github" or cmd.startswith("/github "):
+            ai_reply = _cmd_github(cfg["workspace"], user_input.strip(),
+                                   ask=lambda q: ui.menu.choose(console, q, [("yes", "Yes"), ("no", "No")],
+                                                                default="no") == "yes")
+            _say(ai_reply)
+            chat.note_request(user_input, "git", cmd.split()[0].lstrip("/"), "answered")
+            memory.append_activity(cfg["workspace"], user_input, ai_reply)
+            continue
+
         if cmd.startswith("/fix"):
-            fix_command = _extract_fix_command(user_input, last_command=_LAST_SHELL_COMMAND)
+            fix_command =_extract_fix_command(user_input, last_command=_LAST_SHELL_COMMAND)
             ai_reply = _cmd_fix(fix_command or "", cfg["workspace"], codegen_llm)
             _say(ai_reply)
             memory.append_activity(cfg["workspace"], user_input, ai_reply)
@@ -4592,6 +4768,10 @@ def _chat():
             chat.note_request(user_input, "big", "plan_first", _plan_info.pop("outcome", "plan_cancelled"),
                               seconds=time.monotonic() - _t_plan, **_plan_info)
             continue
+
+        from app.core import debug_flow as _dbg_mod
+        if not force_kind and _dbg_mod.wants(user_input, request_kind) and _debug_first(user_input):
+            continue  # D-100: a reported bug: reproduced, fixed and checked by the debug flow
 
         _before_turn = len(messages)  # Stage 2.1: a turn handed to the planner is taken back out of the history
         messages.append(HumanMessage(content=user_input))

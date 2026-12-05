@@ -146,3 +146,19 @@ def test_the_session_rating_is_recorded(tmp_path):
     s.rate_session(9)  # out of range: ignored
     rows = [r for r in _rows(s) if r["kind"] == "session_rating"]
     assert len(rows) == 1 and rows[0]["stars"] == 4
+
+
+def test_the_planners_turn_for_a_handed_off_request_is_not_a_rephrase(tmp_path):
+    """E-215 (live 2026-12-05, mitra-try turns 4->5, 14->15, 16->17, 19->20): the chat hands a big request to the
+    planner, whose turn records the same words; the detector read the pair as you asking again."""
+    hooks = fake_hooks()[0]
+    hooks.planner = True
+    s = C.ChatSession(workspace=tmp_path, llm=Heard(AIMessage(content="unused")), hooks=hooks)
+    ask = "once try html application, plant and implement"
+    s.request_kind = "big"
+    res = s.phased([SystemMessage(content=C.PHASED_PROMPT), HumanMessage(content=ask)])
+    assert res.plan_goal == ask
+    s.note_request(ask, "big", "plan_first", "tests_passed")
+    assert _signals(s) == []
+    s.note_request(ask, "big", "plan_first", "tests_passed")   # asked again by you afterwards: still a rephrase
+    assert [x[0] for x in _signals(s)] == ["rephrase"]

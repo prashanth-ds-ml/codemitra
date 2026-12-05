@@ -15,6 +15,17 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
   takes the suggestion, q stops).
 - **Your config:** `auto_improve = false` in `~/.config/codemitra/codemitra.toml` (set before D-098 reached
   stable; harmless after it).
+- **E-211 (shipped, 92557c7):** CodeMitra starts without internet (the Kaggle check says so in one line).
+- **D-099 push and pull (E-212, E-213):** `/push`, `/pull`, `/github [use <account>]`; "push it to github" works
+  too. One account for GitHub's official MCP server and for git (gh's active account kprashanth-ai could not
+  push). Push asks first and never forces; pull only fast-forwards. No remote: offers a new private repo (MCP).
+- **E-214, E-215 fixed:** a plan paused on low RAM now asks (go on anyway / make room / stop) instead of showing
+  as failed and re-planning; the planner hand-off no longer makes fake "rephrase" signals.
+- **D-100 flows:** a reported bug is reproduced as one test, fixed by the fix flow and checked by a fresh run;
+  `/try` ("run it") starts the app and watches it, an error goes to the debug flow; "undo that", "run the
+  tests" are commands.
+- **Next:** use it live on a real bug (the calculator); the 4 fake rephrase signals from today stay in the review
+  queue: mark them skip.
 - **Next, on your go:** review the 40 signals, then one `improve --chat` round on what you marked learn.
 
 **2026-12-04 (night): reviewed before daily use.** A code review of D-096 and D-097 found 18 real bugs (E-206, E-207), all fixed with a regression test each (F-201, F-202). The biggest: a failed fix-flow attempt stayed on disk (now taken back unless fewer tests fail), any failing test sent any task to the fix flow (now only a task that asks for a fix), and the chat's guard cut long reasoning. From here: the user uses CodeMitra daily, Claude watches `~/.codemitra/data/runs/` and fixes root causes only.

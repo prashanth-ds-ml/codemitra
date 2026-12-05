@@ -374,7 +374,7 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
              on_event: Callable[[Event], None] | None = None, record_dir: Path | None = None,
              num_ctx: int = 65536, git: bool = True, rollback: bool = True, harness=None,
              record_ctx: dict | None = None, fail_first: bool = False, resume: bool = False,
-             fallback_llm=None, fallback_ctx: int = 0) -> dict:
+             fallback_llm=None, fallback_ctx: int = 0, min_ram_gb: float | None = None) -> dict:
     """For each task: implement until its 'Done when' command passes; then run the full tests.
     `fail_first` (Stage 2.2, E-151): run each task's check before the task; one that already passes tests nothing
     about it, so the task is not built (status "check_passes") and the plan goes back to be fixed. A spec build
@@ -384,4 +384,5 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
     return _lc("plan_lc").run_plan(plan_text, ws, llm, full_test_command=full_test_command, max_steps=max_steps,
                                    on_event=on_event, record_dir=record_dir, num_ctx=num_ctx, git=git,
                                    rollback=rollback, harness=harness, record_ctx=record_ctx, fail_first=fail_first,
-                                   resume=resume, fallback_llm=fallback_llm, fallback_ctx=fallback_ctx)
+                                   resume=resume, fallback_llm=fallback_llm, fallback_ctx=fallback_ctx,
+                                   min_ram_gb=min_ram_gb)

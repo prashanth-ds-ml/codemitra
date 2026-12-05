@@ -150,6 +150,47 @@ def terminal_command(text: str) -> str:
     return t if m else ""
 
 
+_GIT_FILLER = (r"it|this|that|them|everything|all|my|our|the|latest|code|changes|commits|work|now|to|from|into|"
+               r"github|git ?hub|origin|remote|repo|repository|main|master|branch|please|up|down|again|new|recent")
+_GIT_ASK = re.compile(r"^(?:please\s+|pls\s+|can you\s+|could you\s+|now\s+|ok\s+|okay\s+|lets?\s+|let'?s\s+)*(?:git\s+)?"
+                      r"(push|pull)\b((?:\s+(?:" + _GIT_FILLER + r"))*)\s*(?:please)?[.!?]*$", re.I)
+
+
+def git_command(text: str) -> str:
+    """D-099: "push it to github", "pull the latest" → "/push" / "/pull"; anything more ("push the button…") → ''."""
+    m = _GIT_ASK.match(" ".join((text or "").strip().split()))
+    return f"/{m.group(1).lower()}" if m else ""
+
+
+_POLITE = r"^(?:please\s+|pls\s+|can you\s+|could you\s+|now\s+|ok\s+|okay\s+|lets?\s+|let'?s\s+|just\s+)*"
+_UNDO = re.compile(_POLITE + r"(undo|revert|roll ?back|take (?:it|that|this|those|them) back)\b((?:\s+(?:it|that|this|"
+                   r"those|these|them|the|last|latest|change|changes|edit|edits|you|just|made|did|please|now|"
+                   r"everything|all|of|your|what|again))*)\s*(?:please)?[.!?]*$", re.I)
+_TESTS = re.compile(_POLITE + r"(?:run|rerun|check)\s+(?:the\s+|all\s+(?:the\s+)?|my\s+)?tests?(?:\s+(?:again|now|please))*"
+                    r"[.!?]*$", re.I)
+_TRY = re.compile(_POLITE + r"(?:run|start|launch|open|try|test)\s+(?:it|this|that|the\s+app|the\s+application|"
+                  r"the\s+program|the\s+game|the\s+gui|the\s+ui|the\s+site|the\s+website|the\s+server|the\s+project|"
+                  r"the\s+calculator|my\s+app|our\s+app|it\s+out|the\s+code)(?:\s+(?:again|now|please|for\s+me))*"
+                  r"[.!?]*$", re.I)
+
+
+def quick_command(text: str) -> str:
+    """D-099 / D-100: a plain request that is one command, run by code with no model call: push / pull, undo
+    ("undo that", "revert everything" = /undo all), the tests ("run the tests" = /test), starting the app ("run it",
+    "open the app" = /try). Anything more specific stays a request for the model."""
+    t = " ".join((text or "").strip().split())
+    if git_command(t):
+        return git_command(t)
+    m = _UNDO.match(t)
+    if m:
+        return "/undo all" if re.search(r"\b(everything|all)\b", m.group(2) or "", re.I) else "/undo"
+    if _TESTS.match(t):
+        return "/test"
+    if _TRY.match(t):
+        return "/try"
+    return ""
+
+
 def is_pasted_spec(raw: str) -> bool:
     """E-125 (live 2026-11-13): a pasted Neon Chomp PRD (300+ lines, Markdown headings) was sorted as writing because
     it names "prd". A long pasted document with several headings, whose first line does not ask to write, rewrite or

@@ -851,6 +851,7 @@ class ChatSession:
         self.path = "loop"          # which path ran it: loop | plan_first | resume_brief (more in later steps)
         self.thinking: bool | None = None  # the model's thinking setting for this role (None = model default)
         self._prev_user_full = ""   # the last request in full, to notice when you ask the same thing again
+        self._handed_off = ""       # E-215: the request this turn handed to the planner (its turn is not a new ask)
         self.focus = ""             # E-126: the project folder this conversation works on (several in one folder)
         self._last_answer_text = ""  # D-079: the last answer and whether it worked on files, for the next verdict
         self._last_did_work = False
@@ -1018,10 +1019,14 @@ class ChatSession:
     def _new_turn(self, user: str) -> None:
         """Count a turn; if you asked the same thing again, the turn before gets a rephrase signal."""
         self.turn_no += 1
-        rephrased = bool(self._prev_user_full and SIG.is_rephrase(self._prev_user_full, str(user)))
+        handed, self._handed_off = self._handed_off, ""
+        # E-215: the planner's turn for a request the chat just handed it is the same ask, not you asking again
+        same_ask = bool(handed) and " ".join(handed.split()) == " ".join(str(user).split())
+        rephrased = bool(not same_ask and self._prev_user_full
+                         and SIG.is_rephrase(self._prev_user_full, str(user)))
         if rephrased:
             self.signal("rephrase", of_turn=self.turn_no - 1)
-        elif self.turn_no > 1:  # D-079: the next message is the verdict on the last answer, with no extra work
+        elif self.turn_no > 1 and not same_ask:  # D-079: the next message is the verdict on the last answer, with no extra work
             said = SIG.implicit_label(self._last_answer_text, str(user), self._last_did_work)
             if said is None and is_go_ahead(str(user)) and offered_phase(self._last_answer_text):
                 said = ("happy", "said yes to the offer")
@@ -1371,6 +1376,7 @@ class ChatSession:
             # "build a pac-man game with tests" the decide picked look_at_code, never propose_plan, and both ran as
             # one long turn (8-9 min, false done / failing tests). The rules sorted both as "big": that decides
             res.plan_goal = user
+            self._handed_off = str(user)
             self.deciding = False
             self.rec.write("phase", turn=self.turn_no, step=0, name="propose_plan", to_planner=True, by="kind")
             return res
@@ -1430,6 +1436,7 @@ class ChatSession:
             # time, each checked), not a chat-text plan whose "yes" starts one long free-form turn (E-125 / E-126)
             args = self.phase_request.get("args") or {}
             res.plan_goal = user  # the planner gets your whole request, not the model's one-line summary of it
+            self._handed_off = str(user)
             res.text = ""
             self.rec.write("phase", turn=self.turn_no, step=res.steps, name="propose_plan", to_planner=True,
                            goal=str(args.get("goal") or args.get("what") or "")[:300])

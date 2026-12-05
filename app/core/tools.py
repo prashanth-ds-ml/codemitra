@@ -46,6 +46,7 @@ class Workspace:
     before_read_outside: object = None
     allowed_outside: set = field(default_factory=set)  # folders the user allowed this session (asked once each)
     python: str = ""  # E-132: the Python its tests use when the caller knows it (the benchmark's own)
+    pythonpath: str = ""  # D-100: a folder its tests import from too (the workspace root of a project in it)
 
     def __post_init__(self):
         self.root = Path(self.root).resolve()
@@ -1091,8 +1092,9 @@ def run_tests(ws: Workspace, command: str | None = None, extra: list[str] | None
     from app.core import proc as P
     from app.core.scrub import child_env
     env = child_env(PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
-    if folder:  # E-208: a project's tests may import it from the workspace root (`from calculator_app.engine ...`)
-        env["PYTHONPATH"] = os.pathsep.join(x for x in (env.get("PYTHONPATH", ""), str(ws.root)) if x)
+    if folder or ws.pythonpath:  # E-208: a project's tests may import it from the workspace root (`from calculator_app.engine ...`)
+        env["PYTHONPATH"] = os.pathsep.join(x for x in (env.get("PYTHONPATH", ""), str(ws.root) if folder else "",
+                                                        ws.pythonpath) if x)
     try:
         proc = P.run(args, cwd=cwd, capture_output=True, text=True, timeout=TEST_TIMEOUT_S,
                               encoding="utf-8", errors="replace", env=env)
