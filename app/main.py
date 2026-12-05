@@ -514,14 +514,18 @@ def cmd_harness(
     history = sorted((active.parent / "harness" / "history").glob("*-v*.toml"))
     if action == "revert":
         match = [p for p in history if p.stem.endswith(f"-v{version}")]
-        if not match:
+        if not match and version != 0:
             console.print(f"[m.err]No saved version {version}. `codemitra harness` lists them.[/m.err]")
             raise typer.Exit(1)
-        old = H.load(match[-1])
+        # E-210: v0 (nothing learned) is never written to history, but it is the undo after the first kept rule
+        old = H.load(match[-1]) if match else H.Harness()
         current = H.load()
         old.version = current.version  # save() makes it the next version number
         H.save(old, f"revert to v{version}")
-        console.print(f"Reverted to the rules of v{version} (saved as v{current.version + 1}).")
+        from app.core import signal_review as SR
+        back = SR.reopen_after(version)  # D-098: their evidence can teach a better rule
+        console.print(f"Reverted to the rules of v{version} (saved as v{current.version + 1})."
+                      + (f" {back} signal(s) the removed rules learned from are learnable again." if back else ""))
         return
     h = H.load()
     console.print(Text(f"Harness v{h.version} · {h.source}", style="m.tool"))
@@ -803,9 +807,14 @@ def cmd_improve(
     arch: str = typer.Option("phased", "--arch", help="With --chat: the architecture scored (as `codemitra score`)."),
     remote: bool = typer.Option(False, "--remote", help="With --chat: run on the remote GPU in use (Kaggle)."),
     ctx: int = typer.Option(0, "--ctx", help="With --chat: context size (0 = your setting)."),
+    review: bool = typer.Option(False, "--review", help="With --chat: only review the new signals (learn / bug / "
+                                "skip); no model, no round (D-098)."),
 ) -> None:
     """Self-improve: a local model proposes one settings change; the benchmark (or with --chat, the score) decides."""
     if chat:
+        if review:
+            _review_signals()
+            return
         _improve_chat(model, arch, remote, ctx, rounds, min_gain, dry_run)
         return
     import json as _json
@@ -860,8 +869,48 @@ def cmd_improve(
     raise typer.Exit(0 if entry.get("result") in ("kept", "dropped", "dry_run", "skipped") else 1)
 
 
+def _review_signals(files=None, ask=None) -> dict:
+    """D-098: you mark each new signal learn / bug / skip before CodeMitra may learn from it. Only "learn" becomes
+    evidence; "bug" is CodeMitra's code (fixed in code, never learned from); quit leaves the rest for next time.
+    Returns how many got each answer. `ask(prompt, default)` is for tests; default: typer.prompt."""
+    from app.core import dashboard as D
+    from app.core import signal_review as SR
+
+    files = D.run_files() if files is None else files
+    ask = ask or (lambda q, d: typer.prompt(q, default=d))
+    new = SR.unreviewed(files)
+    done = {"learn": 0, "bug": 0, "skip": 0, "left": 0}
+    if not new:
+        console.print(Text("  no new signals to review", style="m.faint"))
+        return done
+    console.print(Text(f"  {len(new)} new signal(s) to review, newest first. learn = a manner a rule can fix · "
+                       "bug = CodeMitra's code (fixed in code, never learned from) · skip = not a real problem · "
+                       "quit = the rest wait", style="m.tool"))
+    words = {"l": "learn", "b": "bug", "s": "skip", "q": "quit"}
+    for i, c in enumerate(new, 1):
+        console.print(Text(f"\n── {i}/{len(new)} " + SR.describe(c), style="m.text"))
+        while True:
+            said = str(ask("learn / bug / skip / quit", SR.suggest(c)) or "").strip().lower()[:1]
+            if said in words:
+                break
+        if words[said] == "quit":
+            done["left"] = len(new) - i + 1
+            break
+        SR.mark([c["key"]], words[said], signal=c["signal"], you=c["you"][:120])
+        done[words[said]] += 1
+    console.print(Text(f"\n  reviewed: {done['learn']} learn · {done['bug']} bug · {done['skip']} skip"
+                       + (f" · {done['left']} left for next time" if done["left"] else ""), style="m.tool"))
+    if done["bug"]:
+        console.print(Text("  the bug ones are work for a code fix (a Claude Code session or `codemitra coach`), "
+                           f"never for a rule: {SR.state_path()}", style="m.faint"))
+    return done
+
+
 def _improve_chat(model: str, arch: str, remote: bool, ctx: int, rounds: int, min_gain: int, dry_run: bool) -> None:
-    """`codemitra improve --chat`: rounds of propose a rule -> score both -> keep or drop (improve_chat.py)."""
+    """`codemitra improve --chat`: review the new signals (D-098), then rounds of propose a rule -> score both ->
+    keep or drop (improve_chat.py). It learns only from the signals you marked learn."""
+    if sys.stdin.isatty():
+        _review_signals()
     from app.core import dashboard as D
     from app.core import harness as H
     from app.core import improve_chat as IC
@@ -2343,11 +2392,10 @@ def _header_extras(cfg: dict, harness) -> tuple[str, str, str]:
 
 
 def _learning_notices(harness) -> None:
-    """D-075, at start: what CodeMitra learned since you last saw it (with the undo), a round still running in the
-    background, and the coach reminder. Quiet when there is nothing to say."""
+    """D-075, at start: what CodeMitra learned since you last saw it (with the undo) and the coach reminder. Quiet
+    when there is nothing to say. (D-098: no round runs in the background any more.)"""
     from app.core import coach as coach_mod
     from app.core import harness as H
-    from app.core import improve_chat as IC
     from app.core import store as st
     seen_file = H.home() / "harness" / "seen.json"
     try:
@@ -2361,9 +2409,6 @@ def _learning_notices(harness) -> None:
                                style="m.tool"))
         seen_file.parent.mkdir(parents=True, exist_ok=True)
         seen_file.write_text(json.dumps({"version": harness.version}), encoding="utf-8")
-        if IC.auto_running():
-            console.print(Text("  ✻ a learning round is still running in the background (the GPU is busy)",
-                               style="m.faint"))
         line = coach_mod.reminder(st.stored_files())
         if line:
             console.print(Text("  ✻ " + line, style="m.faint"))
@@ -3937,18 +3982,15 @@ def _chat():
                     pass
                 except Exception as _exc:  # noqa: BLE001 - memory must never block leaving
                     console.print(Text(f"  could not save the threads: {str(_exc)[:120]}", style="m.faint"))
-            if architecture == "phased" and cfg.get("auto_improve", True):  # D-075 layer 1 by itself
-                try:
-                    from app.core import improve_chat as _IC
-                    from app.core import store as _st
-                    _files = sorted(set(_st.stored_files()) | {chat.rec.path})
-                    _due, _why = _IC.auto_due(_files)
-                    if _due:
-                        _log = _IC.start_auto(pathlib.Path(cfg["workspace"]), remote=bool(remote_mod.active()))
-                        console.print(Text(f"  ✻ learning in the background ({_why}): one `codemitra improve --chat` "
-                                           f"round, ~20 min on the GPU · log: {_log}", style="m.tool"))
-                except Exception as _exc:  # noqa: BLE001 - learning must never block leaving
-                    console.print(Text(f"  could not start learning: {str(_exc)[:120]}", style="m.faint"))
+            try:  # D-098: CodeMitra never starts learning by itself; it says what waits for your review
+                from app.core import signal_review as _SR
+                from app.core import store as _st
+                _n = len(_SR.unreviewed(sorted(set(_st.stored_files()) | {chat.rec.path})))
+                if _n:
+                    console.print(Text(f"  ✻ {_n} signal(s) wait for your review before CodeMitra learns from them: "
+                                       "`codemitra improve --chat --review`", style="m.faint"))
+            except Exception:  # noqa: BLE001 - a notice must never block leaving
+                pass
             if chat.turn_no >= SESSION_RATING_MIN_TURNS:  # D-079: one key for the whole session, never required
                 console.print(Text("  rate this session 1–5 (any other key skips)", style="m.faint"))
                 _stars = ui.keys.one_key("12345")

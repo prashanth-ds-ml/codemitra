@@ -35,7 +35,7 @@ REPEATS = 3             # runs per arm of every case that changed (must-have 7; 
 JUDGE_TEMPERATURE = 0.0  # the judge runs at temperature 0 so both arms see the same model behaviour
 MAX_FAILURES = 12
 MAX_SIGNALS = 12
-EVIDENCE_SIGNALS = ("rephrase", "interrupt", "undo", "unhappy")  # D-079: unhappy = your next message
+EVIDENCE_SIGNALS = ("rephrase", "interrupt", "undo", "unhappy")  # D-079; signal_review.DETECTED keeps the list
 
 PROPOSER_PROMPT = """You improve a local assistant's conversation behaviour by adding ONE short rule to its
 instructions, never by changing its code. You get its instructions, cases it failed (what the user said and why the
@@ -97,40 +97,16 @@ def _rows(path: Path) -> list[dict]:
 
 
 def conversation_signals(files: list[Path], limit: int = MAX_SIGNALS) -> list[dict]:
-    """Your /bad marks and quiet signals, newest first, each with the turn it was about: what you said, what CodeMitra
-    answered, your note, and (for a rephrase) what you said next."""
-    from app.core import cases as cases_mod
-    held_out = cases_mod.held_out_texts()  # D-078 step 6: turns kept as "real" cases are never evidence
-    found = []
-    for f in files:
-        for rows in cases_mod._sessions(_rows(f)):  # E-120: turn numbers restart in every session of a file
-            said = {r.get("turn"): str(r.get("user", "")) for r in rows if r.get("kind") == "turn_start"}
-            answered = {r.get("turn"): str(r.get("text", "")) for r in rows if r.get("kind") == "turn_end"}
-            for r in rows:
-                kind = r.get("kind")
-                if kind == "feedback" and r.get("verdict") == "bad":
-                    name = "bad"
-                elif kind == "signal" and r.get("signal") in EVIDENCE_SIGNALS:
-                    name = r["signal"]
-                else:
-                    continue
-                turn = r.get("of_turn")
-                you = said.get(turn, "")
-                if not you or you.startswith("/") or " ".join(you.split()) in held_out:
-                    continue
-                found.append({"t": float(r.get("t") or 0), "signal": name, "you": you[:300],
-                              "mitra": answered.get(turn, "")[:300],
-                              "note": str(r.get("note") or r.get("why") or "")[:300],
-                              "next": said.get(turn + 1, "")[:300] if isinstance(turn, int)
-                              and name in ("rephrase", "unhappy") else ""})
-    found.sort(key=lambda x: -x["t"])
-    unique, seen = [], set()
-    for s in found:  # one conversation can be in its project and in the store: count it once
-        key = (round(s["t"], 3), s["signal"], s["you"])
-        if key not in seen:
-            seen.add(key)
-            unique.append(s)
-    return unique[:limit]
+    """Every /bad and detected signal (rephrase, interrupt, undo, unhappy), newest first, each with the turn it was
+    about. These are CANDIDATES: a round learns only from the ones you reviewed as "learn" (D-098, `learnable`)."""
+    from app.core import signal_review as SR
+    return SR.candidates(files)[:limit]
+
+
+def learnable(files: list[Path], limit: int = MAX_SIGNALS) -> list[dict]:
+    """D-098: what a round learns from: the signals you marked "learn" in the review, not used by a kept rule yet."""
+    from app.core import signal_review as SR
+    return SR.learnable(files, limit)
 
 
 def evidence_text(failures: list[dict], signals: list[dict]) -> str:
@@ -431,76 +407,6 @@ def drop_queued(text: str) -> None:
     _write_queue([r for r in queued_rules() if r["text"] != text])
 
 
-# ── layer 1 by itself: a round in the background when you leave the chat (D-075) ───────────────────────────────
-
-AUTO_MIN_SIGNALS = 3
-
-
-def last_round_t() -> float:
-    """When the last chat round ran (attempts.jsonl; older entries only have "date")."""
-    best = 0.0
-    for a in I.attempts():
-        if a.get("kind") != "chat":
-            continue
-        t = a.get("t")
-        if not t:
-            try:
-                t = time.mktime(time.strptime(a.get("date", ""), "%Y-%m-%d %H:%M"))
-            except ValueError:
-                t = 0
-        best = max(best, float(t))
-    return best
-
-
-def auto_due(files: list[Path]) -> tuple[bool, str]:
-    """(run a round now?, why): 3+ new signals since the last round, or a queued rule; never two at once."""
-    if auto_running():
-        return False, "a round is already running"
-    if queued_rules():
-        return True, f"{len(queued_rules())} queued rule(s) from the coach"
-    since = last_round_t()
-    new = [s for s in conversation_signals(files, limit=1000) if s["t"] > since]
-    if len(new) >= AUTO_MIN_SIGNALS:
-        return True, f"{len(new)} new signals since the last round"
-    return False, f"{len(new)} new signal(s), a round starts at {AUTO_MIN_SIGNALS}"
-
-
-def _lock() -> Path:
-    return H.home() / "harness" / "auto.lock"
-
-
-def auto_running() -> bool:
-    try:
-        pid = int(_lock().read_text(encoding="utf-8").split()[0])
-    except (OSError, ValueError, IndexError):
-        return False
-    try:
-        import psutil
-        return psutil.pid_exists(pid)
-    except ImportError:
-        return False
-
-
-def start_auto(workspace: Path, *, remote: bool = False, popen=None) -> Path:
-    """Start `codemitra improve --chat` in the background (it outlives the chat); returns its log file."""
-    import subprocess
-    import sys
-
-    log = H.home() / "harness" / "auto" / (time.strftime("%Y%m%d-%H%M%S") + ".log")
-    log.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [sys.executable, "-m", "app.main", "improve", "--chat", "--rounds", "1"] + (["--remote"] if remote else [])
-    flags = 0
-    if sys.platform == "win32":
-        flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
-    with log.open("w", encoding="utf-8") as out:
-        p = (popen or subprocess.Popen)(cmd, cwd=str(workspace), stdout=out, stderr=subprocess.STDOUT,
-                                        stdin=subprocess.DEVNULL, creationflags=flags,
-                                        env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"})
-    _lock().parent.mkdir(parents=True, exist_ok=True)
-    _lock().write_text(f"{p.pid} {time.time():.0f}", encoding="utf-8")
-    return log
-
-
 def improve_chat(*, proposer, make_runner: Callable[[H.Harness, Path], S.Runner], model: str, arch: str,
                  score_row: dict | None, files: list[Path], instructions: Callable[[H.Harness], str],
                  min_gain: int = MIN_GAIN, dry_run: bool = False, cwd: Path | None = None, run_score=S.run,
@@ -508,7 +414,7 @@ def improve_chat(*, proposer, make_runner: Callable[[H.Harness, Path], S.Runner]
     """One round. Returns the logged entry; entry["next_row"] is the judge row of the harness now active (the
     evidence for a next round)."""
     current = H.load()
-    failures, signals = score_failures(score_row), conversation_signals(files)
+    failures, signals = score_failures(score_row), learnable(files)
     entry = {"t": time.time(), "date": time.strftime("%Y-%m-%d %H:%M"), "kind": "chat",
              "harness_version": current.version, "builder": model,
              "proposer": getattr(proposer, "model", "") or model, "arch": arch, "source": "mitra",
@@ -522,8 +428,9 @@ def improve_chat(*, proposer, make_runner: Callable[[H.Harness, Path], S.Runner]
         say(f"Testing a queued rule from the {entry['source']}: {queued['text']}")
     elif not failures and not signals:
         entry.update(result="skipped", reason="no failed cases and no signals: nothing to learn from")
-        say("Nothing to learn from: no failed score cases and no /bad or rephrase signals. Run `codemitra score --quick` "
-            "first, or mark wrong answers with /bad <why> in the chat.")
+        say("Nothing to learn from: no failed score cases and no signals you marked \"learn\". Review new signals "
+            "with `codemitra improve --chat --review`, run `codemitra score --quick`, or mark wrong answers with "
+            "/bad <why> in the chat.")
         return entry
     else:
         from app.core import coach as CO
@@ -587,6 +494,10 @@ def improve_chat(*, proposer, make_runner: Callable[[H.Harness, Path], S.Runner]
             saved = H.load().rules  # the text as the harness keeps it (cut to fit, if it was long)
             note_kept(saved[-1] if saved else change.text,
                       detail.get("targeted_gains") or detail.get("gains") or [], stats)
+        if signals and not queued:  # D-098: each reviewed signal teaches one kept rule; a revert reopens it
+            from app.core import signal_review as SR
+            SR.mark_used([x["key"] for x in signals], current.version + 1, change.describe())
+            entry["used_signals"] = [x["key"] for x in signals]
     if retire:
         entry["retired"] = retire
         entry["new_version"] = retire_rules(retire, say) or entry.get("new_version")

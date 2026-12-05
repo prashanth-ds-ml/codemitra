@@ -215,7 +215,7 @@ schedule) is open: it needs your choice of when, since a round holds the GPU for
 are thin so far (25 run files, 3 `/bad`, no rephrase signals): until they grow, the score's failures carry most of
 the evidence. `/bad <why>` after a wrong answer is the most useful signal you can give.
 
-## 13. The two layers (D-075, 2026-11-11)
+## 13. The two layers (D-075, 2026-11-11) · layer 1's "at exit, by itself" replaced by D-098 (§16)
 
 | | Layer 1: CodeMitra by itself | Layer 2: the coach (Claude) |
 |---|---|---|
@@ -314,3 +314,25 @@ it. A gain in solved tasks that costs much more tokens or time is reported as a 
 | 2. Replay set | failures → cases, in the existing fair test, with cost per case | 1-2 days |
 | 3. Proof baseline | live report (I-33) + held-out exam generation 0 (I-31), both with tokens and time | 1-2 days + Kaggle hours |
 | 4. Learning rounds | generations 1, 2, 3 ... with the curve; coach only when stuck | ongoing |
+
+## 16. Learn only from reviewed evidence (D-098, 2026-12-05)
+
+**What happened:** at exit a background round took the newest 12 signals of all time, reviewed by nobody, and
+proposed "when the user says 'why dont', act without asking". Its new evidence all came from one session broken by a
+CodeMitra bug (E-208, other projects' tests). A rule cannot fix code, and the score gate cannot catch a wrong rule
+whose situation is not in the score set: the gate checks the output; nothing checked the input.
+
+**Why a person reviews, not a filter:** of the 10 real "unhappy" signals, 8 are on turns with no failed tool: the
+frustration shows a turn after the cause. The detectors are guesses ("why dont you create a new folder" was a
+suggestion). Research on self-improving agents says the same: lessons written from unverified outcomes store errors
+as rules, and gating what goes into memory is the guard.
+
+| Step | What |
+|---|---|
+| Record | unchanged: /bad, +/-, and the detectors (rephrase, interrupt, undo, unhappy) |
+| Review | `codemitra improve --chat --review` (or the start of `improve --chat`): each new signal with its turn and the failures around it; you mark learn / bug / skip |
+| Learn | a round reads only learn (plus the score's failed cases); one round only when you run it |
+| Use once | a kept rule marks its signals used (with its version); a dropped rule leaves them |
+| Undo | `codemitra harness revert <v>` reopens the signals of the rules it takes back |
+| Bugs | "bug" signals are work for a code fix (Claude Code session or the coach), listed in `~/.codemitra/harness/signal_review.json` |
+

@@ -4,6 +4,19 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-05: live-use fixes from the calculator session, and learning only from reviewed evidence (D-098).**
+- **E-208 (shipped to stable, 87059fa):** a spec wrote its tests at mitra-try's root, so every test run collected all
+  projects and failed on brick-breaker / neon_chomp. Now a folder of projects is decided by its subfolders, a spec
+  keeps its files in one project folder, the chat focuses it, and a project's tests also find root-style imports.
+- **D-098 (E-209, E-210):** CodeMitra never starts learning by itself (the exit round had proposed a rule from the
+  E-208 bug's symptoms). `codemitra improve --chat` first reviews each new signal (learn / bug / skip, with the
+  failures around it); a round learns only from learn, uses each once, and a revert reopens them. `harness revert 0`
+  works. Your 40 existing signals start as new: the first `improve --chat --review` goes through them once (Enter
+  takes the suggestion, q stops).
+- **Your config:** `auto_improve = false` in `~/.config/codemitra/codemitra.toml` (set before D-098 reached
+  stable; harmless after it).
+- **Next, on your go:** review the 40 signals, then one `improve --chat` round on what you marked learn.
+
 **2026-12-04 (night): reviewed before daily use.** A code review of D-096 and D-097 found 18 real bugs (E-206, E-207), all fixed with a regression test each (F-201, F-202). The biggest: a failed fix-flow attempt stayed on disk (now taken back unless fewer tests fail), any failing test sent any task to the fix flow (now only a task that asks for a fix), and the chat's guard cut long reasoning. From here: the user uses CodeMitra daily, Claude watches `~/.codemitra/data/runs/` and fixes root causes only.
 
 **2026-12-04 (late): the comparison's partial and pending items built (D-097).**

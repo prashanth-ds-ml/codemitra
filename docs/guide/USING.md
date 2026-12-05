@@ -86,7 +86,11 @@ Your **next message** tells CodeMitra how the last answer went, and it records t
 *"did you do that?"*, a pasted error → it went wrong; *"thanks"*, *"works"*, a yes to its offer → it went right.
 Anything else is not counted. **+** / **-** says it in one key; once in a while, after a change, a dim *"worked?"* line
 reminds you (just keep typing to skip). At `exit` after a few turns: *"rate this session 1-5"* (any other key skips).
-CodeMitra's learning round uses these to improve.
+These are only candidates: CodeMitra learns from a signal after **you** review it. `codemitra improve --chat
+--review` shows each new one (what you said, what it answered, any failed tools or tests around it) and you mark it
+**learn** (a manner a rule can fix), **bug** (CodeMitra's code: fixed in code, never learned from) or **skip** (not a
+real problem). `codemitra improve --chat` starts with that review, then runs one learning round on what you marked
+learn; it never starts by itself. At `exit`, a dim line says how many signals wait for your review.
 
 ## Your notes
 - `~/.codemitra/me.md`: your name, role, mail signature, tone, stack. Read every turn.

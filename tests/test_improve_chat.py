@@ -155,7 +155,10 @@ def test_signals_from_your_conversations_are_evidence(tmp_path):
     text = IC.evidence_text([], sigs)
     assert 'the user said "good what about you"' in text and "I did not ask about work" in text
     p = Proposer(_rule("In small talk, never bring up the project."))
-    entry = _run(p, Scores(), None, files=[rec], dry_run=True)        # signals alone are enough to start
+    assert _run(p, Scores(), None, files=[rec], dry_run=True)["result"] == "skipped"   # D-098: not reviewed yet
+    from app.core import signal_review as SR
+    SR.mark([sigs[0]["key"]], "learn")
+    entry = _run(p, Scores(), None, files=[rec], dry_run=True)        # reviewed signals alone are enough to start
     assert entry["result"] == "dry_run" and entry["evidence"] == {"score": "", "failed_cases": 0, "signals": 1}
 
 

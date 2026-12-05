@@ -137,7 +137,7 @@ def test_guidance_that_did_not_help_twice_is_closed(tmp_path):
     assert CO.open_guidance() == [] and CO._guidance_rows()[0]["status"] == "did_not_help"
 
 
-# ── layer 1 by itself ────────────────────────────────────────────────────────────────────────────────────────────
+# ── layer 1: the coach's queue (D-098: rounds start only when you run them) ────────────────────────────────────────────────────────────────────────────────────────────
 
 def test_a_queued_coach_rule_is_tested_before_asking_the_proposer():
     IC.queue_rules([{"text": "When the user asks to find information, search first.", "why": "1"}])
@@ -147,33 +147,3 @@ def test_a_queued_coach_rule_is_tested_before_asking_the_proposer():
     assert entry["result"] == "kept" and entry["source"] == "coach" and p.seen == []
     assert H.load().rules == ["When the user asks to find information, search first."]
     assert IC.queued_rules() == []                                          # taken off the queue either way
-
-
-def test_a_round_starts_by_itself_at_3_new_signals_or_a_queued_rule(tmp_path):
-    rec = _record(tmp_path / "chat-1.jsonl", [(f"try {i}", "x", [{"kind": "signal", "signal": "rephrase"}])
-                                              for i in range(2)])
-    due, why = IC.auto_due([rec])
-    assert not due and "2 new signal(s)" in why
-    rec3 = _record(tmp_path / "chat-1.jsonl", [(f"try {i}", "x", [{"kind": "signal", "signal": "rephrase"}])
-                                               for i in range(3)])
-    assert IC.auto_due([rec3, rec3]) == (True, "3 new signals since the last round")   # the same file twice: once
-    I.log_attempt({"kind": "chat", "t": time.time(), "result": "dropped"})
-    assert not IC.auto_due([rec3])[0]                                       # all older than the last round
-    IC.queue_rules([{"text": "Ask one short question back.", "why": "x"}])
-    assert IC.auto_due([rec3]) == (True, "1 queued rule(s) from the coach")
-
-
-def test_the_background_round_is_started_once_and_logged(tmp_path, monkeypatch):
-    started = []
-
-    class P:
-        pid = 4242
-
-        def __init__(self, cmd, **kw):
-            started.append((cmd, kw["cwd"]))
-
-    log = IC.start_auto(tmp_path, popen=P)
-    assert started[0][0][-4:] == ["improve", "--chat", "--rounds", "1"] and started[0][1] == str(tmp_path)
-    assert log.parent.name == "auto" and (H.home() / "harness" / "auto.lock").read_text().startswith("4242 ")
-    monkeypatch.setattr("psutil.pid_exists", lambda pid: pid == 4242)
-    assert IC.auto_running() and IC.auto_due([]) == (False, "a round is already running")
