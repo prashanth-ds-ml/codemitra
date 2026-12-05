@@ -71,13 +71,36 @@ def save_state(data: dict) -> None:
     f.write_text(json.dumps(data, indent=1), encoding="utf-8")
 
 
+OFFLINE = "Kaggle cannot be reached (no internet?)"
+
+
+def _unreachable(exc: BaseException) -> bool:
+    """E-211: the network is not there (no Wi-Fi: DNS fails; refused; timed out), as opposed to Kaggle answering
+    with an error (an HTTPError such as 404 is an answer: callers like run_status read it)."""
+    try:
+        import requests
+        if isinstance(exc, requests.exceptions.HTTPError):
+            return False
+        if isinstance(exc, (requests.exceptions.ConnectionError, requests.exceptions.Timeout)):
+            return True
+    except ImportError:
+        pass
+    import socket
+    return isinstance(exc, (socket.gaierror, ConnectionError, TimeoutError))
+
+
 def _timed(fn, *args, timeout: float = API_TIMEOUT_S, **kw):
-    """Every Kaggle API call gets a timeout (CLAUDE.md non-negotiable)."""
+    """Every Kaggle API call gets a timeout (CLAUDE.md non-negotiable), and no network is a KaggleError saying so:
+    E-211 (live 2026-12-05) a start without Wi-Fi crashed CodeMitra in the optional Kaggle check."""
     pool = ThreadPoolExecutor(max_workers=1)
     try:
         return pool.submit(fn, *args, **kw).result(timeout=timeout)
     except FutureTimeout as exc:
         raise KaggleError(f"Kaggle did not answer within {timeout:.0f} s; try again in a minute.") from exc
+    except Exception as exc:
+        if _unreachable(exc):
+            raise KaggleError(OFFLINE) from exc
+        raise
     finally:
         pool.shutdown(wait=False)
 
@@ -596,9 +619,16 @@ def readiness(api_factory=None) -> dict:
         q = quota(api)
     except KaggleError as exc:
         text = str(exc)
-        out["problem"] = ("the Kaggle key does not work any more: make a new one (kaggle.com → Settings → API) and "
-                          "`/kaggle setup <token>`") if "API key" in text or "Generate New Token" in text else \
-            f"Kaggle did not answer ({text[:120]}); this machine for now"
+        if text == OFFLINE:
+            out["problem"] = f"{OFFLINE}: working on this machine"
+        elif "API key" in text or "Generate New Token" in text:
+            out["problem"] = ("the Kaggle key does not work any more: make a new one (kaggle.com → Settings → API) "
+                              "and `/kaggle setup <token>`")
+        else:
+            out["problem"] = f"Kaggle did not answer ({text[:120]}); this machine for now"
+        return out
+    except Exception as exc:  # noqa: BLE001 - E-211: a check that cannot tell is a problem line, never a crash
+        out["problem"] = f"Kaggle could not be checked ({type(exc).__name__}: {str(exc)[:100]}); this machine for now"
         return out
     out.update(left_h=q["left_h"], total_h=q["total_h"], refresh=q["refresh"])
     if not q["total_h"]:

@@ -3929,7 +3929,10 @@ def _chat():
     if _kaggle_died_turns is not None:
         _kaggle_report("the Kaggle GPU ended while CodeMitra was closed", turns=_kaggle_died_turns, summarize=False,
                        startup=True)
-    _kaggle_at_start()
+    try:
+        _kaggle_at_start()
+    except Exception as _exc:  # noqa: BLE001 - E-211: CodeMitra is local-first; an optional check never stops the start
+        _say_line(f"☁ Kaggle check failed ({type(_exc).__name__}); working on this machine", "m.faint")
     _learning_notices(harness)
 
     while True:
