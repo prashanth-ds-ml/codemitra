@@ -4,6 +4,15 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-06 (later): the 9 gaps in FLOWS_AND_TOOLS §8, fixed at the root one by one** (user: "investigate all the
+gaps at root level and fix all of them 1 by 1"). E-216 dead role MCP config removed · E-217 `/fix <cmd>` takes the
+fix flow for failing pytest tests · E-218 `/try` finds how the real mitra-try apps start (it missed 4 of 6) ·
+E-219 a running app's later errors come back on the next message · E-220 web pages checked in a headless browser
+(found a real one: calculator.html loads backend.py as a script) · E-221 context estimates follow the measured
+points and the start takes the largest context that fits free memory · E-222 Kaggle starts keep stage timings.
+**Waiting for your go:** the loop-vs-flow run (16 tasks ready, ~3 h GPU, gap 3) and the Kaggle cache (live runs, gap
+8). Playwright for the page check: `uv tool install` with `--with playwright` (the `ui` extra).
+
 **2026-12-06: ROADMAP 4.1 first half done (D-101).** The model's `mcp_find` / `mcp_call` are gone: sent on every call, never called (0 in 432 session files); ~144 fewer tokens per chat call. `/mcp` and the GitHub commands are unchanged. Next (decided, D-095): the personal-task run, loop vs flows, on your go.
 - **Docs:** [FLOWS_AND_TOOLS.md](FLOWS_AND_TOOLS.md) is the one page for what is built: every path a message takes,
   the fixed flows (quick commands, /try, plan first + step runner, debug, fix, build, learning, night), the loops and
