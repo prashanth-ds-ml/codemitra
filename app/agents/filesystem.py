@@ -34,8 +34,6 @@ _DEFAULT_TOOLS: set[str] = {
     "git_commit",
     "create_markdown_file",
     "update_markdown_file",
-    "mcp_find",
-    "mcp_call",
 }
 
 # Tools that modify or destroy existing content — require user confirmation.
@@ -732,42 +730,6 @@ def undo_last_change_set(workspace: str) -> str:
 
 # ─── MCP tools (D-028): the model sees two small tools, not every server's tool list ──
 
-def _mcp_workspace() -> str:
-    return str(_guard.workspace or pathlib.Path.cwd())
-
-
-@tool
-def mcp_find(query: str) -> str:
-    """Find tools on connected MCP servers (git history, GitHub, library docs, code review, file search).
-    Describe what you need in a few words; returns server, tool name, what it does and its arguments."""
-    try:
-        return mcp_registry.format_search(_mcp_workspace(), mcp_registry.search_tools(_mcp_workspace(), query))
-    except Exception as exc:  # noqa: BLE001 - shown to the model
-        return f"✗ mcp_find failed: {exc}"
-
-
-@tool
-def mcp_call(server: str, tool: str, arguments: dict | str | None = None) -> str:
-    """Call one MCP tool found with mcp_find. `arguments` is a JSON object of the tool's arguments."""
-    if isinstance(arguments, str):
-        try:
-            arguments = json.loads(arguments) if arguments.strip() else {}
-        except json.JSONDecodeError as exc:
-            return f"✗ arguments must be a JSON object: {exc}"
-    if arguments is not None and not isinstance(arguments, dict):
-        return "✗ arguments must be a JSON object"
-
-    def approve(_spec, tool_name: str, args: dict) -> bool:
-        if _guard.confirm_fn is None:
-            return False
-        return bool(_guard.confirm_fn("mcp_call", {"server": server, "tool": tool_name, "arguments": args}))
-
-    result = mcp_registry.call_tool(_mcp_workspace(), server, tool, arguments or {}, approve=approve)
-    return result.text
-
-
-
-
 # ─── All tools (unfiltered) ───────────────────────────────────────────────────
 
 _ALL_TOOLS = [
@@ -788,8 +750,6 @@ _ALL_TOOLS = [
     git_commit,
     create_markdown_file,
     update_markdown_file,
-    mcp_find,
-    mcp_call,
 ]
 
 

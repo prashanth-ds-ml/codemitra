@@ -4,6 +4,8 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-06: ROADMAP 4.1 first half done (D-101).** The model's `mcp_find` / `mcp_call` are gone: sent on every call, never called (0 in 432 session files); ~144 fewer tokens per chat call. `/mcp` and the GitHub commands are unchanged. Next (decided, D-095): the personal-task run, loop vs flows, on your go.
+
 **2026-12-05: live-use fixes from the calculator session, and learning only from reviewed evidence (D-098).**
 - **E-208 (shipped to stable, 87059fa):** a spec wrote its tests at mitra-try's root, so every test run collected all
   projects and failed on brick-breaker / neon_chomp. Now a folder of projects is decided by its subfolders, a spec

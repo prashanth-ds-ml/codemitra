@@ -76,8 +76,7 @@ def hooks(answers, shown, steps=None):
         return answers.pop(0)
 
     h = C.Hooks(stream=stream, show=lambda n, a, o, ok: shown.append((n, ok, o)), confirm=lambda *a: True,
-                run_shell=lambda c: ("", True), web_search=lambda q: "", fetch_url=lambda u: "",
-                mcp_find=lambda q: "", mcp_call=lambda s, t, a: "", confirm_write=confirm_write)
+                run_shell=lambda c: ("", True), web_search=lambda q: "", fetch_url=lambda u: "", confirm_write=confirm_write)
     return h, asked
 
 

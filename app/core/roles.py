@@ -40,16 +40,15 @@ WHY = {
 
 # Tools per role (only tools that exist today; planned ones join as they are built, PHASES_AND_ROLES.md).
 _READ = ("list_files", "read_file", "search", "use_skill")  # use_skill: read-only (E-134)
-_MCP = ("mcp_find", "mcp_call")
 TOOLS: dict[str, tuple[str, ...] | None] = {
     "chat": None,  # everything
-    "planner": _READ + ("web_search", "fetch_url") + _MCP,
-    "tester": _READ + ("write_file", "append_file", "edit_file", "make_dir", "run_tests") + _MCP,
+    "planner": _READ + ("web_search", "fetch_url"),
+    "tester": _READ + ("write_file", "append_file", "edit_file", "make_dir", "run_tests"),
     "builder": _READ + ("write_file", "append_file", "edit_file", "make_dir", "check_code", "run_tests",
-                        "run_command") + _MCP,
-    "debugger": _READ + ("edit_file", "check_code", "run_tests", "run_command") + _MCP,
-    "reviewer": _READ + ("check_code",) + _MCP,
-    "deployer": _READ + ("check_code", "run_command", "run_tests") + _MCP,
+                        "run_command"),
+    "debugger": _READ + ("edit_file", "check_code", "run_tests", "run_command"),
+    "reviewer": _READ + ("check_code",),
+    "deployer": _READ + ("check_code", "run_command", "run_tests"),
     "reporter": _READ + ("write_file", "append_file", "edit_file"),
 }
 # MCP servers per role (None = every enabled server); servers not configured yet are simply absent.

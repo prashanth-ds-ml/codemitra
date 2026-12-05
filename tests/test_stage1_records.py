@@ -41,15 +41,13 @@ def test_tool_rows_have_time_full_output_and_mcp(tmp_path):
     project(tmp_path)
     (tmp_path / "big.txt").write_text("\n".join(f"line {i}" for i in range(1500)), encoding="utf-8")
     hooks, _ = fake_hooks()
-    s = _session(tmp_path, call(tc("read_file", 1, path="big.txt"), tc("mcp_call", 2, server="github", tool="list_issues",
-                                                                         arguments={})),
-                 AIMessage(content="Read it."), hooks=hooks)
-    s.turn(msgs("read big.txt and list issues"))
+    s = _session(tmp_path, call(tc("read_file", 1, path="big.txt")), AIMessage(content="Read it."), hooks=hooks)
+    s.turn(msgs("read big.txt"))
     tools = {r["name"]: r for r in _rows(tmp_path, "tool")}
     assert all("seconds" in r and "output_chars" in r for r in tools.values())
-    assert (tools["mcp_call"]["server"], tools["mcp_call"]["tool"]) == ("github", "list_issues")
     end = _rows(tmp_path, "turn_end")[0]
-    assert end["used"]["mcp"] == ["github.list_issues"]
+    assert end["used"]["mcp"] == []
+    assert not any(t["name"].startswith("mcp_") for t in C.EXTRA_SPECS)  # ROADMAP 4.1: the model gets no MCP tool
     long = tools["read_file"]
     if long["output_chars"] > C.OUTPUT_CAP:  # cut on the row: the full text is in the trace
         full = [r for r in _trace(tmp_path) if r["kind"] == "tool_output"]

@@ -34,7 +34,7 @@ def _session(tmp_path, model, confirm=True):
                         message=m, text=m.content, stopped=False, printed=True, seconds=0.5, thinking=""))(
                         next(iter(chunks))),
                     show=lambda *a: None, confirm=lambda *a: confirm, run_shell=lambda c: ("Skipped: user declined", False),
-                    web_search=lambda q: "", fetch_url=lambda u: "", mcp_find=lambda q: "", mcp_call=lambda *a: "")
+                    web_search=lambda q: "", fetch_url=lambda u: "")
     return C.ChatSession(workspace=tmp_path, llm=model, hooks=hooks)
 
 

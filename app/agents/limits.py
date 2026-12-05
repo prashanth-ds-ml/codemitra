@@ -18,7 +18,7 @@ class RepeatGuard:
     # 30+ times (E-033), so it is a repeat unless a file changed since (writes clear the memory below).
     EXEMPT = frozenset({"run_tests"})
     # Tools that change files: after one of them, earlier reads may give a different answer.
-    WRITES = frozenset({"write_file", "edit_file", "make_dir", "run_plan", "mcp_call"})
+    WRITES = frozenset({"write_file", "edit_file", "make_dir", "run_plan"})
 
     def __init__(self, *, max_repeats: int = 1, max_failures: int = 3) -> None:
         self.max_repeats, self.max_failures = max_repeats, max_failures

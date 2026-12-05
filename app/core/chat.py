@@ -528,7 +528,7 @@ def cited_files(text: str, root: Path) -> list[str]:
     return out
 
 
-READ_ONLY_TOOLS = {"list_files", "read_file", "search", "package_info", "web_search", "fetch_url", "mcp_find",
+READ_ONLY_TOOLS = {"list_files", "read_file", "search", "package_info", "web_search", "fetch_url",
                    "use_skill"}  # plan mode
 CHANGE_TOOLS = ("edit_file", "write_file", "append_file")  # D-078 #2: after these, the tests run
 # E-114: a phase may hand over to the next one in the same turn (looked first, then changes or plans)
@@ -692,12 +692,6 @@ EXTRA_SPECS = [
      "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
     {"name": "fetch_url", "description": "Read a web page (Hugging Face and GitHub pages give their README).",
      "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}},
-    {"name": "mcp_find", "description": "Find tools on the MCP servers.",
-     "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
-    {"name": "mcp_call", "description": "Call an MCP tool found with mcp_find.",
-     "parameters": {"type": "object", "properties": {"server": {"type": "string"}, "tool": {"type": "string"},
-                                                     "arguments": {"type": "object"}},
-                    "required": ["server", "tool"]}},
     {"name": "use_skill", "description": "Open a listed skill.",
      "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
     {"name": "run_plan", "description": "Build a plan file task by task until each 'Done when' passes, "
@@ -757,8 +751,6 @@ class Hooks:
     run_shell: Callable[[str], tuple[str, bool]]  # command -> (output for the model, ok)
     web_search: Callable[[str], str]
     fetch_url: Callable[[str], str]
-    mcp_find: Callable[[str], str]
-    mcp_call: Callable[[str, str, dict], str]
     on_plan_event: Callable | None = None  # core loop events while run_plan works
     use_skill: Callable[[str], str] | None = None  # (name) -> the skill's SKILL.md text or a ✗ (E-134)
     # v0.9.0 F-2: (request, phase) -> (skill names, their text for this turn's note); None = no skills loaded
@@ -1216,9 +1208,6 @@ class ChatSession:
         row keeps only the first OUTPUT_CAP characters), and for MCP the server and tool."""
         row = dict(turn=self.turn_no, step=step, name=name, args=args, ok=ok, output=out[:OUTPUT_CAP],
                    output_chars=len(out), seconds=getattr(self, "_last_tool_s", 0.0), **extra)
-        if name == "mcp_call":
-            row.update(server=str(args.get("server") or ""), tool=str(args.get("tool") or ""))
-            self._used["mcp"].append(f"{row['server']}.{row['tool']}")
         if name == "use_skill" and ok:
             self._used["skills"].append(str(args.get("name") or ""))
         if len(out) > OUTPUT_CAP:
@@ -1258,18 +1247,6 @@ class ChatSession:
                 if self.hooks.use_skill is None:
                     return "✗ No skills here.", False
                 out = self.hooks.use_skill(str(args.get("name", "")))
-                return out, not out.startswith("✗")
-            if name == "mcp_find":
-                return self.hooks.mcp_find(str(args.get("query", ""))), True
-            if name == "mcp_call":
-                server = str(args.get("server", ""))
-                if self.allowed_mcp is not None and server not in self.allowed_mcp:
-                    return (f"✗ MCP server '{server}' is not available to the {self.role} role. "
-                            f"Available: {', '.join(self.allowed_mcp) or 'none'}."), False
-                raw = args.get("arguments") or {}
-                if isinstance(raw, str):
-                    raw = json.loads(raw) if raw.strip() else {}
-                out = self.hooks.mcp_call(str(args.get("server", "")), str(args.get("tool", "")), raw)
                 return out, not out.startswith("✗")
             if name == "run_plan":
                 return plan_runner(str(args.get("plan_path", "plan.md")))  # never the model's test command (E-050)

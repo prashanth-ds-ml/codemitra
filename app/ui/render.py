@@ -19,7 +19,7 @@ _ACTIONS = {
     "create_folder": "Create", "move_file": "Move", "delete_file": "Delete", "delete_folder": "Delete",
     "create_venv": "Setup", "install_packages": "Install", "run_command": "Bash",
     "git_status": "Git", "git_diff": "Git", "git_commit": "Commit",
-    "mcp_find": "MCP", "mcp_call": "MCP", "write_file": "Write", "run_tests": "Tests", "search": "Search",
+    "write_file": "Write", "run_tests": "Tests", "search": "Search",
     "list_files": "List",
 }
 
@@ -67,10 +67,6 @@ def _target(tool: str, args: dict) -> str:
         return f'"{_short(str(args.get("pattern") or args.get("query") or ""), 40)}"'
     if tool in ("grep_symbol", "find_definition"):
         return str(args.get("symbol") or args.get("name") or "")
-    if tool == "mcp_call":
-        return f"{args.get('server', '')} / {args.get('tool', '')}"
-    if tool == "mcp_find":
-        return f'"{_short(str(args.get("query", "")), 40)}"'
     if tool == "git_commit":
         return _short(str(args.get("message", "")), 60)
     return str(args.get("path") or args.get("project_path") or "")

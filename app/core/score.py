@@ -242,8 +242,7 @@ class Runner:
         box: dict = {}
         hooks = C.Hooks(stream=lambda chunks, step=1: _stream(chunks, step, lambda: box["s"].cancelled),
                         show=lambda *a: None, confirm=lambda *a: True, run_shell=_run_shell(ws),
-                        web_search=lambda q: "web search is off in scoring", fetch_url=lambda u: "fetch is off in scoring",
-                        mcp_find=lambda q: "no MCP in scoring", mcp_call=lambda *a: "no MCP in scoring")
+                        web_search=lambda q: "web search is off in scoring", fetch_url=lambda u: "fetch is off in scoring")
         if self.skills is not None:  # v0.9.0: the "with skills" arm loads them exactly as the chat does
             from app import skills as SK
             chosen_from = list(self.skills)

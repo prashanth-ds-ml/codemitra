@@ -119,7 +119,7 @@ def test_chat_dispatches_use_skill_to_the_hook(tmp_path):
     hooks = C.Hooks(stream=lambda chunks, step=1: SimpleNamespace(message=AIMessage(content="ok"), text="ok",
                                                                   stopped=False, printed=True),
                     show=lambda *a: None, confirm=lambda *a: True, run_shell=lambda c: ("", True),
-                    web_search=lambda q: "", fetch_url=lambda u: "", mcp_find=lambda q: "", mcp_call=lambda *a: "",
+                    web_search=lambda q: "", fetch_url=lambda u: "",
                     use_skill=lambda name: calls.append(name) or f"Skill {name}: body")
     chat = C.ChatSession(workspace=str(tmp_path), llm=None, hooks=hooks)
     out, ok = chat._run("use_skill", {"name": "rag"}, plan_runner=None)
@@ -128,8 +128,7 @@ def test_chat_dispatches_use_skill_to_the_hook(tmp_path):
 
 def test_chat_without_a_skill_hook_says_so(tmp_path):
     hooks = C.Hooks(stream=lambda *a, **k: None, show=lambda *a: None, confirm=lambda *a: True,
-                    run_shell=lambda c: ("", True), web_search=lambda q: "", fetch_url=lambda u: "",
-                    mcp_find=lambda q: "", mcp_call=lambda *a: "")
+                    run_shell=lambda c: ("", True), web_search=lambda q: "", fetch_url=lambda u: "")
     chat = C.ChatSession(workspace=str(tmp_path), llm=None, hooks=hooks)
     out, ok = chat._run("use_skill", {"name": "rag"}, plan_runner=None)
     assert not ok and out.startswith("✗")

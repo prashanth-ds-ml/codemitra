@@ -3296,18 +3296,6 @@ def _chat():
         ui_state.folded.remember(f"Output of {command}", result.output)
         return result.to_llm_summary(), result.ok or result.still_running  # E-041: running != failed
 
-    def _chat_mcp_find(query):  # only the active role's MCP servers (routing)
-        return mcp_registry.format_search(cfg["workspace"], mcp_registry.search_tools(
-            cfg["workspace"], query, servers=chat.allowed_mcp))
-
-    def _chat_mcp_call(server, tool, arguments):
-        res = mcp_registry.call_tool(
-            cfg["workspace"], server, tool, arguments,
-            approve=lambda spec, t, a: _chat_confirm(f"MCP {server} / {t}",
-                                                     json.dumps(mcp_registry.mask(a), indent=2)[:1500],
-                                                     f"Call {server} / {t}?"))
-        return res.text if res.ok else f"✗ {res.text}"
-
     typed_buffer: list[str] = []
     if _me_created:
         console.print(Text(f"  ✎ created {_me_created}: add your name, mail signature, tone and stack; CodeMitra reads it "
@@ -3326,8 +3314,6 @@ def _chat():
             run_shell=_chat_shell,
             web_search=lambda q: web_agent.search_web.invoke({"query": q}),
             fetch_url=lambda u: web_agent.fetch_url.invoke({"url": u}),
-            mcp_find=_chat_mcp_find,
-            mcp_call=_chat_mcp_call,
             use_skill=lambda name: skills_registry.use_skill(cfg["workspace"], available_skills, name),
             skill_note=lambda request, phase: _skill_note(cfg["workspace"], available_skills, request, phase),
             on_plan_event=EventPrinter(console),
@@ -5056,14 +5042,11 @@ def _confirm_tool(tool_name: str, args: dict) -> bool:
         "create_file":   ("Overwrite file", "yellow"),
         "edit_file":     ("Edit file", "yellow"),
         "update_markdown_file": ("Edit markdown file", "yellow"),
-        "mcp_call":      ("Call MCP tool", "yellow"),
     }
     label, _colour = _LABELS.get(tool_name, (tool_name, "yellow"))
 
     if tool_name == "move_file":
         detail = f"{args.get('src', '?')}  →  {args.get('dest', '?')}"
-    elif tool_name == "mcp_call":
-        detail = f"{args.get('server', '?')} / {args.get('tool', '?')}"
     else:
         detail = args.get("path", "?")
 
@@ -5077,9 +5060,6 @@ def _confirm_tool(tool_name: str, args: dict) -> bool:
     elif tool_name == "move_file":
         preview = _build_move_preview(args.get("src", ""), args.get("dest", ""))
         title = "Destructive operation"
-    elif tool_name == "mcp_call":
-        preview = "Arguments:\n" + json.dumps(mcp_registry.mask(args.get("arguments") or {}), indent=2)[:2000]
-        title = "MCP tool call (not on the free list)"
     else:
         title = "Destructive operation"
 
@@ -5090,7 +5070,7 @@ def _confirm_tool(tool_name: str, args: dict) -> bool:
             ("approve", "Yes"),
             ("deny", "No, skip it"),
         ],
-        fallback_default="approve" if tool_name in {"create_file", "edit_file", "update_markdown_file", "mcp_call"} else "deny",
+        fallback_default="approve" if tool_name in {"create_file", "edit_file", "update_markdown_file"} else "deny",
     )
     approved = choice == "approve"
     if not approved:

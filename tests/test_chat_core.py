@@ -44,8 +44,6 @@ def fake_hooks(confirm=True, shown=None):
         run_shell=lambda cmd: (f"ran {cmd}", True),
         web_search=lambda q: f"# Web results for '{q}'",
         fetch_url=lambda u: f"# page {u}",
-        mcp_find=lambda q: "no tools",
-        mcp_call=lambda s, t, a: "ok",
     ), shown
 
 

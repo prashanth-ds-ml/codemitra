@@ -205,40 +205,10 @@ class TestReadFile:
 
 
 class TestMcpTools:
-    def test_mcp_call_asks_through_confirm_fn(self, tmp_path, monkeypatch):
-        asked = {}
-
-        def confirm(tool_name, args):
-            asked["tool_name"], asked["args"] = tool_name, args
-            return False
-
-        def fake_call_tool(workspace, server, tool, arguments, approve=None):
-            approved = approve(None, tool, arguments)
-            return SimpleNamespace(text=f"approved={approved}")
-
-        filesystem.configure(workspace=str(tmp_path), confirm_fn=confirm)
-        monkeypatch.setattr(filesystem.mcp_registry, "call_tool", fake_call_tool)
-
-        result = filesystem.mcp_call.invoke({"server": "github", "tool": "create_issue", "arguments": '{"title": "t"}'})
-
-        assert result == "approved=False"
-        assert asked["tool_name"] == "mcp_call"
-        assert asked["args"] == {"server": "github", "tool": "create_issue", "arguments": {"title": "t"}}
-
-    def test_mcp_call_without_confirm_fn_never_approves(self, tmp_path, monkeypatch):
-        def fake_call_tool(workspace, server, tool, arguments, approve=None):
-            return SimpleNamespace(text=f"approved={approve(None, tool, arguments)}")
-
-        monkeypatch.setattr(filesystem.mcp_registry, "call_tool", fake_call_tool)
-
-        assert filesystem.mcp_call.invoke({"server": "s", "tool": "t", "arguments": {}}) == "approved=False"
-
-    def test_mcp_call_rejects_bad_json(self):
-        result = filesystem.mcp_call.invoke({"server": "s", "tool": "t", "arguments": "{not json"})
-        assert result.startswith("✗ arguments must be a JSON object")
-
-    def test_mcp_tools_are_on_by_default(self):
-        assert {"mcp_find", "mcp_call"} <= filesystem._DEFAULT_TOOLS
+    def test_the_model_is_given_no_mcp_tools(self):
+        """ROADMAP 4.1 (2026-12-06): mcp_find / mcp_call were never called in 432 recorded sessions; gone."""
+        assert not {"mcp_find", "mcp_call"} & filesystem._DEFAULT_TOOLS
+        assert not hasattr(filesystem, "mcp_call") and not hasattr(filesystem, "mcp_find")
 
 
 class TestSearchText:

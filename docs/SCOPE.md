@@ -102,6 +102,7 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   `setup_env` (uv venv), `http_request` (localhost), `sql` (project SQLite), `screenshot` (Playwright + qwen3.5
   vision); tool sets by project type (bigtool idea: core always, game / web / db sets on demand) and BM25 for
   `mcp_find` (keyword today; no embeddings: a second model would push the 9B out of memory). In PLAN "Next up".
+  (2026-12-06, D-101: `mcp_find` / `mcp_call` removed, never used; MCP tools reach the model by trigger later.)
 - **I-12 CodeMitra plans and builds games, sites, DB designs and web apps by itself** (2026-11-07): `/plan` with a test
   per task, red-then-green plan check, unattended runner, one ladder level per kind (new DB-design level) with
   hidden tests, overnight self-improvement on them; real projects of a kind only after its level passes. Honest

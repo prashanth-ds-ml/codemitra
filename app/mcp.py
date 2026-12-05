@@ -645,7 +645,7 @@ def call_tool(
         return CallResult(server, tool, ok, mask(text, set(secrets)), path, approved, seconds)
 
     if spec is None:
-        return finish(False, f"✗ No MCP server named '{server}'. Use mcp_find to see what is available.")
+        return finish(False, f"✗ No MCP server named '{server}'. `/mcp` lists them.")
     if not spec.enabled:
         return finish(False, f"✗ MCP server '{server}' is turned off (/mcp on {server}).")
     if not spec.trusted:
@@ -656,7 +656,7 @@ def call_tool(
     except Exception as exc:  # noqa: BLE001 - reported as a failed call
         return finish(False, f"✗ Could not start MCP server '{server}': {exc}")
     if tool not in {t.name for t in conn.tools}:
-        return finish(False, f"✗ '{server}' has no tool '{tool}'. Use mcp_find to see its tools.",
+        return finish(False, f"✗ '{server}' has no tool '{tool}'. `/mcp tools {server}` lists them.",
                       secrets=conn.resolved.secrets)
 
     approved = None
@@ -741,7 +741,7 @@ def format_prompt(servers: list[ServerSpec]) -> str:
         lines.append(f"| {spec.name} | {state} | {spec.source} | {count} | {tokens} | {spec.description} |")
     lines += ["", "`/mcp test <name>` starts a server and lists its tools · `/mcp tools <name>` · `/mcp on|off <name>` · "
               "`/mcp trust` · `/mcp import` (from Claude Code) · `/mcp call <server> <tool> {json}`",
-              "", "The model sees two small tools (`mcp_find`, `mcp_call`), not every tool above."]
+              "", "These tools are yours to call (`/mcp call`); the model is not given any of them (ROADMAP 4.1)."]
     return "\n".join(lines)
 
 

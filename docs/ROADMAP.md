@@ -170,7 +170,7 @@ with its test, and rerun (the E-142..E-147 method).
 ## Stage 4 · Skills and existing MCP servers, by trigger
 | Step | What |
 |---|---|
-| 4.1 | Remove `mcp_find` / `mcp_call` (121 tokens every call, never used). A server's 2-4 relevant tools appear as normal tools only when a trigger or the spec calls for them; every MCP call is logged like our own tools (Stage 1) |
+| 4.1 | Remove `mcp_find` / `mcp_call` (121 tokens every call, never used): **done 2026-12-06 (D-101)**. A server's 2-4 relevant tools appear as normal tools only when a trigger or the spec calls for them; every MCP call is logged like our own tools (Stage 1): not built (waits for the D-095 run) |
 | 4.2 | Measure the servers already set up, one at a time: GitHub, Context7, Semgrep (check it runs on Windows), git (keep only if better than `run_command git`) |
 | 4.3 | Playwright (Microsoft's official server) for web apps: 3-4 tools, trimmed snapshots |
 | 4.4 | Skills, one at a time, only where the benchmark shows a knowledge gap (writing-tests: 4/6 -> 6/6; next the xlsx ladder) |
@@ -198,7 +198,7 @@ comes from an existing MCP server, shown by trigger, logged, and kept only if it
 | Check the work | `check_code`, `run_tests`, `run_command`; `finish` comes into the chat as the gate (2.3) |
 | Look things up | `web_search`, `fetch_url` (official web-search servers need an API key) |
 | Plans and skills | `run_plan`, `use_skill`, the 4 phase tools |
-| To remove | `mcp_find`, `mcp_call` (4.1) |
+| Removed | `mcp_find`, `mcp_call` (4.1, D-101) |
 
 **MCP servers already set up (`app/mcp.py`):**
 | Server | Now | Plan |

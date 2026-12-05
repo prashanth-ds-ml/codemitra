@@ -78,7 +78,7 @@ def _session(tmp_path, model):
                         message=m, text=m.content, stopped=False, printed=True, seconds=0.1, thinking=""))(
                         next(iter(chunks))),
                     show=lambda *a: None, confirm=lambda *a: True, run_shell=lambda c: ("", True),
-                    web_search=lambda q: "", fetch_url=lambda u: "", mcp_find=lambda q: "", mcp_call=lambda *a: "called")
+                    web_search=lambda q: "", fetch_url=lambda u: "")
     return C.ChatSession(workspace=tmp_path, llm=model, hooks=hooks)
 
 
@@ -90,10 +90,9 @@ def test_switching_role_changes_tools_mcp_read_only_and_model_and_is_recorded(tm
     s.turn([SystemMessage(content="s"), HumanMessage(content="plan it")])
     assert s.llm is m2 and s.num_ctx == 131_072 and set(m2.bound[0]) <= set(R.TOOLS["planner"])
     assert "write_file" not in m2.bound[0]
-    out, ok = s._run("mcp_call", {"server": "semgrep", "tool": "scan"}, None)
-    assert not ok and "not available to the planner role" in out
+    assert not any(n.startswith("mcp_") for tools in R.TOOLS.values() if tools for n in tools)  # ROADMAP 4.1
     out, ok = s._run("mcp_call", {"server": "context7", "tool": "docs", "arguments": {}}, None)
-    assert ok and out == "called"
+    assert not ok
     s.apply_route(R.route("builder", {}, {"mimo-v2.6:9b"}))
     assert s.ws.read_only == ("tests",)
     (tmp_path / "tests").mkdir()
@@ -121,5 +120,5 @@ def test_commands_are_wired_in_the_chat():
     from app import main
     src = inspect.getsource(main._chat)
     for needed in ('cmd.startswith("/role ")', '"/model roles"', 'cmd.startswith("/model role ")',
-                   '"/model use "', "def _apply_role", "chat.apply_route(", "servers=chat.allowed_mcp"):
+                   '"/model use "', "def _apply_role", "chat.apply_route("):
         assert needed in src, needed

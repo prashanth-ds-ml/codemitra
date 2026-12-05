@@ -82,7 +82,7 @@ def test_chat_uses_the_harness_limits_and_tool_texts(tmp_path):
         return SimpleNamespace(message=msg, text=msg.content if msg else "", stopped=False, printed=True)
 
     hooks = C.Hooks(stream=stream, show=lambda *a: None, confirm=lambda *a: True, run_shell=lambda c: ("", True),
-                    web_search=lambda q: "", fetch_url=lambda u: "", mcp_find=lambda q: "", mcp_call=lambda *a: "")
+                    web_search=lambda q: "", fetch_url=lambda u: "")
     h = H.Harness(tools={"read_file": "Read it."}, limits={"chat_max_steps": 3})
     res = C.ChatSession(workspace=tmp_path, llm=Model(), hooks=hooks, harness=h).turn(
         [SystemMessage(content="s"), HumanMessage(content="go")])

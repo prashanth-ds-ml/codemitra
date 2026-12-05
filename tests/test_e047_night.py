@@ -53,7 +53,7 @@ def test_a_lost_ollama_is_waited_for_and_the_step_retried(tmp_path, monkeypatch)
                         message=m, text=m.content, stopped=False, printed=True, seconds=0.1, thinking=""))(
                         next(iter(chunks))),
                     show=lambda *a: shown.append(a), confirm=lambda *a: True, run_shell=lambda c: ("", True),
-                    web_search=lambda q: "", fetch_url=lambda u: "", mcp_find=lambda q: "", mcp_call=lambda *a: "")
+                    web_search=lambda q: "", fetch_url=lambda u: "")
     s = C.ChatSession(workspace=tmp_path, llm=Model(), hooks=hooks)
     res = s.turn([SystemMessage(content="s"), HumanMessage(content="hi")])
     assert res.text == "back again" and calls["n"] == 2 and shown[0][0] == "retry"

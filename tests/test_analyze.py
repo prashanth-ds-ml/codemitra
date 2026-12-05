@@ -165,7 +165,7 @@ def test_chat_records_a_turn_that_is_interrupted(tmp_path):
     hooks = C.Hooks(stream=lambda chunks, step=1: SimpleNamespace(message=next(iter(chunks)), text="", stopped=False,
                                                                    printed=True),
                     show=lambda *a: None, confirm=lambda *a: True, run_shell=lambda c: ("", True),
-                    web_search=lambda q: "", fetch_url=lambda u: "", mcp_find=lambda q: "", mcp_call=lambda *a: "")
+                    web_search=lambda q: "", fetch_url=lambda u: "")
     session = C.ChatSession(workspace=tmp_path, llm=Model(), hooks=hooks)
     with pytest.raises(KeyboardInterrupt):
         session.turn([SystemMessage(content="s"), HumanMessage(content="go")])
