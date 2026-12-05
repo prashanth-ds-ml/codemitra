@@ -223,19 +223,6 @@ def test_broken_server_command_is_reported(workspace):
     assert not result.ok and "Could not start" in result.text
 
 
-def test_search_finds_tools_and_formats_them(workspace):
-    write_user_servers({"fake": fake_entry()})
-    mcp.list_tools(workspace, "fake")  # fills the cache
-
-    tools = mcp.search_tools(workspace, "echo text", connect_missing=False)
-    text = mcp.format_search(workspace, tools)
-
-    assert tools[0].name == "echo"
-    assert "fake / echo" in text and "args: text*" in text
-
-
-# ── /mcp command ────────────────────────────────────────────────────────────
-
 def test_command_list_test_and_tools(workspace):
     write_user_servers({"fake": fake_entry()})
 

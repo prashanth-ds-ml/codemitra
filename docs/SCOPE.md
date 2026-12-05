@@ -272,7 +272,7 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
 - **I-43 Intents from data** (2026-12-05): count past prompts by intent (review, explain, refactor, setup, commit,
   continue, ...) before adding any more fixed paths; one is added only when the logs show it often. Today's paths:
   [FLOWS_AND_TOOLS.md](FLOWS_AND_TOOLS.md).
-- **I-44 MCP tools by trigger, or no role MCP at all** (2026-12-06, after D-101). `roles.MCP` / `chat.allowed_mcp`
+- **I-44 MCP tools by trigger, or no role MCP at all** (2026-12-06, after D-101). **Role MCP removed (E-216);** the trigger half stays an idea. `roles.MCP` / `chat.allowed_mcp`
   and `/role`'s "MCP servers" wording do nothing now. Either remove them, or build ROADMAP 4.1's second half (a
   server's 2-4 tools shown to the model only when a trigger or the spec needs them), kept only if the score rises.
 

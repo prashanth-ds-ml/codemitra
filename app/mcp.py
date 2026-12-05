@@ -681,45 +681,6 @@ def call_tool(
     return finish(not is_error, short, approved=approved, secrets=conn.resolved.secrets, path=path)
 
 
-def search_tools(workspace: str | os.PathLike, query: str, k: int = 5, *, connect_missing: bool = True,
-                 servers: tuple[str, ...] | list[str] | None = None) -> list[ToolInfo]:
-    """Rank tools on usable servers by keyword overlap with the query (name counts most).
-    `servers` limits the search to those servers (role routing); None = every usable server."""
-    words = [w for w in re.findall(r"[a-z0-9]+", (query or "").lower()) if len(w) >= 2]
-    scored: list[tuple[float, ToolInfo]] = []
-    for spec in discover(workspace):
-        if not spec.usable or (servers is not None and spec.name not in servers):
-            continue
-        tools = cached_tools(spec)
-        if tools is None and connect_missing:
-            try:
-                tools = _manager.connect(spec, workspace).tools
-            except Exception:  # noqa: BLE001 - a broken server is skipped, /mcp shows why
-                tools = None
-        for tool in tools or []:
-            name = tool.name.lower().replace("-", "_")
-            desc = tool.description.lower()
-            server_text = f"{spec.name} {spec.description}".lower()
-            score = sum(3 * (w in name) + 1 * (w in desc) + 0.5 * (w in server_text) for w in words)
-            if score > 0:
-                scored.append((score, tool))
-    scored.sort(key=lambda pair: (-pair[0], pair[1].server, pair[1].name))
-    return [tool for _, tool in scored[:k]]
-
-
-def format_search(workspace: str | os.PathLike, tools: list[ToolInfo]) -> str:
-    if not tools:
-        servers = ", ".join(f"{s.name} ({s.description})" for s in discover(workspace) if s.usable)
-        return f"No matching MCP tool. Servers: {servers or 'none'}"
-    specs = {s.name: s for s in discover(workspace)}
-    lines = []
-    for tool in tools:
-        spec = specs.get(tool.server)
-        flag = " [needs approval]" if spec and needs_approval(spec, tool.name) else ""
-        lines.append(f"- {tool.server} / {tool.name}: {tool.description} (args: {tool.arg_summary()}){flag}")
-    return "\n".join(lines)
-
-
 def summarize(servers: list[ServerSpec]) -> str:
     on = [s.name for s in servers if s.usable]
     pending = [s.name for s in servers if s.enabled and not s.trusted]

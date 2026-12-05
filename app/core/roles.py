@@ -51,17 +51,6 @@ TOOLS: dict[str, tuple[str, ...] | None] = {
     "deployer": _READ + ("check_code", "run_command", "run_tests"),
     "reporter": _READ + ("write_file", "append_file", "edit_file"),
 }
-# MCP servers per role (None = every enabled server); servers not configured yet are simply absent.
-MCP: dict[str, tuple[str, ...] | None] = {
-    "chat": None,
-    "planner": ("context7", "research-desk", "github", "serena"),
-    "tester": ("context7", "serena", "playwright"),
-    "builder": ("context7", "serena", "shadcn"),
-    "debugger": ("serena", "git", "playwright"),
-    "reviewer": ("git", "semgrep", "playwright"),
-    "deployer": ("playwright",),
-    "reporter": ("git",),
-}
 # Thinking per role: "on" / "off" / None (= the session's setting). D-068 step 1: off by default, on only where it
 # pays: the planner and the debugger (the chat thought for 5 minutes over "explain the game logic").
 THINKING: dict[str, str | None] = {
@@ -109,20 +98,19 @@ def choose_context(model: str, text: str, cfg: dict | None = None) -> tuple[int,
 
 
 def route(role: str, cfg: dict | None = None, have: set[str] | None = None) -> dict:
-    """Everything a role switches at once: model, context, tools, MCP servers, thinking, read-only paths."""
+    """Everything a role switches at once: model, context, tools, thinking, read-only paths."""
     model, source = resolve(role, cfg, have)
     return {"role": role, "model": model, "source": source, "num_ctx": context_for(model, cfg),
-            "tools": TOOLS.get(role), "mcp": MCP.get(role), "thinking": THINKING.get(role),
+            "tools": TOOLS.get(role), "thinking": THINKING.get(role),
             "read_only": READ_ONLY.get(role, ())}
 
 
 def describe(r: dict) -> str:
     tools = "all tools" if r["tools"] is None else f"{len(r['tools'])} tools"
-    mcp = "all MCP servers" if r["mcp"] is None else ("MCP: " + ", ".join(r["mcp"]) if r["mcp"] else "no MCP")
     think = {"on": "thinking on", "off": "thinking off"}.get(r["thinking"] or "", "thinking as set")
     ro = f" · read-only: {', '.join(r['read_only'])}" if r["read_only"] else ""
     ctx = f" · {r['num_ctx'] // 1024}K" if r.get("num_ctx") else ""
-    return f"{r['role']} · {r['model']}{ctx} ({r['source']}) · {tools} · {mcp} · {think}{ro}"
+    return f"{r['role']} · {r['model']}{ctx} ({r['source']}) · {tools} · {think}{ro}"
 
 
 def _file() -> Path:

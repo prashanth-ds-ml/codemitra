@@ -815,7 +815,7 @@ class ChatSession:
         self.session_id = uuid.uuid4().hex[:12]  # Stage 1.2: on every row and call of this session
         self.rec.ctx["session_id"] = self.session_id
         self.work = {"spec": "", "feature": "", "task_id": ""}  # Stage 1.2: what the turn belongs to (filled in Stage 2)
-        self._used = {"skills": [], "mcp": [], "lessons": []}  # Stage 1.6, per turn
+        self._used = {"skills": [], "lessons": []}  # Stage 1.6, per turn
         self._gate_done: set = set()  # Stage 2.4, per turn (reset at turn start)
         self._turn_args: list = []
         self.last_evidence = ""
@@ -837,7 +837,6 @@ class ChatSession:
         self.noticed: list[str] = []  # your corrections found at the start of the last turn (shown once)
         self.role = "chat"
         self.allowed_tools: tuple[str, ...] | None = None
-        self.allowed_mcp: tuple[str, ...] | None = None
         # D-068 step 0: what the coach needs to see per turn; main sets these before each turn
         self.request_kind = ""      # how the request was sorted (intent.classify, or /plan /do)
         self.path = "loop"          # which path ran it: loop | plan_first | resume_brief (more in later steps)
@@ -864,12 +863,11 @@ class ChatSession:
                                     # model call or tool, so an abandoned turn does not keep working in the background
 
     def apply_route(self, route: dict, llm=None, num_ctx: int | None = None, thinking: bool | None = None) -> None:
-        """Switch role: model (if given), tools, MCP servers and read-only paths at once; recorded for the dashboard.
+        """Switch role: model (if given), tools, thinking and read-only paths at once; recorded for the dashboard.
         `thinking` is the effective setting the model was built with (None = the model's default)."""
         self.role = route["role"]
         self.thinking = thinking
         self.allowed_tools = route.get("tools")
-        self.allowed_mcp = route.get("mcp")
         self.ws.read_only = tuple(route.get("read_only") or ())
         if llm is not None:
             self.llm = llm
@@ -877,7 +875,6 @@ class ChatSession:
             self.num_ctx = num_ctx
         self.rec.write("route", turn=self.turn_no, role=self.role, model=route.get("model"), source=route.get("source"),
                        tools=list(self.allowed_tools) if self.allowed_tools is not None else "all",
-                       mcp=list(self.allowed_mcp) if self.allowed_mcp is not None else "all",
                        thinking=route.get("thinking"), read_only=list(self.ws.read_only), num_ctx=self.num_ctx)
 
     # ── what you think of CodeMitra's work (item 0: the strongest self-improvement signals) ────────────────────────
@@ -941,7 +938,7 @@ class ChatSession:
         self._turn_args: list = []    # Stage 2.6: (tool, args) of every tool row this turn
         self.last_evidence = ""       # Stage 2.6: the evidence report of this turn (main shows it)
         self._turn_tools_s, self._model_s0 = 0.0, self.rec.model_s
-        self._used = {"skills": [], "mcp": [], "lessons": []}
+        self._used = {"skills": [], "lessons": []}
         self._wait_s = round(time.time() - self._last_end_wall, 1) if self._last_end_wall else None
         self._start_files = TF.snapshot(self.ws.root, self._snap_cache)
         self._notes_version = SIG.notes_version(self.ws.root)
@@ -995,7 +992,7 @@ class ChatSession:
             lessons = ([f"notes:{nv}"] if nv and nv != "none" else []) + \
                 ([f"harness:v{self.harness.version}"] if self.harness.version else [])
             used = {"skills": sorted(set(self._used["skills"]) | set(getattr(self, "_skills_given", set()))),
-                    "mcp": list(self._used["mcp"]), "lessons": lessons}
+                    "lessons": lessons}
             asked = asks_change(self._prev_user_full) and self.request_kind != "question"
             tags = TF.mistake_tags(claims_verdict=verdict, asked_change=asked, did_work=bool(rows) or any(ran),
                                    last_test_ok=last_test_ok, tools=self.turn_tools, kinds=list(self.rec.seen),

@@ -46,7 +46,7 @@ def test_tool_rows_have_time_full_output_and_mcp(tmp_path):
     tools = {r["name"]: r for r in _rows(tmp_path, "tool")}
     assert all("seconds" in r and "output_chars" in r for r in tools.values())
     end = _rows(tmp_path, "turn_end")[0]
-    assert end["used"]["mcp"] == []
+    assert "mcp" not in end["used"]
     assert not any(t["name"].startswith("mcp_") for t in C.EXTRA_SPECS)  # ROADMAP 4.1: the model gets no MCP tool
     long = tools["read_file"]
     if long["output_chars"] > C.OUTPUT_CAP:  # cut on the row: the full text is in the trace

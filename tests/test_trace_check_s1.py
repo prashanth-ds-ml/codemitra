@@ -23,7 +23,7 @@ def _full(tmp_path):
         {"t": 4.1, "kind": "change", "turn": 1, "path": "game.py", "diff": "-a\n+b", "before": "abc", "after": "def"},
         {"t": 5, "kind": "claim", "turn": 1, "claims": ["done"], "evidence": [], "verdict": "unchecked"},
         {"t": 6, "kind": "turn_end", "turn": 1, "text": "Done.", "changed": ["game.py"], "model_s": 1, "tools_s": 0.1,
-         "wait_s": 0, "used": {"skills": [], "mcp": [], "lessons": []}, "tags": []},
+         "wait_s": 0, "used": {"skills": [], "lessons": []}, "tags": []},
     ])
     _write(TC.trace_path(rec), [
         {"t": 2.5, "kind": "prompt", "hash": "p1", "system": "s", "tools": []},

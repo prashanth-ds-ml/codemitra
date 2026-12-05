@@ -135,7 +135,7 @@ a skill is text only, nothing in it runs.
 
 | # | Gap | Why it matters | Next |
 |---|---|---|---|
-| 1 | **Role → MCP server lists are dead config.** `roles.MCP` and `chat.allowed_mcp` still exist and `/role` still says it switches MCP servers, but since D-101 the model gets no MCP tool | `/role` promises something that does nothing | I-44: remove `roles.MCP`, `allowed_mcp` and the wording, or bring MCP back by trigger (ROADMAP 4.1 second half) |
+| 1 | **Role → MCP server lists are dead config.** `roles.MCP` and `chat.allowed_mcp` still exist and `/role` still says it switches MCP servers, but since D-101 the model gets no MCP tool | `/role` promises something that does nothing | **Fixed (E-216/F-211):** removed; `/role` switches model, tools and thinking. MCP by trigger stays I-44 |
 | 2 | **Two fix paths:** `/fix <cmd>` (the older free loop from a failing command) and the debug flow | which one a user gets depends on how they ask | measure both in the D-095 run; keep the winner |
 | 3 | **Loop vs flow never measured on your tasks** | the default (the loop) is not chosen by data | the D-095 run |
 | 4 | **Debug and fix flows: Python + pytest only;** `/try`: Python, npm, static HTML only | JS / other projects fall back to the loop | add only when a real project needs it |

@@ -1100,7 +1100,7 @@ _COMMAND_HELP = [
         ("/free",          "Make RAM room for the model: tick programs, CodeMitra closes them"),
         ("/kaggle [start|stop|use|setup|check]", "Kaggle GPU: setup checklist and hours · start/stop · use now|when-needed|never"),
         ("/report",        "Rebuild the dashboard (sessions, tools, improvement, training data) and open it"),
-        ("/role [name]",   "Show roles, or switch role: model, tools and MCP servers at once"),
+        ("/role [name]",   "Show roles, or switch role: model, tools and thinking at once"),
         ("/model use <m>", "Switch the chat model now (no restart)"),
         ("/run [plan] [h]", "Build a plan unattended in the background (overnight), up to h hours (default 4)"),
         ("/night",         "The latest night run: running?, progress, report"),
@@ -3431,7 +3431,7 @@ def _chat():
 
     def _apply_role(role_name: str, *, model_override: str | None = None, ctx_override: int | None = None,
                     quiet: bool = False) -> None:
-        """Swap model, context, tools, MCP servers and thinking for a role, live (D-049..D-052). The overrides are
+        """Swap model, context, tools and thinking for a role, live (D-049..D-052). The overrides are
         the laptop fallback model (D-062 B2); quiet = the caller prints its own one line."""
         nonlocal model, num_ctx, local_llm, review_llm, codegen_llm, auto_compact_threshold
         r = roles_mod.route(role_name, cfg)
@@ -4293,16 +4293,16 @@ def _chat():
             memory.update_context(cfg["workspace"], user_input)
             continue
 
-        if cmd == "/role" or cmd == "/model roles":  # which model, tools and MCP servers each role uses
-            lines = ["| role | model | context | from | tools | MCP | thinking |", "|---|---|---|---|---|---|---|"]
+        if cmd == "/role" or cmd == "/model roles":  # which model and tools each role uses
+            lines = ["| role | model | context | from | tools | thinking |", "|---|---|---|---|---|---|"]
             have = roles_mod.installed()
             for rn in roles_mod.ROLES:
                 r = roles_mod.route(rn, cfg, have)
                 mark = " ◀ now" if rn == chat.role else ""
                 lines.append(f"| {rn}{mark} | `{r['model']}` | {r['num_ctx'] // 1024}K | {r['source']} | "
                              f"{'all' if r['tools'] is None else len(r['tools'])} | "
-                             f"{'all' if r['mcp'] is None else ', '.join(r['mcp']) or '-'} | {r['thinking'] or 'as set'} |")
-            lines.append("\n`/role <name>` switches role (model, tools, MCP at once) · `/model role <role> <model|default>` "
+                             f"{r['thinking'] or 'as set'} |")
+            lines.append("\n`/role <name>` switches role (model, tools, thinking at once) · `/model role <role> <model|default>` "
                          "sets a role's model · `/model use <model>` switches the chat model now")
             _say("\n".join(lines))
             continue

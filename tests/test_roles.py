@@ -42,12 +42,14 @@ def test_every_role_runs_at_its_models_maximum_context(monkeypatch):
     assert R.context_for("qwen3.5:4b", {"num_ctx": 32_768}) == 32_768  # and codemitra.toml over both
 
 
-def test_routes_carry_tools_mcp_thinking_and_read_only(monkeypatch):
+def test_routes_carry_tools_thinking_and_read_only_and_no_mcp(monkeypatch):
     monkeypatch.setattr(config, "get_model_facts", lambda m: {"context": 262_144})
     b = R.route("builder", {}, {"mimo-v2.6:9b"})
-    assert b["read_only"] == ("tests",) and "run_command" in b["tools"] and b["mcp"] == ("context7", "serena", "shadcn")
+    assert b["read_only"] == ("tests",) and "run_command" in b["tools"] and "mcp" not in b
     p = R.route("planner", {}, {"deepseek-r1:8b"})
-    assert p["thinking"] == "on" and "write_file" not in p["tools"] and "serena" in p["mcp"]
+    assert p["thinking"] == "on" and "write_file" not in p["tools"]
+    # E-216: the model gets no MCP tool (D-101), so a role has no MCP list and /role does not promise one
+    assert not hasattr(R, "MCP") and "MCP" not in R.describe(b)
     assert R.route("chat", {}, set())["tools"] is None and "all tools" in R.describe(R.route("chat", {}, set()))
 
 
@@ -103,15 +105,13 @@ def test_switching_role_changes_tools_mcp_read_only_and_model_and_is_recorded(tm
     rows = [json.loads(x) for x in next((tmp_path / ".codemitra" / "runs").glob("chat-*.jsonl")).read_text(
         encoding="utf-8").splitlines()]
     routes = [r for r in rows if r["kind"] == "route"]
-    assert [r["role"] for r in routes] == ["planner", "builder"] and routes[0]["mcp"][0] == "context7"
+    assert [r["role"] for r in routes] == ["planner", "builder"] and "mcp" not in routes[0]
     assert next(r for r in rows if r["kind"] == "turn_start")["role"] == "planner"
 
 
-def test_mcp_search_is_limited_to_the_roles_servers():
-    import inspect
-
+def test_mcp_search_helpers_are_gone():
     from app import mcp
-    assert "servers" in inspect.signature(mcp.search_tools).parameters
+    assert not hasattr(mcp, "search_tools") and not hasattr(mcp, "format_search")  # E-216
 
 
 def test_commands_are_wired_in_the_chat():
