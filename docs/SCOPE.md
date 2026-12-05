@@ -262,7 +262,7 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   measure the baseline on a fixed chat scenario (the 12-problem practice file) first, then close the gaps one at a
   time, each measured. Design note: [ONE_AGENT.md](ONE_AGENT.md) (one agent, two modes; no phases; todo list from the records; MCP tools direct). The coverage gap (a changed code file no test imports counts as tested) is a bug in the
   baseline too: `chat._test_after_change` and `evidence.not_checked`. Waiting for the user's go.
-- **I-41 Context size from free memory** (2026-12-05, from the calculator session's 25-48 min turns at 128K split
+- **I-41 Context size from free memory** (built 2026-12-06, E-221) (2026-12-05, from the calculator session's 25-48 min turns at 128K split
   GPU+CPU). At start, pick the largest context whose fit is "ok" and say it in one line; a `/context` choice is kept
   and only warned about. First fix `fit.estimate`: 192K is estimated above the 256K measurement (interpolate between
   measured points). Impact: fewer CPU-spill turns. Waits for the D-095 run.

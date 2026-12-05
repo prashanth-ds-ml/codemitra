@@ -82,6 +82,9 @@ def context_for(model: str, cfg: dict | None = None) -> int:
     native = int((config.get_model_facts(model) or {}).get("context") or 0)
     if chosen:
         return min(chosen, native) if native else chosen
+    fitted = (cfg.get("_fit_ctx") or {}).get(model)  # E-221: picked at start to fit free memory, this session only
+    if fitted:
+        return int(fitted)
     return native or config.context_for_model(model)
 
 

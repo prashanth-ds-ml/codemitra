@@ -70,6 +70,14 @@ def estimate(model: str, context: int, *, file_gb: float | None, free_vram_gb: f
     hit = MEASURED.get((_norm(model), context))
     if hit:
         return hit[0], hit[1], "measured"
+    pts = sorted((c, v) for (m, c), v in MEASURED.items() if m == _norm(model))
+    if len(pts) >= 2:  # E-221: between (or beyond) measured points, the line through the nearest two
+        i = next((k for k in range(1, len(pts)) if context <= pts[k][0]), len(pts) - 1)
+        (c0, (t0, g0)), (c1, (t1, g1)) = pts[i - 1], pts[i]
+        f = (context - c0) / (c1 - c0)
+        total = max(t0 + (t1 - t0) * f, file_gb or 0.0)
+        gpu = min(total, max(0.0, g0 + (g1 - g0) * f))
+        return round(total, 1), round(gpu, 1), "from measured"
     if not file_gb:
         return None
     # KV cache (q8_0) grows with context; ~0.6x the weights per 128K matches the measured qwen3.5 rows within ~20%.
@@ -217,6 +225,35 @@ def check(model: str, context: int, *, base_url: str = "http://127.0.0.1:11434",
     if fit.verdict in ("tight", "no"):
         fit.close = pick_to_close(live_programs(), COMFORT_GB - (fit.left_gb or 0.0))
     return fit
+
+
+SIZES = (262_144, 196_608, 131_072, 98_304, 65_536, 32_768)
+
+
+def best_context(model: str, most: int, *, base_url: str = "http://127.0.0.1:11434") -> tuple[int, Fit] | None:
+    """I-41 / E-221: the largest context up to `most` whose fit is "ok" now, else the largest "tight" one, with its
+    fit; None = the model runs elsewhere, memory cannot be read, or not even 32K fits (`most` stays, the line warns).
+    The machine is read once; each size is only assessed."""
+    from app import config
+    from app import remote
+    if remote.active():
+        return None
+    gpu = config.get_gpu_memory_info()
+    inv = {m.name: m for m in config.get_local_model_inventory()}
+    info = inv.get(model) or inv.get(_norm(model))
+    free_ram = config.get_available_system_memory_gib()
+    loaded = _ollama_ps(base_url)
+    tight = None
+    for size in [most] + [s for s in SIZES if s < most]:
+        fit = assess(model, size, free_ram_gb=free_ram, free_vram_gb=gpu.free_gib if gpu else None,
+                     file_gb=getattr(info, "size_gib", None), loaded=loaded, programs=[])
+        if fit.verdict == "unknown":
+            return None
+        if fit.verdict == "ok":
+            return size, fit
+        if fit.verdict == "tight" and tight is None:
+            tight = (size, fit)
+    return tight  # nothing comfortable: the largest that still fits (the fit line says it is tight)
 
 
 # ── text ──────────────────────────────────────────────────────────────────────

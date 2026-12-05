@@ -19,3 +19,7 @@ def _isolated_harness(tmp_path, monkeypatch):
         monkeypatch.setattr(plan_lc, "MIN_RUN_RAM_GB", 0.0)
     except ImportError:  # langgraph not installed: the classic runner has no guard
         pass
+    # E-221: the start's context pick reads this machine's free RAM; chat tests start at the model's maximum, as
+    # before (test_e221_context_fit keeps the real function and fakes the machine)
+    from app import fit
+    monkeypatch.setattr(fit, "best_context", lambda *a, **k: None)

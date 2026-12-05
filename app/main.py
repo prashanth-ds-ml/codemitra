@@ -2864,6 +2864,26 @@ def _cmd_free(model: str, num_ctx: int, base_url: str, *, fit_mod=None, tick=Non
     console.print(Text(f"  freed {max(gained, 0.0):.1f} GB · " + fit_mod.summary(after), style=style))
 
 
+def _fit_context(cfg: dict, model: str, num_ctx: int, *, best=None) -> str:
+    """I-41 / E-221: with no context chosen (codemitra.toml, /context) and the model on this machine, use the largest
+    context that fits free memory comfortably, for this session. Returns the line to show ("" = unchanged)."""
+    from app import config as _config
+    from app import fit as fit_mod
+    if cfg.get("remote") or cfg.get("num_ctx") or _config.load_context_choice(model):
+        return ""
+    try:
+        got = (best or fit_mod.best_context)(model, num_ctx,
+                                             base_url=cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434")
+    except Exception:  # noqa: BLE001 - a failed check never stops the start; the model's maximum stays
+        return ""
+    if not got or got[0] >= num_ctx:
+        return ""
+    cfg.setdefault("_fit_ctx", {})[model] = got[0]
+    how = "fits the free memory now" if got[1].verdict == "ok" else "still fits the free memory (tight)"
+    return (f"context {got[0] // 1024}K (not {num_ctx // 1024}K): the largest that {how} "
+            f"({got[1].free_ram_gb} GB free) · `/context <size>` picks your own")
+
+
 def _print_memory_fit(model: str, num_ctx: int, base_url: str) -> None:
     """Startup line: can this machine run the model at this context, and what to close if not (D-040).
     Only warns; never blocks the start."""
@@ -3083,6 +3103,9 @@ def _chat():
     show_reasoning = bool(cfg.get("show_reasoning", False))
     from app.core import roles as _roles
     num_ctx = _roles.context_for(model, cfg)  # max context for the first days (D-052); codemitra.toml / /context still win
+    _fit_note = _fit_context(cfg, model, num_ctx)
+    if _fit_note:
+        num_ctx = _roles.context_for(model, cfg)
     gpu_layers_cfg = cfg.get("gpu_layers", "auto")
 
     # Determine GPU placement for the chosen model
@@ -3353,6 +3376,8 @@ def _chat():
         learning=_learning_line,
         dashboard=_dash_line,
     ))
+    if _fit_note:
+        console.print(Text("  " + _fit_note, style="m.info"))
     _fit = _print_memory_fit(model, num_ctx, cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434")
     if cfg.get("remote") == "kaggle":  # Kaggle's own count of your GPU hours (D-061)
         try:
