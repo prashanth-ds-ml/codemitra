@@ -441,12 +441,47 @@ def _connected(r: dict | None, state: dict) -> bool:
     return bool(r and r.get("name") == "kaggle" and public and str(r.get("url", "")).startswith(public))
 
 
+TIMED = ("started", "installing", "pulling", "loading", "loaded", "search", "tunnel", "ready")
+TIMING_NAMES = {"started": "set up", "installing": "Ollama", "pulling": "model download", "loading": "model load",
+                "loaded": "web search wait", "search": "after search", "tunnel": "tunnel"}
+
+
+def stage_seconds(marks: dict[str, int]) -> list[tuple[str, int]]:
+    """E-222: from each stage's start (seconds since the notebook started) to the next stage's: (name, seconds)."""
+    order = sorted((t, s) for s, t in marks.items() if s in TIMED)
+    return [(TIMING_NAMES.get(s, s), t1 - t0) for (t0, s), (t1, _) in zip(order, order[1:])]
+
+
+def timing_line(queue_s: float, marks: dict[str, int]) -> str:
+    parts = [f"queue {queue_s / 60:.1f} min"] + [f"{name} {sec // 60}:{sec % 60:02d}" for name, sec in
+                                                  stage_seconds(marks) if sec > 0]
+    total = queue_s + (max(marks.values()) if marks else 0)
+    return f"started in {total / 60:.1f} min: " + " · ".join(parts)
+
+
+def _record_start(state: dict, queue_s: float, marks: dict[str, int]) -> str:
+    """Keep the timings with the state and in kaggle-starts.jsonl (one row per start): I-42's cache waits for them."""
+    row = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "model": state.get("model"), "queue_s": round(queue_s),
+           "marks": marks, "stages": dict(stage_seconds(marks))}
+    state["timings"] = row
+    try:
+        f = _home() / "kaggle-starts.jsonl"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        with open(f, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row) + "\n")
+    except OSError:
+        pass
+    return timing_line(queue_s, marks)
+
+
 def _follow(api, ref: str, state: dict, ctx: int, wait_min: float, echo, sleep, queue_min: float = QUEUE_MAX_MIN,
             clock=time.time) -> dict:
     """Follow the run: up to queue_min in Kaggle's queue, then wait_min from when it runs (E-135: the queue time
     used to count against the 20 minutes, so a long queue gave up and the server that came up later sat unused)."""
     from app import remote
     deadline = clock() + queue_min * 60
+    followed, queue_s = clock(), 0.0
+    marks: dict[str, int] = {}  # E-222: stage -> seconds since the notebook started (its own clock)
     running = False
     step, step_t, tick = "", 0.0, 0.0  # E-136: the step it is on, since when, and the last "still ..." line
     seen: set[str] = set()
@@ -465,6 +500,7 @@ def _follow(api, ref: str, state: dict, ctx: int, wait_min: float, echo, sleep, 
         if not running:
             running = True
             deadline = clock() + wait_min * 60
+            queue_s = clock() - followed
         q: Queue = Queue()
         stop = threading.Event()
         threading.Thread(target=_log_lines, args=(api, ref, q, stop), daemon=True).start()
@@ -485,6 +521,8 @@ def _follow(api, ref: str, state: dict, ctx: int, wait_min: float, echo, sleep, 
                 if key in seen:
                     continue
                 seen.add(key)
+                if str(fields.get("t", "")).isdigit():
+                    marks.setdefault(stage, int(fields["t"]))
                 if stage == "net":  # E-137: the notebook's own internet check, remembered for this account
                     _remember_internet(ref.split("/")[0], fields.get("ok") == "True")
                 if stage == "error":
@@ -514,7 +552,10 @@ def _follow(api, ref: str, state: dict, ctx: int, wait_min: float, echo, sleep, 
                         raise KaggleError(f"The notebook is ready but its address does not answer: {problem}")
                     data = remote.set_remote(url, ctx, "kaggle")
                     state.update(started=time.time(), public=fields["url"], search=search_ok)
+                    line = _record_start(state, queue_s, marks) if marks else ""
                     save_state(state)
+                    if line:
+                        echo(f"  ⏱ {line}")
                     echo(f"  ☁ ready: every CodeMitra window now uses Kaggle ({state.get('model')} at {ctx // 1024}K)")
                     return data
                 elif stage in STAGE_TEXT:

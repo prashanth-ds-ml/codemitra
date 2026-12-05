@@ -266,7 +266,7 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   GPU+CPU). At start, pick the largest context whose fit is "ok" and say it in one line; a `/context` choice is kept
   and only warned about. First fix `fit.estimate`: 192K is estimated above the 256K measurement (interpolate between
   measured points). Impact: fewer CPU-spill turns. Waits for the D-095 run.
-- **I-42 Kaggle start: stage timings, then a cache** (2026-12-05). Every start downloads Ollama (1.5 GB), the whole
+- **I-42 Kaggle start: stage timings, then a cache** (2026-12-05; timings built 2026-12-06, E-222: `~/.codemitra/kaggle-starts.jsonl`; the cache waits for a few real starts and the user's go). Every start downloads Ollama (1.5 GB), the whole
   model, SearXNG and cloudflared, and keeps no timings. First record each stage's seconds; then keep Ollama + the model
   in a private Kaggle Dataset attached to the notebook; SearXNG only when web search is on. Impact: minutes per start.
 - **I-43 Intents from data** (2026-12-05): count past prompts by intent (review, explain, refactor, setup, commit,

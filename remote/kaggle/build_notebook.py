@@ -52,8 +52,13 @@ TOKEN = {token!r}
 """
 
 SAY = """
+import time as _time
+T0 = _time.time()  # E-222 / I-42: every stage line says when it happened, so a slow start shows which stage is slow
+
+
 def say(stage, **kw):
     # one line CodeMitra reads from the live log: MITRA|stage|key=value (no quotes, pipes or backslashes in values)
+    kw.setdefault("t", round(_time.time() - T0))
     clean = lambda v: str(v).replace("|", "/").replace('"', "'").replace("\\\\", "/").replace("\\n", " ")
     print("MITRA|" + stage + "".join(f"|{k}={clean(v)}" for k, v in kw.items()), flush=True)
 
