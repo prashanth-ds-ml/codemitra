@@ -4459,9 +4459,22 @@ def _chat():
             _w = try_mod.watch(_start, _root / _focus,
                                _root / ".codemitra" / "runs" / f"app-{time.strftime('%Y%m%d-%H%M%S')}.log")
             ai_reply = _w.text + (f"\n```\n{_w.output}\n```" if _w.output else "")
-            _say(ai_reply)
-            chat.note_request(user_input, "run", "try_app", _w.state)
             try_running = try_mod.follow(_w, _start.label)
+            _page = None
+            if _w.url and not _w.traceback:  # E-220: a web page: what a person would see go wrong
+                from app.core import page_check as page_mod
+                console.print(Text(f"  ◌ checking the page in a headless browser: {_w.url}", style="m.faint"))
+                _page = page_mod.run(_w.url, _root / ".codemitra" / "runs" / f"page-{time.strftime('%Y%m%d-%H%M%S')}.png")
+                ai_reply += "\n\n" + _page.text()
+                if try_running is not None:  # loading the page can make the server fail (a 500 with a traceback)
+                    _w.traceback = try_mod.new_traceback(try_running)
+                    if _w.traceback:
+                        ai_reply += "\n\nThe server printed an error while the page loaded:\n```\n" + \
+                            "\n".join(_w.traceback.splitlines()[-12:]) + "\n```"
+            _say(ai_reply)
+            chat.note_request(user_input, "run", "try_app", _w.state,
+                              **({"page_ok": _page.ok, "page_errors": len(_page.errors) + len(_page.failed)}
+                                 if _page and not _page.skipped else {}))
             messages.append(HumanMessage(content=user_input))
             messages.append(_AIMessage(content=ai_reply))
             if _w.traceback and session_mode != "auto" and ui.menu.choose(

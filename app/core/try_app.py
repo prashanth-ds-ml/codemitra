@@ -40,6 +40,7 @@ class Watched:
     output: str = ""     # the output tail
     log: str = ""
     traceback: str = ""  # the last traceback in the output, for the debug flow
+    url: str = ""        # E-220: the page to check (a local server it printed, or the opened file)
 
 
 def _python(root: Path) -> str:
@@ -129,7 +130,7 @@ def watch(start: Start, root: Path, log: Path, seconds: float = WATCH_S, opener=
     if not start.args:
         import webbrowser
         (opener or webbrowser.open)(Path(start.page).as_uri())
-        return Watched("opened", f"Opened `{Path(start.page).name}` in your browser.")
+        return Watched("opened", f"Opened `{Path(start.page).name}` in your browser.", url=Path(start.page).as_uri())
     log.parent.mkdir(parents=True, exist_ok=True)
     from app.core.scrub import child_env
     env = child_env(PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
@@ -155,7 +156,8 @@ def watch(start: Start, root: Path, log: Path, seconds: float = WATCH_S, opener=
         msg = (f"`{start.label}` is running (pid {proc.pid}) and stays open for you"
                + (f": {urls[-1]}" if urls else "") + f". No error in its first {seconds:.0f} s."
                if not tb else f"`{start.label}` is running (pid {proc.pid}) but printed an error:")
-        return Watched("running", msg + f" Its output goes to `{log}`.", tail, str(log), tb)
+        url = urls[-1].replace("0.0.0.0", "127.0.0.1") if urls else ""
+        return Watched("running", msg + f" Its output goes to `{log}`.", tail, str(log), tb, url)
     if code == 0 and not tb:
         return Watched("exited", f"`{start.label}` ran and ended normally (exit 0).", tail, str(log))
     return Watched("crashed", f"`{start.label}` failed (exit {code}):", tail, str(log), tb)
