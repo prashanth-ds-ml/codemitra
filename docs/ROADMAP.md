@@ -195,15 +195,16 @@ comes from an existing MCP server, shown by trigger, logged, and kept only if it
 |---|---|
 | Read the project | `list_files`, `read_file` (outline for big files), `search`, `package_info` |
 | Change the project | `write_file`, `edit_file`, `append_file`, `make_dir` |
-| Check the work | `check_code`, `run_tests`, `run_command`; `finish` comes into the chat as the gate (2.3) |
+| Check the work | `check_code`, `run_tests`, `run_command`; `finish` (solve) |
 | Look things up | `web_search`, `fetch_url` (official web-search servers need an API key) |
 | Plans and skills | `run_plan`, `use_skill`, the 4 phase tools |
 | Removed | `mcp_find`, `mcp_call` (4.1, D-101) |
 
-**MCP servers already set up (`app/mcp.py`):**
+**MCP servers already set up (`app/mcp.py`)**; since D-101 the model gets none of their tools: you call them with
+`/mcp call`, CodeMitra's commands use them in code. Current state of everything: [FLOWS_AND_TOOLS.md](FLOWS_AND_TOOLS.md).
 | Server | Now | Plan |
 |---|---|---|
-| GitHub (official) | on, read-only | measure (4.2): issues, PRs, CI runs |
+| GitHub (official) | on; reads free, writes ask | used by `/github` and `/push` (D-099); measure (4.2): issues, PRs, CI runs |
 | Context7 (official) | on | measure (4.2): current library docs |
 | Semgrep (official) | on | check on Windows, then measure (4.2) |
 | git (official reference) | on, read-only | measure against `run_command git`; drop if no gain |

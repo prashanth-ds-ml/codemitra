@@ -41,7 +41,9 @@ codemitra
 Then just type, for example:
 - *"what does this project do?"*
 - *"add a --verbose flag to cli.py, with a test"*
-- *"the tests in tests/test_api.py fail, fix them"*
+- *"the tests in tests/test_api.py fail, fix them"*, or paste an error: it reproduces the bug as a test, then fixes it
+- *"run it"*: starts your app and watches it for errors
+- *"push it to github"*, *"undo that"*: done at once, no model call
 - *"draft a mail to my team saying the release moves to Friday"*
 
 CodeMitra asks before every file change (**shift+tab** switches to auto-edit). **esc** stops it, **ctrl+c** twice
@@ -61,6 +63,7 @@ Your next message already tells CodeMitra how the last answer went ("why don't y
 |---|---|
 | [Setup in detail](docs/guide/SETUP.md) | what the setup does, doing it by hand, updating, removing, troubleshooting |
 | [Using CodeMitra](docs/guide/USING.md) | how it handles a request, commands, keys, modes, what stays on your machine |
+| [How it works](docs/FLOWS_AND_TOOLS.md) | every path a request takes, the fixed flows and loops, the tools, the MCP servers |
 | [The free Kaggle GPU](docs/guide/KAGGLE.md) | account, token, hours, how it switches, privacy |
 | [Sharing sessions](docs/guide/SHARING.md) | what is shared and what never is, access, the exit question |
 

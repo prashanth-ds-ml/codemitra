@@ -10,6 +10,15 @@ or Kaggle) and a memory check (**✓** fine; **⚠ / ✗** not enough free memor
 - **Changes:** *"add a --verbose flag to cli.py, with a test"*, *"the tests in tests/test_api.py fail, fix them"*.
   CodeMitra reads before it edits, runs your tests after every change and fixes what fails (up to 3 rounds, then it
   says honestly what still fails). A project without tests is called untested, never "done".
+- **Bugs:** paste the error, or say what is wrong (*"2π gives the wrong result"*, *"it crashes when I press ="*).
+  CodeMitra runs your tests; if none fails, it first writes one test that shows your bug (it must fail the way you
+  said), then fixes the code until that test and all the others pass. The test stays, so the bug cannot come back
+  unnoticed. Python projects with pytest; anything else is worked on the usual way.
+- **Run it:** *"run it"*, *"open the app"* (or `/try`) starts your app the way it starts (main.py, app.py, a
+  Streamlit file, `npm run dev`, index.html), watches it for a few seconds and says what happened; a window or server
+  stays open for you. If it crashed, CodeMitra offers to fix it.
+- **Plain commands:** *"undo that"* (`/undo`), *"undo everything"*, *"run the tests"* (`/test`), *"push it to
+  github"* (`/push`), *"pull the latest"* (`/pull`) run at once, without the model.
 - **Bigger work** (*"build a snake game with a web page"*, a pasted spec) is planned first: a short plan, then
   *"Should I start?"*; a **yes** starts it. Long builds run in small steps, each checked by a test; `/plan <task>`
   forces a plan, `/do <task>` skips it, `/run plan.md 4` builds a plan unattended for up to 4 hours.
@@ -37,7 +46,9 @@ or Kaggle) and a memory check (**✓** fine; **⚠ / ✗** not enough free memor
 | `/help` | all commands and keys |
 | `/model use <name>` · `/context 64k\|128k\|auto` | switch model or context size, live |
 | `/free` | close programs to make RAM room for the model (you tick which) |
-| `/undo` | undo CodeMitra's last changes |
+| `/undo` · `/undo all` | undo CodeMitra's last changes (all: every change this session) |
+| `/test [cmd]` · `/diff` · `/review` | run the tests (the project you work on) · show the changes · a review of the diff |
+| `/commit [msg]` · `/commit --generate` | commit what is staged (never pushes) · with a drafted message |
 | `/try` | start your app the way it starts and watch it for errors (or say "run it", "open the app") |
 | `/push` · `/pull` | your commits to GitHub / new ones from it (or say "push it to github"); push asks first, never forces, pull only fast-forwards |
 | `/github` · `/github use <account>` | which GitHub account CodeMitra uses (checked with GitHub's MCP server); any account you are logged in to with `gh auth login` |
@@ -51,7 +62,8 @@ In the terminal (not inside the chat): `codemitra update` (the newest release), 
 `codemitra kaggle start|stop|status`,
 `codemitra share --push` ([guide](SHARING.md)), `codemitra dashboard` (a local page with your sessions: what worked,
 what failed), `codemitra score` (the measuring set: how good it is today, kept in `results/scores.jsonl`),
-`codemitra --help` for everything.
+`codemitra --help` for everything. Every path a request can take, every tool and server:
+[FLOWS_AND_TOOLS.md](../FLOWS_AND_TOOLS.md).
 
 ## Skills and MCP servers
 A **skill** is a folder with a `SKILL.md`: a playbook (how to review a PR, set up FastAPI, ...) that CodeMitra opens
@@ -68,8 +80,10 @@ when your request matches. It is the same format Claude Code uses. A skill is on
 CodeMitra's instructions carry only a short list (one line per skill, the whole list about 230 tokens however many you
 add); the model opens a skill with `use_skill` when it needs it.
 
-An **MCP server** gives CodeMitra more tools (git, GitHub, docs, a database, ...). git, GitHub, context7 and semgrep
-are built in.
+An **MCP server** is a program with tools (git, GitHub, library docs, a database, ...). git, GitHub, context7 and
+semgrep are built in. You call their tools with `/mcp call <server> <tool> {json}`, and CodeMitra's own commands
+use GitHub's (`/github`, `/push`). The model is not given MCP tools: it never used them, and listing them cost
+tokens on every call.
 
 | Command | What it does |
 |---|---|

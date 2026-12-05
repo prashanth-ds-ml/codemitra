@@ -1,5 +1,9 @@
 # One agent: CodeMitra as one simple coding partner (design note, I-40)
 
+> **Current state (2026-12-06):** this is a design document; what is built today, with every flow, tool and MCP
+> server, is in [FLOWS_AND_TOOLS.md](FLOWS_AND_TOOLS.md). `mcp_find` / `mcp_call` were removed (D-101) and the
+> model gets no MCP tools.
+
 Status: **design agreed (D-092); step 1 ready to run.** Built before the measurement (2026-11-30): the coverage fix (E-186, part 4), the coding-partner prompt in both chat prompts (part 6, D-092) and the scenario driver `bench/chatscenario.py`. The old installed 0.8.9 chat is the "before". Written 2026-11-30 after a live chat (the installed 0.8.9) where
 problems 2-5 of a practice file were reported "solved, 0 errors, all tests passed", but only problem 1 had a test.
 

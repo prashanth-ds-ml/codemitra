@@ -1,5 +1,9 @@
 # Phases and roles: one loop, a model, tools and MCP servers per phase (I-17, I-18, design 2026-11-08)
 
+> **Current state (2026-12-06):** this is a design document; what is built today, with every flow, tool and MCP
+> server, is in [FLOWS_AND_TOOLS.md](FLOWS_AND_TOOLS.md). `mcp_find` / `mcp_call` were removed (D-101) and the
+> model gets no MCP tools.
+
 Status: **design agreed in discussion, nothing built.** Builds on: the planner work (PLAN 13-14d), overnight mode
 ([OVERNIGHT_MODE.md](OVERNIGHT_MODE.md), D-045/D-048), the tools (I-11) and MCP plans (PLAN M4).
 

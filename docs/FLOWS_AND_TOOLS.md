@@ -1,0 +1,146 @@
+# How CodeMitra works today: flows, loops, tools, MCP servers
+
+Written from the code on 2026-12-06 (commit 1084ff2). This is the reference for what exists **now**; the design docs
+([BEHAVIOUR.md](BEHAVIOUR.md), [PHASES_AND_ROLES.md](PHASES_AND_ROLES.md), [PIPELINES.md](PIPELINES.md),
+[ONE_AGENT.md](ONE_AGENT.md)) describe plans, some built, some not. When code changes a flow, a tool or a server,
+update this page in the same commit.
+
+Two kinds of work:
+- **Fixed flow:** code decides every step and when it is done; the model only writes code or text inside a step.
+- **Loop:** the model decides the next tool call; code guards it (budgets, finish gate, loop guards).
+
+The research behind the split (D-096): fixed steps beat a free loop for 4-9B models (Agentless 48% vs 28-34% on the
+same Qwen3-32B). Which one wins on **your** tasks is not measured yet: that is the D-095 run.
+
+## 1. From your message to an answer (the chat, in this order)
+
+| # | What you type | Where it goes | Model call? |
+|---|---|---|---|
+| 1 | `! <command>` | runs in your shell, in the project | no |
+| 2 | a plain one-command request: "push it to github", "pull the latest", "undo that", "undo everything", "run the tests", "run it", "open the app" (`intent.quick_command`; only the verb plus filler words) | `/push`, `/pull`, `/undo`, `/undo all`, `/test`, `/try` | no |
+| 3 | a `/command` | the command (section 5) | only `/review`, `/commit --generate`, `/fix`, `/compact` |
+| 4 | `codemitra <cmd>` typed in the chat | a hint: run it in another terminal | no |
+| 5 | "where did we stop?" | **resume brief** from the records | no |
+| 6 | a bigger request ("build a … app", a pasted spec), or `/plan <task>` | **plan first** (flow C) | yes |
+| 7 | a change request that reports a bug (a pasted traceback or error; fails, crash, wrong result, …) | **debug flow** (flow D); if it does not fit, row 8 | yes |
+| 8 | everything else, in the default "phased" architecture (role chat) | **phased chat loop** (loop 1): small talk and mails are answered by its decide call without a phase; questions take the read-only look phase | yes |
+| 9 | small talk, a mail, a summary, a general question, with `architecture = "router"` | **one reply**: one call, no tools, thinking off | 1 call |
+| 10 | a question about the code, with `architecture = "router"` | **explain**: read-only tools, 6 steps, then answer | ≤ 6 |
+| 11 | anything else with the router architecture, or another role (`/role`) | **router chat loop** (loop 2) | yes |
+
+The request kind (rows 5-11) comes from rules in `app/core/intent.py` (`classify`), not from the model: instant and
+predictable. `/do <task>` skips planning (row 11's loop, with tools).
+
+## 2. Fixed flows
+
+| Flow | Starts on | Steps (code decides each) | Done when | Code | Decision |
+|---|---|---|---|---|---|
+| **A. Quick commands** | rows 1-3 above | push: fetch → preview (what, where, as whom) → you say yes → `git push` (never forced); pull: fetch → fast-forward only, else stop with the reason; undo: CodeMitra's last change set back; test: the focused project's tests | the command's own result | `core/github.py`, `main._cmd_github`, `/undo`, `/test` | D-099, D-100 |
+| **B. `/try`** ("run it") | row 2 | find how the project starts (a Streamlit file; main / app / run / gui / `__main__.py`; a package's `__main__`; package.json dev / start; index.html) → start it in its own Python → watch 8 s → report: ended (exit + output) / still running (a window or server stays open, log path) / crashed; a traceback is offered to the debug flow | the report | `core/try_app.py` | D-100 |
+| **C. Plan first** | row 6 | spec written by the planner (criteria + their checks; files kept in one project folder) → **you approve** (Go / Change / Save / Cancel) → missing libraries offered for install → step runner (below) → every criterion re-checked → "you check" criteria asked → evidence report | all tasks' checks pass, criteria re-checked | `core/planner.py`, `core/specs.py`, `main._plan_first` | Stage 2, D-086 |
+| **C1. Step runner** | inside C, `/run`, `solve --plan` | LangGraph graph with SQLite checkpoints; per task: its check must fail first (else it tests nothing) → the tool loop builds it → its check → earlier tasks' checks; a failed task re-planned once, smaller; below 3 GB free RAM it pauses before the next task: in the chat you choose go on anyway / make room (`/free`) / stop; unattended it stops for `--resume` | each task's check + the full tests | `core/plan_lc.py`, `core/loop.run_plan` | D-086, E-214 |
+| **D. Debug flow** | row 7, or a crash in `/try` | the project's tests run → **a test already fails** that leads to project code → flow E; **all pass** → the model writes ONE reproduction test from your report (it sees your report, the functions your traceback went through, the project's functions, how its tests import it) → code runs it: accepted only if it fails for the reported reason (your error's name; an assert for a wrong result), 2 tries, else nothing is left and the normal chat takes over → flow E from that test → the test stays as a regression test | a fresh full test run passes | `core/debug_flow.py`, `main._debug_first` | D-100 |
+| **E. Fix flow** | inside D, `solve --flow` when a test fails | tests (code) → locate: the traceback and the names the failing test calls lead to ≤ 4 functions (code) → the model writes the fixed function(s) whole → code puts them back; refuses no change, a repeat, a broken file or a test edit → tests; an attempt that does not make fewer tests fail is taken back → up to 4 fixes → done or stuck with a report | a fresh full run passes; the model never decides | `core/fix_flow.py` | D-096 |
+| **F. Build flow** | `solve --flow`, a one-file task with no failing test | interface read from the starter file (names, arguments) → the model writes the whole file → interface check → tests (anchors quoted in the task are the trusted ones) → repair ≤ 3 | tests pass, fresh run | `core/solve_flow.py` | D-094 step 3 |
+| **G. Learning round** | only `codemitra improve --chat` (you start it) | review: each new signal shown with the failures around it, you mark learn / bug / skip → propose one rule from the "learn" ones → `codemitra score` judges it on held-out cases → kept or dropped; a kept rule marks its signals used; `harness revert` reopens them | the score gate | `core/signal_review.py`, `core/improve_chat.py` | D-098 |
+| **H. Night run** | `/run plan.md 4`, `codemitra night` | flow C1 in the background, up to the hours given; a report at the end | the plan's checks | `core/night.py` | I-16 |
+
+## 3. Loops (the model picks the tools) and their guards
+
+| Loop | Where | Tools | Budget |
+|---|---|---|---|
+| **1. Phased chat** (default) | row 8 | a decide call picks one phase: `look_at_code` (list/read/search/run_tests/package_info/use_skill, change nothing), `look_up` (web_search, fetch_url), `make_change` (all chat tools), `propose_plan` (no tools: hands the request to flow C) | 40 steps (`chat_max_steps`); explain 6 |
+| **2. Router chat** (`architecture = "router"`, another role, `/do`) | row 11 | all chat tools of the mode (section 4) | 40 steps |
+| **3. Solve loop** | `codemitra solve "<task>"`, each task of C1 | the solve tools (section 4), `finish` to end | 20 model calls (`solve_max_steps`) |
+| **4. `/fix <cmd>`** (older) | `/fix pytest -q` | the solve loop with your command as the test | bounded rounds |
+
+Guards on the loops (code, not prompts):
+- **Finish gate:** "done" is accepted only when the tests CodeMitra ran pass, named files exist, the plan's files
+  exist and JSON parses; a missing library is the environment, not a failure (Stage 2.4).
+- **Anti-loop ladder:** 3 failures of a tool → change strategy; 5 calls in a row → nudge; 8 with 4 identical → disable;
+  repeated reads blocked; 4 edits of one file without progress → "find the root cause" (Stage 2.5).
+- **Stream guard:** a repeated paragraph in the thinking or the answer stops the call; re-asked with thinking off
+  (D-094 B1-B3, D-097).
+- **Stuck guard (solve):** repeated calls or cycles, no new passing test, two strikes, a "stuck at X" report (D-094 C).
+- **Edits:** a no-op edit is an error; an edit that breaks Python / JSON / TOML / YAML is refused and the file kept; a
+  missed edit shows the closest real lines (D-095, D-097).
+- **Output cap** fitted to the room left in the context; the model sees its calls left (D-095).
+- **Evidence report** after every change: what changed (path:line), what ran, what is not checked (Stage 2.6).
+- **Unverified claims** ("all tests pass" with no run behind it) are flagged (E-110).
+- **Compaction** when the context fills; the plan is put back word for word (Stage 2.7).
+- Behind `CODEMITRA_LOOP_EXTRAS=1`, off until measured: last 5 tool outputs, repeat-read note, diff review before done,
+  failure capsule (D-097).
+
+## 4. The model's tools
+
+| Tool | Chat (ask / auto-edit) | Chat (plan mode) | Solve | What it does |
+|---|---|---|---|---|
+| `list_files`, `read_file`, `search`, `package_info` | ✓ | ✓ | ✓ | read the project (big files as an outline); which version of a library the project's Python has |
+| `make_dir`, `write_file`, `edit_file`, `append_file` | ✓ | | ✓ | change files (ask mode asks first; `/undo` takes them back) |
+| `check_code` | ✓ | | ✓ | lint before running (undefined names, syntax) |
+| `run_tests` | ✓ | | ✓ | the project's tests, structured result |
+| `run_command` | ✓ | | | one command in the project folder (no pipes); risky ones ask |
+| `web_search`, `fetch_url` | ✓ | ✓ | | search and read pages (laptop: Wikipedia, GitHub, arXiv, Hugging Face, Ollama; Kaggle: the whole web) |
+| `use_skill` | ✓ | ✓ | | open a skill's SKILL.md |
+| `run_plan` | ✓ | | | run a plan file through the step runner |
+| `finish` | | | ✓ | end a solve run (goes through the finish gate) |
+| phase tools `look_at_code`, `look_up`, `make_change`, `propose_plan` | decide call only | | | pick the phase (loop 1) |
+
+The chat's fixed prompt plus these tool specs: ~2,506 tokens (phased), budget 3,000 (`docs/MODEL_VIEW.md`,
+`tests/test_prompt_budget.py`). **No MCP tool is given to the model** (D-101: `mcp_find` / `mcp_call` were sent on
+every call and never called in 432 session files).
+
+Roles (`/role <name>`, `core/roles.py`) narrow the tools: planner (read + web), tester (read + write + run_tests),
+builder (+ check_code, run_command), debugger (edit, check, tests, command), reviewer (read + check_code), deployer
+(read, check, command, tests), reporter (read + write). `chat` has everything.
+
+## 5. Your commands (in the chat)
+
+Questions and work: `/plan <task>` · `/do <task>` · `/run [plan] [h]` · `/night` · `/spec [F-nnn]` · `/review [staged]` ·
+`/fix <cmd>` · `/test [cmd]` · `/try` · `! <command>`.
+Changes and git: `/diff` · `/undo [all]` · `/commit [msg] [--generate]` · `/push` · `/pull` · `/github [use <account>]`.
+Feedback: `/good [note]` · `/bad [why]` · `+` / `-` on the empty prompt.
+Session: `/help` · `/status` · `/doctor` · `/free` · `/model` · `/model use <m>` · `/context [128k|256k|auto]` ·
+`/think on|off` · `/mode` · `/role` · `/compact` · `/clear` · `/resume` · `/copy` · `/logs` · `/report` · `exit`.
+Add-ons: `/mcp …` · `/skills …` · `/kaggle …`.
+Terminal: `codemitra` + `solve`, `night`, `improve`, `coach`, `score`, `harness`, `trace`, `status`, `report`,
+`dashboard`, `share`, `cases`, `practice`, `kaggle`, `remote`, `mcp`, `skills`, `models`, `config`, `logs`, `test`,
+`init`, `setup`, `update` (`codemitra --help`).
+
+## 6. MCP servers
+
+MCP servers are **yours and CodeMitra's code's**, not the model's (D-101). You call them with `/mcp call <server>
+<tool> {json}`; CodeMitra's own commands use GitHub's server (`/github`, a new repo from `/push`).
+
+| Server | Built in | State | Runs as | Free tools (others ask) | Used by |
+|---|---|---|---|---|---|
+| github (GitHub's official, remote) | yes | on | `https://api.githubcopilot.com/mcp/`, token from `gh auth token -u <account>` | `get_*`, `list_*`, `search_*` | `/github` (`get_me`), `/push` with no remote (`create_repository`), `/mcp call` |
+| git (reference server) | yes | on | `uvx mcp-server-git` | status, diff, log, show, branch | `/mcp call` |
+| context7 (Upstash) | yes | on | `npx @upstash/context7-mcp` | all | `/mcp call` |
+| semgrep (official) | yes | on | semgrep's server | all | `/mcp call` (Windows not checked) |
+| filesystem, fetch (reference) | yes | off | | | duplicate CodeMitra's own tools (D-049) |
+| serena | yes | off | `uvx … serena start-mcp-server` | find/get/list/search/read | later, for bigger codebases |
+| aws-docs | yes | off | | | stays off |
+
+Config: built-in defaults (`app/mcp.py` `DEFAULT_SERVERS`) → `~/.codemitra/mcp.json` (yours) → the project's
+`.codemitra/mcp.json` (used only after `/mcp trust`). Every call has a timeout and is logged with secrets masked
+(`.codemitra/logs/mcp_calls.jsonl`). One GitHub account for the MCP server and git: `/github use <account>`.
+
+## 7. Skills
+A skill is a folder with a `SKILL.md` (Claude Code's format): `~/.codemitra/skills/`, the project's `skills/` or
+`.codemitra/skills/`. The model sees one line per skill (~230 tokens for the list) and opens one with `use_skill`;
+a skill is text only, nothing in it runs.
+
+## 8. Gaps found while writing this (2026-12-06)
+
+| # | Gap | Why it matters | Next |
+|---|---|---|---|
+| 1 | **Role → MCP server lists are dead config.** `roles.MCP` and `chat.allowed_mcp` still exist and `/role` still says it switches MCP servers, but since D-101 the model gets no MCP tool | `/role` promises something that does nothing | I-44: remove `roles.MCP`, `allowed_mcp` and the wording, or bring MCP back by trigger (ROADMAP 4.1 second half) |
+| 2 | **Two fix paths:** `/fix <cmd>` (the older free loop from a failing command) and the debug flow | which one a user gets depends on how they ask | measure both in the D-095 run; keep the winner |
+| 3 | **Loop vs flow never measured on your tasks** | the default (the loop) is not chosen by data | the D-095 run |
+| 4 | **Debug and fix flows: Python + pytest only;** `/try`: Python, npm, static HTML only | JS / other projects fall back to the loop | add only when a real project needs it |
+| 5 | **No UI check:** `/try` sees crashes and tracebacks, not a wrong screen (BEHAVIOUR's "deploy" path) | GUI bugs that print nothing are missed | Playwright (ROADMAP 4.3) for web apps |
+| 6 | **A GUI's later errors** (a Tkinter callback error after a click) go to the app log, not back to CodeMitra | you still paste them | read the `/try` log on the next turn, or paste as today |
+| 7 | **Context size is not fitted to free memory**; the 192K estimate is above the 256K measurement | slow turns when the model spills to CPU | I-41, waits for D-095 |
+| 8 | **Kaggle start re-downloads everything** (Ollama, the model, SearXNG, cloudflared) and keeps no stage timings | slow, and no numbers to fix it with | I-42: stage timings first, then a Kaggle Dataset cache |
+| 9 | **Design docs still describe `mcp_find` / `mcp_call` and roles with MCP tools** (BEHAVIOUR, ONE_AGENT, PIPELINES) | readers take plans for the current state | each now points here |

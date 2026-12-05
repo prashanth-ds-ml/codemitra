@@ -1,5 +1,9 @@
 # CodeMitra's ideal behaviour (D-066)
 
+> **Current state (2026-12-06):** this is a design document; what is built today, with every flow, tool and MCP
+> server, is in [FLOWS_AND_TOOLS.md](FLOWS_AND_TOOLS.md). `mcp_find` / `mcp_call` were removed (D-101) and the
+> model gets no MCP tools.
+
 One sentence: **code decides the phase; each phase is one role with a narrow job, only its own tools, a budget, a
 thinking setting and the right machine; code gathers the context and runs the checks; "done" means green.**
 No sub-agents (D-037, D-049): one loop that changes role per phase.

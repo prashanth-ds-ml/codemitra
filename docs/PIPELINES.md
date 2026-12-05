@@ -1,5 +1,9 @@
 # Pipelines with LangGraph + bigtool tool retrieval (I-19, plan 2026-11-08)
 
+> **Current state (2026-12-06):** this is a design document; what is built today, with every flow, tool and MCP
+> server, is in [FLOWS_AND_TOOLS.md](FLOWS_AND_TOOLS.md). `mcp_find` / `mcp_call` were removed (D-101) and the
+> model gets no MCP tools.
+
 Status: **plan for discussion; nothing built.** User: "can we use langchain or langgraph to start integrating big
 tool and adding proper loops or pipelines that mitra can follow to increase its effectiveness along with self
 improve". Ties together the phases design ([PHASES_AND_ROLES.md](PHASES_AND_ROLES.md)), overnight mode

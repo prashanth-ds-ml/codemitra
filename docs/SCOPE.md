@@ -262,6 +262,19 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   measure the baseline on a fixed chat scenario (the 12-problem practice file) first, then close the gaps one at a
   time, each measured. Design note: [ONE_AGENT.md](ONE_AGENT.md) (one agent, two modes; no phases; todo list from the records; MCP tools direct). The coverage gap (a changed code file no test imports counts as tested) is a bug in the
   baseline too: `chat._test_after_change` and `evidence.not_checked`. Waiting for the user's go.
+- **I-41 Context size from free memory** (2026-12-05, from the calculator session's 25-48 min turns at 128K split
+  GPU+CPU). At start, pick the largest context whose fit is "ok" and say it in one line; a `/context` choice is kept
+  and only warned about. First fix `fit.estimate`: 192K is estimated above the 256K measurement (interpolate between
+  measured points). Impact: fewer CPU-spill turns. Waits for the D-095 run.
+- **I-42 Kaggle start: stage timings, then a cache** (2026-12-05). Every start downloads Ollama (1.5 GB), the whole
+  model, SearXNG and cloudflared, and keeps no timings. First record each stage's seconds; then keep Ollama + the model
+  in a private Kaggle Dataset attached to the notebook; SearXNG only when web search is on. Impact: minutes per start.
+- **I-43 Intents from data** (2026-12-05): count past prompts by intent (review, explain, refactor, setup, commit,
+  continue, ...) before adding any more fixed paths; one is added only when the logs show it often. Today's paths:
+  [FLOWS_AND_TOOLS.md](FLOWS_AND_TOOLS.md).
+- **I-44 MCP tools by trigger, or no role MCP at all** (2026-12-06, after D-101). `roles.MCP` / `chat.allowed_mcp`
+  and `/role`'s "MCP servers" wording do nothing now. Either remove them, or build ROADMAP 4.1's second half (a
+  server's 2-4 tools shown to the model only when a trigger or the spec needs them), kept only if the score rises.
 
 ## Later (not milestones)
 Data pack, CodeMitra as an MCP server, debug-brief experiment, escalation ladder,

@@ -9,7 +9,8 @@ one release + one LinkedIn post per milestone.
 2. `docs/LESSONS.md`: rules learned the hard way; check the ones that touch today's work
 3. `docs/PLAN.md`: the checklist; work only on the next unticked items
 4. `docs/ERROR_LOG.md` open entries, if today's work touches them
-Reference: `docs/SCOPE.md` (what and why), `docs/DECISIONS.md` (append-only), `docs/EVALS.md`
+Reference: `docs/SCOPE.md` (what and why), `docs/DECISIONS.md` (append-only), `docs/EVALS.md`,
+`docs/FLOWS_AND_TOOLS.md` (every flow, loop, tool and MCP server as built; update it with any change to them)
 
 ## Working rules
 - Discuss before implementing. A new milestone starts only on the user's explicit go.
