@@ -166,3 +166,10 @@ these need a real console and a person.
 - [ ] A command with long output shows 10 lines and `+N lines (ctrl+o)`; ctrl+o prints the rest
 - [ ] An approval rings the bell / flashes the taskbar and the tab title says "waiting for you"
 - [ ] Ctrl+l clears the screen; ctrl+c clears the input; ctrl+c twice on an empty line quits
+
+## 2026-12-06 · /try on your apps (E-218..E-220)
+
+- [ ] In mitra-try/calculator_app, "run it" asks GUI or html once; the second "run it" does not ask
+- [ ] In the Tkinter calculator, press = after 2π; your next message shows the error and offers the debug flow
+- [ ] After installing Playwright for CodeMitra, `/try` on the html calculator prints a page check and a screenshot path
+- [ ] The start line says the context it picked when RAM is short (no `/context` chosen)

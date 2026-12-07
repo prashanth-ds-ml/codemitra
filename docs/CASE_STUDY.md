@@ -23,6 +23,18 @@ materially. Details live in [PROGRESS_LOG.md](PROGRESS_LOG.md) and [EVALS.md](EV
 
 ## Sprint log
 
+### 2026-12-05 to 12-06 · fixed flows for everyday asks, then every known gap at its root
+- **Trigger:** the user asked for intent detection with fixed flows, GitHub push/pull, and then "investigate all
+  the gaps at root level and fix all of them 1 by 1".
+- **What worked:** writing FLOWS_AND_TOOLS.md (every path as built) surfaced 9 gaps; checking each against the
+  user's real projects (mitra-try) instead of toy cases found the real faults: `/try` missed 4 of 6 apps, and the
+  page check found a real bug in calculator.html on its first run.
+- **What did not:** the first page check called a canvas game "blank" (no text); only looking at the screenshot
+  caught it (now: blank = no text and one colour). A heredoc again collapsed `\\n` in an edit script. The full
+  suite was stopped at 28% by low memory, so this work is not yet shipped.
+- **Built:** GitHub as the user's account (D-099), the debug flow and quick commands (D-100), MCP tools removed
+  from the model (D-101), E-216..E-222 (see STATUS).
+
 ### 2026-11-12 to 11-14 · from a yes-loop to a one-command friends release (v0.8.0, v0.8.1)
 - **Trigger:** the user pasted a game PRD; CodeMitra answered "Should I create all the initial files now?" and the
   user said yes six times: the same question, word for word (E-125). The next 22-turn session found six trust

@@ -15,8 +15,15 @@ or Kaggle) and a memory check (**✓** fine; **⚠ / ✗** not enough free memor
   said), then fixes the code until that test and all the others pass. The test stays, so the bug cannot come back
   unnoticed. Python projects with pytest; anything else is worked on the usual way.
 - **Run it:** *"run it"*, *"open the app"* (or `/try`) starts your app the way it starts (main.py, app.py, a
-  Streamlit file, `npm run dev`, index.html), watches it for a few seconds and says what happened; a window or server
-  stays open for you. If it crashed, CodeMitra offers to fix it.
+  script named after the folder, `gui/…` or `html/app.py` one folder down, a Streamlit file, `npm run dev`,
+  index.html; if there are several ways it asks once), watches it for a few seconds and says what happened; a
+  window or server stays open for you. If it crashed, CodeMitra offers to fix it. A web page is also loaded in a
+  headless browser: errors in the page, failed requests and a blank page are reported, with a screenshot (needs
+  Playwright: `uv tool install --force --editable <codemitra folder> --with playwright`, then
+  `playwright install chromium`). An error the app prints later (after a click) is shown with your next message,
+  and CodeMitra offers to fix it.
+- **Fix a failing command:** `/fix pytest -q` runs it; failing tests go through the same fix flow as a pasted
+  error, anything else through the usual loop.
 - **Plain commands:** *"undo that"* (`/undo`), *"undo everything"*, *"run the tests"* (`/test`), *"push it to
   github"* (`/push`), *"pull the latest"* (`/pull`) run at once, without the model.
 - **Bigger work** (*"build a snake game with a web page"*, a pasted spec) is planned first: a short plan, then
@@ -44,7 +51,7 @@ or Kaggle) and a memory check (**✓** fine; **⚠ / ✗** not enough free memor
 | Command | What it does |
 |---|---|
 | `/help` | all commands and keys |
-| `/model use <name>` · `/context 64k\|128k\|auto` | switch model or context size, live |
+| `/model use <name>` · `/context 64k\|128k\|auto` | switch model or context size, live (until you pick one, each start takes the largest context that fits the free memory and says so) |
 | `/free` | close programs to make RAM room for the model (you tick which) |
 | `/undo` · `/undo all` | undo CodeMitra's last changes (all: every change this session) |
 | `/test [cmd]` · `/diff` · `/review` | run the tests (the project you work on) · show the changes · a review of the diff |

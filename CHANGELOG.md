@@ -3,6 +3,14 @@
 All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
 
 ## [Unreleased]
+- **`/try` starts your real apps (E-218):** a script named after the folder, scripts with a `__main__` block, and apps one folder down (`gui/`, `html/`); asks once when an app starts more than one way.
+- **Web pages are checked in a headless browser (E-220):** page errors, failed requests, a blank page, a screenshot. Optional: the `ui` extra (Playwright).
+- **A running app's later errors come back (E-219):** shown with your next message, with the debug flow offered.
+- **`/fix <cmd>` uses the fix flow for failing tests (E-217).**
+- **Context from free memory (E-221):** estimates follow the measured points; with no context chosen, the start takes the largest that fits.
+- **Kaggle starts show their stage timings (E-222)** and keep them in `kaggle-starts.jsonl`.
+- **Removed (E-216, D-101):** the model's `mcp_find` / `mcp_call` and the per-role MCP server lists.
+- **GitHub, debug flow, quick commands (D-099, D-100):** `/github`, `/push`, `/pull` as your GitHub account; a reported bug is reproduced as a test, then fixed; "undo that", "run the tests", "run it" run at once.
 - **Fixes from the review before daily use (E-206, E-207):** a fix-flow attempt that does not help is taken back, so a stuck run never leaves your code worse; `solve --flow` fixes a failing test only when the task asks for a fix; a fix that needs a new import keeps it; tsconfig/.vscode JSON with comments and YAML with tags (`!Ref`) can be edited; long chat reasoning is no longer cut; a crash says whether it is Ollama or a CodeMitra bug.
 - **The chat stops a looping or over-long answer (D-097):** the same stream guard as `solve`, and an answer cap that fits the room left in the context.
 - **Edits never break JSON, TOML or YAML files (D-097):** refused like a broken Python edit; so is a whole-file write over a file that parses.
