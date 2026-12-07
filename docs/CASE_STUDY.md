@@ -30,7 +30,7 @@ materially. Details live in [PROGRESS_LOG.md](PROGRESS_LOG.md) and [EVALS.md](EV
   user's real projects (mitra-try) instead of toy cases found the real faults: `/try` missed 4 of 6 apps, and the
   page check found a real bug in calculator.html on its first run.
 - **What did not:** the first page check called a canvas game "blank" (no text); only looking at the screenshot
-  caught it (now: blank = no text and one colour). A heredoc again collapsed `\\n` in an edit script. The full
+  caught it (now: blank = no text and one colour). A heredoc again collapsed a doubled backslash in an edit script. The full
   suite was stopped at 28% by low memory, so this work is not yet shipped.
 - **Built:** GitHub as the user's account (D-099), the debug flow and quick commands (D-100), MCP tools removed
   from the model (D-101), E-216..E-222 (see STATUS).
