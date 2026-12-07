@@ -10,7 +10,7 @@ fix flow for failing pytest tests · E-218 `/try` finds how the real mitra-try a
 E-219 a running app's later errors come back on the next message · E-220 web pages checked in a headless browser
 (found a real one: calculator.html loads backend.py as a script) · E-221 context estimates follow the measured
 points and the start takes the largest context that fits free memory · E-222 Kaggle starts keep stage timings.
-**Next session starts here (2026-12-07):** (1) free RAM, run the full suite (last try stopped at 28% by low memory, no failures until then); (2) ship to codemitra-stable with CodeMitra closed; (3) push the 17 local commits on your word. **Waiting for your go:** the loop-vs-flow run (16 tasks ready, ~3 h GPU, gap 3) and the Kaggle cache (live runs, gap
+**Next session starts here (2026-12-07):** (1) free RAM, run the full suite (last try stopped at 28% by low memory, no failures until then); (2) ship to codemitra-stable with CodeMitra closed; (3) push the local commits (git log origin/main..main) on your word. **Waiting for your go:** the loop-vs-flow run (16 tasks ready, ~3 h GPU, gap 3) and the Kaggle cache (live runs, gap
 8). Playwright for the page check: `uv tool install` with `--with playwright` (the `ui` extra).
 
 **2026-12-06: ROADMAP 4.1 first half done (D-101).** The model's `mcp_find` / `mcp_call` are gone: sent on every call, never called (0 in 432 session files); ~144 fewer tokens per chat call. `/mcp` and the GitHub commands are unchanged. Next (decided, D-095): the personal-task run, loop vs flows, on your go.
