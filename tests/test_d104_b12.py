@@ -164,3 +164,10 @@ def test_the_prompts_ask_for_honest_outcomes_and_the_about_text_is_true():
     for prompt in (L.SYSTEM_PROMPT, C.CHAT_PROMPT, C.PHASED_PROMPT, C.ONE_PROMPT):
         assert "Report outcomes faithfully" in prompt and "did not verify" in " ".join(prompt.split())
     assert "no tests written before code" not in " ".join(C.ABOUT_CODEMITRA.split())
+
+
+def test_the_prompts_ask_to_tell_checked_from_assumed():
+    """Qwen Code Q6 (2026-12-09): the verified-vs-assumed sentence, next to the Verified / Not verified lines."""
+    for prompt in (L.SYSTEM_PROMPT, C.CHAT_PROMPT, C.PHASED_PROMPT, C.ONE_PROMPT):
+        flat = " ".join(prompt.split())
+        assert "which parts you checked" in flat and "which you only assumed" in flat

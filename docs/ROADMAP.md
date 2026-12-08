@@ -80,6 +80,27 @@ parked below with its reason and the signal that brings it back, so nothing is l
   internals (`monkeypatch.setattr(main, ...)`); a moved function is patched where it now lives, and `main` re-exports
   it only for callers, never as a second copy.
 
+### Qwen Code's partly built items (D-105, 2026-12-09): Q6 built, Q7 closed, Q9 kept, Q10 and Q18 parked
+Checked against the code. Most of what is left is already covered by something we have that runs on every call,
+so only one small piece is worth building.
+- **Q6, build the one missing sentence (~20 tokens):** "verified vs assumed" goes into `HONEST` (chat and solve
+  prompts), next to the Verified / Not verified lines it matches. The other two are covered in code, which beats
+  prompt text for a 9B: "check your last paragraph" by the chat's promise notes (`PROMISE_NOTE`,
+  `CHANGE_PROMISE_NOTE`) and solve's no-work finish check; "diagnose before switching" by the ladder's same-error
+  note (P6). One test; the prompt budget test.
+- **Q7, close as replaced:** a model-side audit asks the model to name its proof (one more call per finish, and a 9B's
+  word is what E-201 showed cannot be trusted). D-104 B2's lines come from the records instead. Record it as a decision.
+- **Q9, keep as is:** a "tests pass / it runs / done" claim already counts only from a run after the last change
+  (P2, E-110); refusals carry the next step into the next turn. The rest (tags on every record, the "blocked" rules)
+  has no failure behind it. Back if a run record shows a false "blocked" or a claim that P2 misses.
+- **Q10, park with a trigger:** the fix, debug and build flows already write tests apart from the code (the build
+  flow's checks quote the task and are written before any code). Left: the tool loop, where the model writes both;
+  that is E-201 (12/14 own test sets wrong). A fail-first check (a new test must fail on the original code) would not
+  have caught E-201: those tests asserted a guessed interface (list vs string, error text) and failed on the stub as
+  well. What does catch it is a test that must quote the task, which the build flow already does. Back when E2's run
+  records show the tool loop writing tests that pass on the unchanged code.
+- **Q18, park until the GPU is free:** the scoring is built; what is left is the 3-trial run itself (GPU hours).
+
 ### Phase E · Yours (any time, in any order)
 - **E1** Ship to codemitra-stable after each phase (CodeMitra closed); push on your word.
 - **E2** Daily use, with `solve` on real failing tests; I read `~/.codemitra/data/runs` and fix root causes only.
@@ -195,8 +216,8 @@ First set: the `bench.personal` tasks: 3 from Trip (`results/personal/tasks-trip
 **Recount 2026-12-09** (after D-102, D-103, D-104 A-C; the same 54 items as the 2026-12-08 audit, which miscounted
 Mingbird as 17 rows instead of 18). deepseek-harness 10 built (was 6). Harness² 7 built, the WSL tuning loop parked (was
 6 + 1 partly + 1 missing). Mingbird 16 built, check 7's request re-read on in the chat but off in solve (D-103), the
-benchmark's milestone scoring partly built (was 7 + 9 partly + 2 missing). Qwen Code 10 built (Q1-Q5, Q8, Q11-Q14), 5
-partly (Q6 one sentence of four; Q7 replaced by the record-based Verified lines; Q9; Q10 fix and debug flows only; Q18
+benchmark's milestone scoring partly built (was 7 + 9 partly + 2 missing). Qwen Code 10 built (Q1-Q5, Q8, Q11-Q14; Q6 since D-105), 5
+partly (Q6 one sentence of four, built by D-105; Q7 replaced, closed by D-105 by the record-based Verified lines; Q9; Q10 fix and debug flows only; Q18
 no 3-trial run), Q15-Q17 parked (was 2 + 9 + 1 off + 6 missing). Scope gaps: the chat runs the finish gate only after
 its change phase, and the last-5 outputs, repeat-read note and failure capsule are in `solve` only.
 

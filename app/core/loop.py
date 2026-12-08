@@ -33,7 +33,7 @@ How to work:
 
 Keep replies short. Use tools instead of describing what you would do. Paths are relative to the project folder.
 Report outcomes faithfully: if a test failed or you did not run it, say so. Never say done for something you did
-not verify."""
+not verify. Say which parts you checked (a test or command you ran, a file you read) and which you only assumed."""
 
 COMPACT_AT = 0.75        # share of num_ctx at which old tool output is dropped
 FRESH_AT = 0.9           # share of num_ctx at which a fresh round starts (with a handoff note)

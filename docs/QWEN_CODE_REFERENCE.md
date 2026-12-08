@@ -9,8 +9,8 @@ Paths below are under `packages/core/src/` unless they say otherwise.
 
 **Status (2026-12-09, audit):** Q1-Q5, Q8, Q11-Q14 are built (D-095, D-097, D-102 P2-P13, D-104 B3; Q14 without a
 json_repair step); Q9 partly (P2), Q10 in the fix and debug flows only, Q18's scoring built (P16) with no 3-trial run
-yet. Q6 partly (one of the four sentences, `HONEST` in the chat and solve prompts); Q7's model-side audit is not
-built: D-104 B2 replaced it with Verified / Not verified lines taken from the records (solve, fix and build flows). Q15-Q17 are parked. See the final plan at the top of [ROADMAP.md](ROADMAP.md) (D-104). The "We have" column
+yet. Q6 built (D-105: two sentences in `HONEST`, two enforced in code); Q7's model-side audit is closed as
+replaced (D-105): D-104 B2 replaced it with Verified / Not verified lines taken from the records (solve, fix and build flows). Q15-Q17 are parked. See the final plan at the top of [ROADMAP.md](ROADMAP.md) (D-104). The "We have" column
 below is as of today; the research text is as of 2026-12-04.
 
 ## The big picture in five points
@@ -65,8 +65,8 @@ Effort S = under a day with tests, M = 1-3 days. "Targets" = the measured proble
 | Q3 | **Same (tool, error) 3 times → one directive**: "STOP retrying the same approach… try a fundamentally different approach, or explain the problem" (`core/coreToolScheduler.ts` 1299-1330). Keyed on the error, so it catches calls whose arguments change while the error stays | stuck | S | built (D-102 P6, limits) |
 | Q4 | **Refuse a cut-off write/edit and say which cause**: hit the output cap → "write a skeleton, then edit"; malformed but not at the cap → "one tool call per turn; the same call will fail again" (`coreToolScheduler.ts` 605-655; their note: blaming max_tokens wrongly "drove the futile identical retries") | wasted calls, broken files | S | built in chat and solve (D-102 P3, `app/core/engine_lc.py:73-81`) |
 | Q5 | **Visible call budget**: "You have N calls left" each step, plus the Qoder wording "not a reason to stop early… never report work as complete when it is not"; near the end "do not start work that cannot complete" (`packages/harness/.../turn-attachments.ts`) | ~35 calls, false done | S | built: chat shows calls left at 5 or fewer (D-102 P4, `app/core/chat_lc.py:354`) |
-| Q6 | **Four prompt sentences, ~150 tokens** (see "Wording to borrow" below): report outcomes faithfully; diagnose before switching tactics; check your last paragraph; verified vs assumed | false done | S | partly (D-104 B2): only "report outcomes faithfully" (`HONEST`); the other three are not in any prompt |
-| Q7 | **Completion audit on the finish attempt** (not in the fixed prompt): "for every requirement, name the tool result that proves it… missing, indirect or self-reported evidence means not done"; "do not redefine success around what already exists" (`goals/goal-continuation-prompt.ts`) | false done, own tests as proof | S | not built as written: D-104 B2 reports from the records instead (Verified / Not verified in solve and the fix and build flows); no audit step asks the model for proof |
+| Q6 | **Four prompt sentences, ~150 tokens** (see "Wording to borrow" below): report outcomes faithfully; diagnose before switching tactics; check your last paragraph; verified vs assumed | false done | S | built (D-104 B2 + D-105): "report outcomes faithfully" and "verified vs assumed" in `HONEST`; "check your last paragraph" and "diagnose before switching" enforced in code instead (promise notes, no-work check, P6) |
+| Q7 | **Completion audit on the finish attempt** (not in the fixed prompt): "for every requirement, name the tool result that proves it… missing, indirect or self-reported evidence means not done"; "do not redefine success around what already exists" (`goals/goal-continuation-prompt.ts`) | false done, own tests as proof | S | not built as written: D-104 B2 reports from the records instead (Verified / Not verified in solve and the fix and build flows); no audit step asks the model for proof; closed as replaced (D-105) |
 | Q8 | **Fit the output cap to the window**: `min(8192, num_ctx − prompt − margin)`, margin ~max(2K, 5%) (`core/tokenLimits.ts` clampOutputTokensToWindow) | silent context shift at 32K | S | built (D-095, `app/core/engine_lc.py:547`, `app/core/chat_lc.py:381`) |
 
 ### Tier 2: worth it, a bit larger

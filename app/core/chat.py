@@ -32,8 +32,10 @@ from app.core import runinfo
 from app.llm import STREAM_STALL_S, is_stalled, set_stall, stall_for
 
 # D-104 B2 (Qwen Code's honest outcome): what was not checked is said, never called done
+VERIFIED_VS_ASSUMED = ("Say which parts you checked (a test or command you ran, a file you read) and which you only "
+                      "assumed.")  # Qwen Code Q6, 2026-12-09
 HONEST = ("Report outcomes faithfully: if a test failed or you did not run it, say so. Never say done for something "
-          "you did not verify.")
+          "you did not verify. " + VERIFIED_VS_ASSUMED)
 
 CHAT_PROMPT = """You are CodeMitra, a local coding assistant working in the user's project folder.
 
