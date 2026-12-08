@@ -318,6 +318,20 @@ class FlowRun:
         self.rec.write("write", path=rel, chars=len(content), by="flow")
         self.emit(L.Event("tool", {"name": "write_file", "args": {"path": rel}}))
 
+    def honest(self, run: T.TestRun | None) -> None:
+        """D-104 B2: Verified / Not verified for the end report, from the records. `run` must match the code on disk
+        (None: no test checked it). A file counts as changed only if it differs from before the run: the fix flow
+        takes back attempts that did not help, so those are no change."""
+        from app.core import grounding
+
+        def now(rel: str) -> str | None:
+            full = self.ws.path(rel)
+            return full.read_text(encoding="utf-8", errors="replace") if full.is_file() else None
+        changed = sorted(rel for rel, before in self.originals.items() if now(rel) != before)
+        last = None if run is None else (run.passed, run.summary, False)
+        self.result.verified, self.result.not_verified = grounding.honest_report(
+            last, [] if run is not None and run.passed else changed)
+
     def finish(self, status: str, summary: str) -> L.RunResult:
         r = self.result
         r.status, r.summary = status, summary
@@ -399,6 +413,7 @@ class _Flow(FlowRun):
         return {"problem": f"The tests fail ({run.summary}):\n{run.output[-2500:]}"}
 
     def unverified(self) -> L.RunResult:
+        self.honest(None)  # no test could check it
         return self.finish("unverified", f"Wrote `{self.path}` (it parses and keeps the interface), but nothing could "
                                          "check it: no test in the project and no check could quote the task."
                            + (f" Assumed: {'; '.join(self.assumed)}." if self.assumed else ""))
@@ -415,6 +430,7 @@ class _Flow(FlowRun):
         problems = check_interface(self.iface, source)
         run = T.run_tests(self.ws)
         self.result.tests = run
+        self.honest(run)
         if problems or not run.passed:
             why = "; ".join(problems) or run.summary
             return self.finish("failed", f"The final check failed: {why}.")
@@ -433,7 +449,8 @@ class _Flow(FlowRun):
         return ". ".join(parts) + "."
 
     def stuck(self, state: FlowState) -> L.RunResult:
-        tests = self.result.tests
+        tests = self.result.tests  # the last code written was tested; a reply that failed the checks is never written
+        self.honest(tests)
         first = ""
         if tests is not None and not tests.passed:
             from app.core.engine_lc import first_failure

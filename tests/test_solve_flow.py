@@ -167,3 +167,35 @@ def test_the_model_never_gets_tools_and_never_edits_the_anchors(tmp_path):
     F.solve(TASK, ws, m, record_path=tmp_path / "r.jsonl")
     before = (tmp_path / F.ANCHOR_FILE).read_text(encoding="utf-8")
     assert "def test_example" in before
+
+
+# ── D-104 B2: the build flow's honest end lines ────────────────────────────────────────────────────────────────────
+
+def test_a_passed_build_says_what_the_last_run_verified(tmp_path):
+    ws = _ws(tmp_path)
+    m = Streaming(script=[block(ANCHORS), block("def add(a, b):\n    return a + b\n")], seen=[])
+    res = F.solve(TASK, ws, m, record_path=tmp_path / "r.jsonl")
+    assert res.status == "passed"
+    assert res.verified.startswith("tests: 2 passed") and res.verified.endswith("(run after the last edit)")
+    assert res.not_verified == ""
+
+
+def test_a_stuck_build_names_the_files_no_passing_run_checked(tmp_path):
+    ws = _ws(tmp_path)
+    wrong = block("def add(a, b):\n    return 0\n")
+    m = Streaming(script=[block(ANCHORS)] + [wrong] * (1 + F.MAX_REPAIRS), seen=[])
+    res = F.solve(TASK, ws, m, record_path=tmp_path / "r.jsonl")
+    assert res.status == "stuck" and res.verified.startswith("nothing: the last test run failed")
+    files = ", ".join(sorted([F.ANCHOR_FILE, "calc.py"]))   # the checks the flow wrote and the code
+    assert res.not_verified == f"{files}: the last test run failed"
+
+
+def test_an_unverified_build_says_no_test_ran(tmp_path):
+    ws = _ws(tmp_path)
+    m = Streaming(script=[block("def test_x():\n    assert True\n"), block("def add(a, b):\n    return a + b\n")],
+                  seen=[])
+    res = F.solve(TASK, ws, m, record_path=tmp_path / "r.jsonl")
+    assert res.status == "unverified"
+    assert res.verified == "nothing: no test run"
+    assert res.not_verified == "calc.py: no test run after the last change"
+    assert res.to_json()["not_verified"] == res.not_verified

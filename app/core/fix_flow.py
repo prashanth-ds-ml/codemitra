@@ -427,17 +427,6 @@ class _Fix(SF.FlowRun):
                                      f"{', '.join(self.first_failing[:3])}). Changed: "
                                      f"{', '.join(sorted(self.ws.changed))}.")
 
-    def honest(self, run: T.TestRun) -> None:
-        """D-104 B2: Verified / Not verified for the end report. `run` matches the code on disk: the flow runs the
-        tests after every kept change and takes back an attempt that did not help, so nothing changed after it."""
-        from app.core import grounding
-        def now(rel: str) -> str | None:
-            full = self.ws.path(rel)
-            return full.read_text(encoding="utf-8", errors="replace") if full.is_file() else None
-        changed = sorted(rel for rel, before in self.originals.items() if now(rel) != before)  # taken back: no change
-        self.result.verified, self.result.not_verified = grounding.honest_report(
-            (run.passed, run.summary, False), [] if run.passed else changed)
-
     def stuck(self, state: FixState) -> L.RunResult:
         self.honest(self.base)  # the code on disk: the original, or the attempts that helped
         if state.get("outcome") == "lost":

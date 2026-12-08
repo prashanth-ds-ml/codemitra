@@ -75,11 +75,16 @@ _FENCE = re.compile(r"```.*?(?:```|\Z)", re.S)
 def _xml_value(raw: str):
     """A parameter's value: JSON when it is a number, list, object or true/false/null, else the text as written.
     D-102 P11 (Qwen Code xml-tool-call-fallback): a value written with HTML entities and no raw `<` (`a &lt; b`) is
-    decoded; a value with raw `<` keeps its entities (an HTML file's `&amp;` is meant)."""
+    decoded; a value with raw `<` keeps its entities (an HTML file's `&amp;` is meant).
+    E-223: a number is read as a number only when writing it back gives the same text ("3", "1.5"); "1.50" or "-0"
+    stays text, so a string parameter keeps its form and argfix makes it a number when the schema says so."""
     s = raw.strip()
-    if s[:1] in "[{" or s in ("true", "false", "null") or re.fullmatch(r"-?\d+(\.\d+)?", s):
+    number = re.fullmatch(r"-?\d+(\.\d+)?", s)
+    if s[:1] in "[{" or s in ("true", "false", "null") or number:
         try:
-            return json.loads(s)
+            value = json.loads(s)
+            if not number or json.dumps(value) == s:
+                return value
         except json.JSONDecodeError:
             pass
     if _ENTITY.search(raw) and "<" not in raw:

@@ -96,3 +96,17 @@ def test_chat_fixes_string_numbers_and_records_it(tmp_path):
     rows = [json.loads(x) for x in s.rec.path.read_text(encoding="utf-8").splitlines()]
     fix = [r for r in rows if r["kind"] == "arg_fix"]
     assert fix and fix[0]["tool"] == "read_file" and fix[0]["notes"] == ["start: '1' -> 1", "end: '1' -> 1"]
+
+
+def test_e223_an_xml_number_keeps_its_written_form_for_a_string_parameter():
+    from app.core.parse import xml_tool_calls
+    known = {"set_price"}
+    calls = xml_tool_calls("<function=set_price><parameter=price>1.50</parameter><parameter=code>007</parameter>"
+                           "<parameter=qty>3</parameter><parameter=rate>1.5</parameter></function>", known)
+    args = calls[0]["args"]
+    assert args == {"price": "1.50", "code": "007", "qty": 3, "rate": 1.5}
+    schema = {"type": "object", "properties": {"price": {"type": "string"}, "code": {"type": "string"},
+                                               "qty": {"type": "integer"}, "rate": {"type": "number"}}}
+    assert coerce(args, schema) == (args, [])  # nothing to fix: the text kept its form
+    fixed, notes = coerce({"price": "1.50"}, {"type": "object", "properties": {"price": {"type": "number"}}})
+    assert fixed == {"price": 1.5} and notes == ["price: '1.50' -> 1.5"]
