@@ -5,7 +5,8 @@ Small models sometimes answer with the call as JSON in the text instead of a nat
     <tool_call>{"name": "run_tests", "arguments": {}}</tool_call>
     ```json {"tool": "edit_file", "parameters": {...}} ```
     <function=write_file><parameter=path>a.py</parameter><parameter=content>...</parameter></function>
-The last is the Qwen3-Coder XML form, which Qwen3.5 was trained on (ollama#14493: Ollama's qwen3.5 parser reads
+    read_file(path="a.py")              (D-102 P10: only when it is the whole reply)
+The XML one is the Qwen3-Coder form, which Qwen3.5 was trained on (ollama#14493: Ollama's qwen3.5 parser reads
 JSON, so a call in this form arrives as plain text). These are turned into real tool calls. Text that clearly tries
 to call a tool but is not valid JSON gets a short error back, so the model can try once more.
 """
@@ -67,25 +68,59 @@ def _as_call(obj, known: set[str]) -> dict | None:
     return {"name": name, "args": args, "id": f"text-{uuid.uuid4().hex[:8]}", "type": "tool_call"}
 
 
+_ENTITY = re.compile(r"&(?:lt|gt|amp|quot|apos|#39|#x27);")
+_FENCE = re.compile(r"```.*?(?:```|\Z)", re.S)
+
+
 def _xml_value(raw: str):
-    """A parameter's value: JSON when it is a number, list, object or true/false/null, else the text as written."""
+    """A parameter's value: JSON when it is a number, list, object or true/false/null, else the text as written.
+    D-102 P11 (Qwen Code xml-tool-call-fallback): a value written with HTML entities and no raw `<` (`a &lt; b`) is
+    decoded; a value with raw `<` keeps its entities (an HTML file's `&amp;` is meant)."""
     s = raw.strip()
     if s[:1] in "[{" or s in ("true", "false", "null") or re.fullmatch(r"-?\d+(\.\d+)?", s):
         try:
             return json.loads(s)
         except json.JSONDecodeError:
             pass
+    if _ENTITY.search(raw) and "<" not in raw:
+        import html
+        return html.unescape(raw)
     return raw
 
 
 def xml_tool_calls(text: str, known: set[str]) -> list[dict]:
-    """Calls in the Qwen3-Coder XML form, for known tools only."""
+    """Calls in the Qwen3-Coder XML form, for known tools only. A call inside a ``` code fence is an example the
+    model is showing, not a call (D-102 P11, Qwen Code)."""
     out = []
-    for name, body in _XML_FN.findall(text or ""):
+    for name, body in _XML_FN.findall(_FENCE.sub("", text or "")):
         if name in known:
             args = {k: _xml_value(v) for k, v in _XML_PARAM.findall(body)}
             out.append({"name": name, "args": args, "id": f"text-{uuid.uuid4().hex[:8]}", "type": "tool_call"})
     return out
+
+
+def expression_call(text: str, known: set[str]) -> dict | None:
+    """D-102 P10 (Mingbird try_parse_tool_calls): a call written as `read_file(path="a.py")`, with three gates so
+    prose and code are never run: the whole text (inside one optional ` or ``` fence) is that one call, every argument
+    is a keyword with a plain value (text, number, true/false, None), and the name is a known tool."""
+    import ast
+    s = (text or "").strip()
+    s = re.sub(r"^```\w*\s*|\s*```$", "", s).strip().strip("`").strip()
+    if not s or "\n" in s.split("(", 1)[0] or not s.endswith(")"):
+        return None
+    try:
+        node = ast.parse(s, mode="eval").body
+    except (SyntaxError, ValueError):
+        return None
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in known
+            and not node.args):
+        return None
+    args = {}
+    for kw in node.keywords:
+        if kw.arg is None or not isinstance(kw.value, ast.Constant):
+            return None
+        args[kw.arg] = kw.value.value
+    return {"name": node.func.id, "args": args, "id": f"text-{uuid.uuid4().hex[:8]}", "type": "tool_call"}
 
 
 def text_tool_calls(text: str, known: set[str]) -> tuple[list[dict], str]:
@@ -100,6 +135,9 @@ def text_tool_calls(text: str, known: set[str]) -> tuple[list[dict], str]:
             calls.append(call)
     if calls:
         return calls, ""
+    call = expression_call(text, known)
+    if call:
+        return [call], ""
     if "{" not in text:
         return [], ""
     candidates = [c for c in _TAGGED.findall(text) if not c.lstrip().startswith("<")] + _FENCED.findall(text) \

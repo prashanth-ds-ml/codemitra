@@ -48,6 +48,14 @@ _COMMON = {"The", "This", "That", "These", "Those", "CodeMitra", "Here", "There"
            "With", "From", "Your", "You", "Our", "Its", "What", "Which", "When", "Confirmed", "Verified", "Found",
            "Checked", "According", "Search", "Searches", "Results", "Tests", "Test", "All", "Key", "Note", "Why"}
 MAX_SHOWN = 3
+CHANGE_TOOLS = frozenset({"write_file", "edit_file", "append_file"})
+
+
+def stale_tests(tools: list[tuple[str, bool, str]]) -> bool:
+    """D-102 P2 (Qwen Code's evidence rule: done needs a *recent* tool result): a file was changed after the turn's
+    last test run, so that run no longer says anything about the code as it is."""
+    last = max((i for i, (n, _, _) in enumerate(tools) if n == "run_tests"), default=-1)
+    return last >= 0 and any(n in CHANGE_TOOLS and ok for n, ok, _ in tools[last + 1:])
 
 
 def _sentences(text: str) -> list[str]:
@@ -92,7 +100,7 @@ def unbacked(text: str, tools: list[tuple[str, bool, str]], changed: bool = Fals
     test run of the turn to have passed (D-078 #3)."""
     evidence = " ".join(_findings(out) for _, ok, out in tools if ok).lower()
     test_runs = [ok for name, ok, _ in tools if name == "run_tests"]
-    tested_ok = bool(test_runs and test_runs[-1])
+    tested_ok = bool(test_runs and test_runs[-1]) and not stale_tests(tools)
     # B9 live: "Done. … The project has no tests, so this change is untested." is honest: the caveat is elsewhere
     says_untested = bool(_UNTESTED.search(text or ""))
     tests_failed = bool(test_runs and not test_runs[-1])
@@ -131,6 +139,8 @@ def claims(text: str, tools: list[tuple[str, bool, str]], changed: bool = False,
     evidence = " ".join(_findings(out) for _, ok, out in tools if ok).lower()
     test_runs = [ok for name, ok, _ in tools if name == "run_tests"]
     tested_ok, tests_failed = bool(test_runs and test_runs[-1]), bool(test_runs and not test_runs[-1])
+    stale = stale_tests(tools)
+    tested_ok = tested_ok and not stale  # D-102 P2: a run before the last change backs nothing
     ran = [ok for name, ok, _ in tools if name == "run_command"]
     says_untested = bool(_UNTESTED.search(text or ""))
     last_out = next((o for n, _, o in reversed(tools) if n == "run_tests"), "")
@@ -160,11 +170,11 @@ def claims(text: str, tools: list[tuple[str, bool, str]], changed: bool = False,
             continue
         if _TESTS.search(s):
             counted = [n for n in _numbers(s) if re.search(rf"\b{re.escape(n)} passed\b", last_out)]
-            add("tests", s, "true" if (tested_ok or counted) else
+            add("tests", s, "true" if (tested_ok or (counted and not stale)) else
                 "earlier" if (not test_runs and not changed and earlier.get("tests_ok")) else "false")
             continue
         if changed and _DONE.search(s) and not says_untested:
-            add("done", s, "true" if tested_ok else "false" if tests_failed else "unchecked")
+            add("done", s, "true" if tested_ok else "false" if (tests_failed or stale) else "unchecked")
             continue
         if _CHECKED.search(s):
             add("checked", s, "true" if _backed(s, evidence) else "false")

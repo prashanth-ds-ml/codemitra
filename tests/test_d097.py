@@ -89,8 +89,10 @@ FIX = "def f():\n    return 2\n"
 
 
 def _outputs(m):
-    """The tool results the model saw, in order (from its last request)."""
-    last = [s for s in m.seen if "messages" in s][-1]["messages"]
+    """The tool results the model saw, in order (from its fullest request: when the script runs out, the empty
+    replies start a fresh round with an empty history, D-102 P8)."""
+    asks = [s["messages"] for s in m.seen if "messages" in s]
+    last = max(reversed(asks), key=lambda msgs: sum(1 for x in msgs if x.type == "tool"))
     return [str(x.content) for x in last if x.type == "tool"]
 
 

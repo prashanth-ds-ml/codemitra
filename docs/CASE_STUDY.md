@@ -23,6 +23,19 @@ materially. Details live in [PROGRESS_LOG.md](PROGRESS_LOG.md) and [EVALS.md](EV
 
 ## Sprint log
 
+### 2026-12-08 · the reference items finished (D-102)
+- **Trigger:** the user asked whether the best parts of deepseek-harness and the other references were taken and
+  fully built; then "complete all the partly built ones, plan first and implement".
+- **What worked:** checking each reference item against the code (not the docs) gave a clear list: 22 items built
+  in part, and one doc claim that was wrong (FLOWS_AND_TOOLS said plan-named files were checked; they were not).
+  Running the full suite in batches of 15 files, one process each, finished with ~6 GB free (last time one process
+  ran out of memory at 28%).
+- **What did not:** the solve finish gate's re-read fired on every plan task (each has 3+ lines), which the plan
+  runner's tests caught; it is now for direct requests only. A heredoc in the Bash tool again turned an escaped
+  newline into a real one (L: write edit scripts with the Write tool, as the memory says).
+- **Built:** P1-P16 with 28 tests (`tests/test_d102.py`); P17 found the chat prompt's two knowledge blocks, to move
+  into skills with a live check.
+
 ### 2026-12-05 to 12-06 · fixed flows for everyday asks, then every known gap at its root
 - **Trigger:** the user asked for intent detection with fixed flows, GitHub push/pull, and then "investigate all
   the gaps at root level and fix all of them 1 by 1".

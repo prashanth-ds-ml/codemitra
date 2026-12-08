@@ -54,6 +54,8 @@ class _Turn:
         # D-086 #3: the tools are bound per call by create_agent's model handler (_ScreenModel.bind_tools)
         self.guard = C.LoopGuard(max_repeats=s.harness.limit("max_repeats"),
                                  max_failures=s.harness.limit("max_failures"))
+        self.guard.snapshot = lambda: C.progress_snapshot(sorted(set(s._turn_changed(res))),
+                                                        res.last_test_summary if res.tests_run else "")  # D-102 P9
         self.bad_calls = 0
         self.conn_retried = self.slow_retried = self.runaway_retried = self.empty_nudged = False
         self.step = 0
@@ -339,7 +341,18 @@ class ChatStep(AgentMiddleware):
                 guard.tests_passed()  # Stage 2.5: progress: the edit counts start again
             if note:
                 added.append(C.HumanMessage(content=note))
+        left = t.max_steps - step
+        if 1 < left <= CALLS_LEFT_AT and not s.deciding:  # D-102 P4: only near the end (D-097: a turn is short)
+            i = max(i for i, m in enumerate(added) if isinstance(m, C.ToolMessage))
+            added[i] = C.ToolMessage(content=str(added[i].content) + CALLS_LEFT_NOTE.format(n=left),
+                                     tool_call_id=added[i].tool_call_id)
+            s.rec.write("calls_left", turn=s.turn_no, step=step, left=left)
         return added, False
+
+
+CALLS_LEFT_AT = 5
+CALLS_LEFT_NOTE = ("\n[CodeMitra: {n} model calls left in this turn. Do not start work that cannot be finished in them; "
+                   "finish what you started, or say plainly what is left.]")
 
 
 class _ScreenModel(BaseChatModel):

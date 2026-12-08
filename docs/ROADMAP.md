@@ -103,6 +103,43 @@ First set: the `bench.personal` tasks: 3 from Trip (`results/personal/tasks-trip
 **Gap found:** the chat does not use the stream guard (D-094 steps 0-2 reached `solve` only, despite the note above).
 **Not now:** self-improvement (Harness²-style), 4B, llama.cpp backend, the 34-vs-34 comparison, phase 4 clean-up.
 
+### Finish the partly built reference items (D-102, 2026-12-08)
+
+An audit of the code against the four references (deepseek-harness, Harness², Mingbird, Qwen Code) found 22 items built
+in part (user: "lets complete all the partly built ones"). Each gets a unit test that fails without it.
+
+| # | Item | Ref | Where | State |
+|---|---|---|---|---|
+| P1 | `solve` finish gate gets the chat's three checks: files the answer names exist, the .json it wrote parses, the task re-read once (long tasks) | Mingbird 3, 5, 7 | engine_lc `before_done`, finish_gate | built 2026-12-08 |
+| P2 | A chat claim "tests pass / it runs" counts only from a run after the last file change | Qwen Q9 | grounding | built 2026-12-08 |
+| P3 | `solve`: a cut-off tool call (parse error, output cap) gets a note with its cause instead of a blind retry | Qwen Q4 | engine_lc `MitraModel` | built 2026-12-08 |
+| P4 | Chat: calls left shown when 5 or fewer remain (not every call: D-097's reason holds) | Qwen Q5 | chat_lc | built 2026-12-08 |
+| P5 | edit_file failing 3 times in a row is turned off for the round: write the whole file instead | Mingbird ladder | limits | built 2026-12-08 |
+| P6 | The same (tool, error) 3 times in a round, arguments changing: "stop retrying this approach" | Qwen Q3 | limits | built 2026-12-08 |
+| P7 | The same web query (same words, any order) 3 times with no file written: web search turned off | Mingbird ladder | limits | built 2026-12-08 |
+| P8 | An unclosed `<think>` counts as empty; the second empty reply starts a fresh round, the third stops | Mingbird ladder | engine_lc | built 2026-12-08 |
+| P9 | A turned-off tool's message carries a progress snapshot (files changed, last test result) | Mingbird | limits | built 2026-12-08 |
+| P10 | Text tool calls written as `name(k="v")` run, with three gates (whole text, simple values, known tool) | Mingbird | parse | built 2026-12-08 |
+| P11 | XML tool calls inside code fences are examples, not calls; HTML entities in a value decoded | Qwen Q13 | parse | built 2026-12-08 |
+| P12 | A missed edit whose text differs only in spaces inside lines says so, with the lines | Qwen Q2 | tools | built 2026-12-08 |
+| P13 | run_command: full output to a file, the model sees head 1/5 + tail 4/5 (tests: was 1/3 + 2/3) | dsh spill, Qwen Q12 | score, shell, tools | built 2026-12-08 |
+| P14 | A test that the prompt prefix (system message, tools) stays the same on every call | dsh KV cache | tests | built 2026-12-08 |
+| P15 | A fault-injection model (error, timeout, empty, cut-off call) and a test of solve against each | dsh | replay, tests | built 2026-12-08 |
+| P16 | specbench: milestone score (tasks passed), weighted 4/7 milestones + 3/7 final, pass@k and pass^k | Mingbird LRAB, Qwen Q18 | specbench | built 2026-12-08 |
+| P17 | PLAN.md M1 boxes: AGENTS.md budget and MODEL_VIEW verified and ticked; the system prompts checked for facts that belong in skills (INV/DOM) | dsh, Harness² | docs, prompts | AGENTS.md and MODEL_VIEW ticked; the chat prompt's two knowledge blocks wait for a live check |
+
+**Found while building:** P1's re-read fired on every plan task (each has 3+ lines: one extra model call per task),
+so in `solve` it is for direct requests only; a plan task's "Done when" is its own check. The full suite then showed
+it fires on every long benchmark exercise too (+1 call each): by the rule below it sits behind
+`CODEMITRA_LOOP_EXTRAS` until the loop-vs-flow run measures it. The other D-102 changes to `solve` fire only when a
+run is already failing (a cut-off call, empty replies, a missing file), so they stay on. 1,814 tests passed before
+the batch; 28 new tests in `tests/test_d102.py`, 3 older tests updated for the new behaviour (P5, P13).
+
+**Stays as is, with reasons:** Q10 a separate test writer: built in the debug and fix flows (the model writes only the
+reproduction test, never the fix); in plan steps it would be a new design. Q11 last-5 outputs, the diff review and the
+checklist: built, off behind `CODEMITRA_LOOP_EXTRAS` / `CODEMITRA_CHECKLIST` until the loop-vs-flow run measures them.
+The missing items (plan-named files, shell backups, Q6, Q7, Q14-Q17, WSL tuning) are not in this batch.
+
 **Paused until 3 is decided:** ONE_AGENT (D-092 refactor), new MCP servers and the git/github MCP tests, the memory-MCP
 A/B, Kaggle and dashboard work, self-improvement. **Rule:** a change to the solve engine re-runs the benchmark before it
 becomes the default.

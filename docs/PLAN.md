@@ -116,9 +116,9 @@ The same loop runs the terminal assistant (M2), the plan runner (M3) and the ben
 - [x] ~~Built on LangGraph~~ A plain Python loop with LangChain chat models (D-037: simpler, testable with a scripted model); our own short prompts
 - [x] Headless command `codemitra solve "task" --test "pytest ..." --json` (exit 0/1) (2026-11-06; also `--plan` runs a plan task by task)
 - [x] Prompt + tool descriptions under ~3K tokens, checked in CI (tests/test_prompt_budget.py)
-- [ ] Procedure vs knowledge split: system prompt says only how to work; SDK quirks and project facts are skills loaded on demand (I-3, Harness² INV/DOM)
-- [ ] AGENTS.md loaded with a byte budget; most specific file kept, broader files dropped first (dsh `agent-instructions`)
-- [ ] `docs/MODEL_VIEW.md`: for every feature, the exact text the model sees and its token cost (dsh "Model Experience" convention)
+- [ ] Procedure vs knowledge split: system prompt says only how to work; SDK quirks and project facts are skills loaded on demand (I-3, Harness² INV/DOM). D-102 check 2026-12-08: the solve prompt is procedure only; the chat's PHASED_PROMPT still carries two knowledge blocks ("About you", mail / WhatsApp drafting), to move into skills with a live check of "what can you do" answers
+- [x] AGENTS.md loaded with a byte budget; most specific file kept, broader files dropped first (dsh `agent-instructions`) (`config._apply_notes_budget`, 12,000 bytes; verified D-102)
+- [x] `docs/MODEL_VIEW.md`: for every feature, the exact text the model sees and its token cost (dsh "Model Experience" convention) (one generated page per view, `scripts/model_view.py`; verified D-102)
 - [x] 7 tools: list, read, search, write, edit (forgiving match), run_tests, finish (2026-11-06)
 - [x] Read before edit, and reject an edit if the file changed since it was read; the error tells the model to re-read (dsh `fs-observation-policy`)
 - [x] Tolerant tool-call parsing (native or JSON in text) + one retry with the error message (2026-11-06: app/core/parse.py, in solve and the chat)

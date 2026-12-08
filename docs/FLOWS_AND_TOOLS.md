@@ -55,21 +55,36 @@ predictable. `/do <task>` skips planning (row 11's loop, with tools).
 | **4. `/fix <cmd>`** | `/fix pytest -q` | runs the command: passes → nothing to do; failing pytest tests that reach project code → the fix flow (E); any other failure → the solve loop with your command as the test (E-217) | fix flow: ≤ 4 fixes; loop: bounded rounds |
 
 Guards on the loops (code, not prompts):
-- **Finish gate:** "done" is accepted only when the tests CodeMitra ran pass, named files exist, the plan's files
-  exist and JSON parses; a missing library is the environment, not a failure (Stage 2.4).
-- **Anti-loop ladder:** 3 failures of a tool → change strategy; 5 calls in a row → nudge; 8 with 4 identical → disable;
-  repeated reads blocked; 4 edits of one file without progress → "find the root cause" (Stage 2.5).
+- **Finish gate:** "done" is accepted only when the tests CodeMitra ran pass, the files the answer names exist and
+  the JSON it wrote parses, in the chat and in `solve` (D-102 P1); a "tests pass" claim needs a run after the last
+  change (D-102 P2, chat); a long request is shown again once (chat; in `solve` outside a plan, behind `CODEMITRA_LOOP_EXTRAS`); a missing library
+  is the environment, not a failure (Stage 2.4). Not checked: files a plan names (Mingbird check 4, not built).
+- **Anti-loop ladder:** 3 failures of a tool → change strategy, and edit_file is turned off for the round (write the
+  whole file, D-102 P5); the same error 3 times, even with other calls between → "stop retrying this approach"
+  (P6); the same web search in other words 3 times → web_search off until a file is written (P7); 5 calls in a row
+  → nudge; 8 with 4 identical → disable; repeated reads blocked; 4 edits of one file without progress → "find the
+  root cause" (Stage 2.5). A turned-off tool's message says where the task stands (files changed, last tests, P9).
+- **Empty replies (solve):** a reminder, then a fresh round with the facts, then stop; an unclosed `<think>` counts
+  as empty (D-102 P8).
+- **Cut-off tool calls (solve):** a call Ollama cannot read, or one cut at the output cap, gets its cause ("write it
+  in parts" or "the same call fails again") instead of a blind retry, up to 3 per run (D-102 P3). The chat had this.
+- **Text tool calls:** JSON, `<tool_call>`, the Qwen XML form (not inside a ``` fence; HTML entities decoded when the
+  value has no raw tags) and `read_file(path="a.py")` when it is the whole reply (D-102 P10, P11).
+- **Long output:** run_tests and run_command keep the first 1/5 and the last 4/5; the full output goes to a file in
+  `.codemitra/output/` the model can read (D-102 P13).
 - **Stream guard:** a repeated paragraph in the thinking or the answer stops the call; re-asked with thinking off
   (D-094 B1-B3, D-097).
 - **Stuck guard (solve):** repeated calls or cycles, no new passing test, two strikes, a "stuck at X" report (D-094 C).
 - **Edits:** a no-op edit is an error; an edit that breaks Python / JSON / TOML / YAML is refused and the file kept; a
-  missed edit shows the closest real lines (D-095, D-097).
-- **Output cap** fitted to the room left in the context; the model sees its calls left (D-095).
+  missed edit shows the closest real lines, or says the difference is only spaces inside the lines (D-095, D-097,
+  D-102 P12).
+- **Output cap** fitted to the room left in the context; the model sees its calls left (D-095; the chat only in its
+  last 5 calls, D-102 P4).
 - **Evidence report** after every change: what changed (path:line), what ran, what is not checked (Stage 2.6).
 - **Unverified claims** ("all tests pass" with no run behind it) are flagged (E-110).
 - **Compaction** when the context fills; the plan is put back word for word (Stage 2.7).
 - Behind `CODEMITRA_LOOP_EXTRAS=1`, off until measured: last 5 tool outputs, repeat-read note, diff review before done,
-  failure capsule (D-097).
+  failure capsule (D-097), the long request re-read in `solve` (D-102 P1).
 
 ## 4. The model's tools
 

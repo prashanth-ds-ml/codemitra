@@ -36,7 +36,7 @@ from langchain_core.messages import AIMessage, RemoveMessage, SystemMessage, Too
 from langchain_core.tools import StructuredTool
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 
-from app.agents.limits import LoopGuard
+from app.agents.limits import LoopGuard, progress_snapshot
 from app.core import cancel
 from app.core import finish_gate as FG
 from app.core import guards as G
@@ -70,6 +70,27 @@ CYCLE_WARN = 3
 CYCLE_STOP = 5
 NO_PROGRESS_CALLS = 8   # model calls with no better test result before a warning (Harness²'s "N calls without an
                         # artifact" plugin); the second warning ends the run
+# D-102 P3 (Qwen Code coreToolScheduler 605-655): a cut-off tool call is answered with its cause. Their note: blaming
+# the output cap when it was not the cause "drove the futile identical retries".
+CUT_CAP_NOTE = ("[CodeMitra: your reply hit the output limit (about {cap} tokens) before the tool call was finished, so "
+                "nothing ran and nothing was written. Next: write the file in parts: write_file with a short first part "
+                "(about 100 lines), then append_file for the rest.]")
+MALFORMED_NOTE = ("[CodeMitra: your tool call could not be read ({error}), so nothing ran. It was not cut off by the "
+                  "output limit, so the same call will fail again. Next: one tool call per reply, with valid "
+                  "arguments.]")
+MAX_CUT_CALLS = 3       # cut-off calls answered with a note per run; after that the error ends the run
+
+
+def _parse_failure(exc: BaseException) -> bool:
+    """Ollama's error for a tool call it could not read ('XML syntax error', 'tool call parsing failed')."""
+    text = str(exc)
+    return type(exc).__name__ == "ResponseError" and ("XML syntax error" in text or "tool call" in text.lower())
+
+
+def _looks_like_call(text: str) -> bool:
+    return any(m in (text or "") for m in ("<function=", "<tool_call", '"name"', "<parameter="))
+
+
 STEP_BACK_NOTE = ("[CodeMitra: you are not moving forward ({reason}). Step back: re-read the task and the first "
                   "failure, say in one line what you think is wrong and why, then make one different change. Do not "
                   "repeat what already failed.]")
@@ -131,6 +152,7 @@ class _Run:
         self.parse_error = ""
         self.last_test: T.TestRun | None = None
         self.scope_asked = self.edge_asked = self.no_work_asked = False
+        self.gate_asked: set[str] = set()  # D-102 P1: missing_output, broken_json, recheck (each once)
         self.checklist: list[str] = []   # D-086 #10
         self.checklist_base = 0
         self.checklist_refused = False
@@ -151,6 +173,7 @@ class _Run:
         self.num_predict: int | None = None   # D-095: this call's fitted output cap (None = the model's own)
         self.extras = extras_on()             # D-097
         self.reviewed = False                 # D-097: the diff was shown once before done
+        self.cut_calls = 0                    # D-102 P3: cut-off or unreadable tool calls answered with a note
         self.reads: dict[tuple, str] = {}     # D-097: read_key -> the tool call id of the read
         self.review_pending = False           # D-097 review: the diff note was sent and nothing changed since
         if ws.journal is None:
@@ -158,7 +181,10 @@ class _Run:
         self.journal_start = len(ws.journal)
 
     def _new_guard(self) -> LoopGuard:
-        return LoopGuard(max_repeats=self.h.limit("max_repeats"), max_failures=self.h.limit("max_failures"))
+        guard = LoopGuard(max_repeats=self.h.limit("max_repeats"), max_failures=self.h.limit("max_failures"))
+        guard.snapshot = lambda: progress_snapshot(sorted(self.ws.changed),  # D-102 P9
+                                                   self.result.tests.summary if self.result.tests else "")
+        return guard
 
     # ── the same rules as loop.solve's closures ─────────────────────────────────────────────────────────
     def scope_check(self) -> str:
@@ -174,7 +200,8 @@ class _Run:
                                            "does not name: asked to undo it or say why", "ok": False}))
         return FG.scope_note(items)
 
-    def before_done(self, scoped: bool = False) -> str:
+    def before_done(self, scoped: bool = False, said: str = "") -> str:
+        """`said`: the answer or finish summary that claims done (D-102 P1: files it names must exist)."""
         ws = self.ws
         if not ws.journal[self.journal_start:] and not self.no_work_asked:
             # E-195: tests that already passed before any change are not the task done
@@ -196,7 +223,7 @@ class _Run:
                                summary=run.summary)
                 self.emit(L.Event("note", {"text": f"{tid}'s check fails now ({run.summary}): sent back", "ok": False}))
                 return FG.earlier_note(tid, command, run.summary, run.output)
-        note = self.scope_check()
+        note = self.scope_check() or self.output_checks(said)
         if note:
             return note
         tests = sorted({ws.rel(T.Path(e["path"])) for e in ws.journal[self.journal_start:]
@@ -223,6 +250,16 @@ class _Run:
                 self.emit(L.Event("note", {"text": f"{added} of {len(self.checklist)} checklist tests added: sent "
                                                    "back once", "ok": False}))
                 return FG.CHECKLIST_SHORT.format(n=len(self.checklist), added=max(added, 0))
+        # D-102 P1 (Mingbird check 7): a long request read again once. Not for a plan task: its "Done when" is the
+        # task's own check, already run, and every plan task has 3+ lines (an extra call on each). Behind the extras
+        # switch: it adds a model call to every long passing task (every benchmark exercise), so the loop-vs-flow run
+        # measures it first (ROADMAP: a solve change re-runs the benchmark before it becomes the default)
+        if (self.extras and "recheck" not in self.gate_asked and not self.plan_task
+                and FG.wants_recheck(self.task)):
+            self.gate_asked.add("recheck")
+            self.rec.write("gate", check="recheck", step=self.result.steps)
+            self.emit(L.Event("note", {"text": "tests pass: showed the task again to check every requirement"}))
+            return FG.recheck_note(self.task)
         if self.extras and not self.reviewed:  # D-097: SWE-agent's review on submit, once
             diff = self.change_diff()
             if diff:
@@ -230,6 +267,26 @@ class _Run:
                 self.rec.write("gate", check="review_diff", step=self.result.steps, chars=len(diff))
                 self.emit(L.Event("note", {"text": "tests pass: showed the model its diff to review once"}))
                 return REVIEW_NOTE.format(diff=diff)
+        return ""
+
+    def output_checks(self, said: str) -> str:
+        """D-102 P1 (Mingbird checks 3 and 5, the chat's E-144 and broken_json): a file the answer names must exist,
+        and a .json file the task wrote must parse. Each refused once per task."""
+        ws, journal = self.ws, self.ws.journal[self.journal_start:]
+        gone = FG.missing_outputs(said, ws.root) if "missing_output" not in self.gate_asked else []
+        if gone:
+            self.gate_asked.add("missing_output")
+            scripts = [T.Path(e["path"]).name for e in journal if str(e.get("path", "")).endswith(".py")]
+            self.rec.write("gate", check="missing_output", step=self.result.steps, files=gone[:6])
+            self.emit(L.Event("note", {"text": f"the answer names {', '.join(gone[:3])}, which does not exist: sent "
+                                               "back once", "ok": False}))
+            return FG.missing_note(gone, scripts)
+        bad = FG.broken_json(journal, ws.root) if "broken_json" not in self.gate_asked else []
+        if bad:
+            self.gate_asked.add("broken_json")
+            self.rec.write("gate", check="broken_json", step=self.result.steps, files=[b[0] for b in bad[:6]])
+            self.emit(L.Event("note", {"text": f"{bad[0][0]} is not valid JSON: sent back once", "ok": False}))
+            return FG.json_note(bad)
         return ""
 
     def change_diff(self, limit: int = 40) -> str:
@@ -502,6 +559,8 @@ class MitraModel(AgentMiddleware):
             except SG.LoopAbort as stop:
                 response = self._answer_now(request, handler, msgs, model, stop, guard, sent)
         except Exception as exc:  # recorded per attempt; ModelRetryMiddleware (outside) decides on a retry
+            if _parse_failure(exc) and run.cut_calls < MAX_CUT_CALLS:
+                return self._cut_off(sent, str(exc), guard.tokens, t_call)
             run.rec.write("model_error", error=str(exc), attempt=run.attempt)
             run.attempt += 1
             run.rec.trace(sent, None, tools=run.specs, model=run.model_name, num_ctx=run.num_ctx,
@@ -526,6 +585,10 @@ class MitraModel(AgentMiddleware):
         run.result.tokens_out += t_out
         thinking = (getattr(reply, "additional_kwargs", None) or {}).get("reasoning_content", "")
         text = L._strip_think(reply.content if isinstance(reply.content, str) else "")
+        if "<think>" in text and "</think>" not in text:  # D-102 P8 (Mingbird _semantically_empty): an unclosed
+            text, _, rest = text.partition("<think>")       # <think> is thinking, not an answer
+            thinking, text = thinking or rest, text.strip()
+            run.rec.write("unclosed_think", step=step, chars=len(rest))
         run.parse_error = ""
         if not reply.tool_calls and (text or thinking):
             calls, run.parse_error = text_tool_calls(text, run.known) if text else ([], "")
@@ -537,6 +600,16 @@ class MitraModel(AgentMiddleware):
                                   usage_metadata=getattr(reply, "usage_metadata", None))
                 results[idx] = reply
                 run.rec.write("text_tool_calls", calls=calls)
+        if not reply.tool_calls and run.cut_calls < MAX_CUT_CALLS and not run.parse_error:
+            meta = getattr(reply, "response_metadata", None) or {}
+            invalid = getattr(reply, "invalid_tool_calls", None) or []
+            at_cap = str(meta.get("done_reason") or meta.get("finish_reason") or "") == "length"
+            if invalid or (at_cap and _looks_like_call(text)):
+                run.cut_calls += 1
+                error = str((invalid[0] or {}).get("error") or "invalid arguments")[:160] if invalid else ""
+                run.parse_error = (CUT_CAP_NOTE.format(cap=run.num_predict or "the")
+                                   if at_cap else MALFORMED_NOTE.format(error=error))
+                run.rec.write("cut_call", step=step, at_cap=at_cap, error=error)
         run.last_text = text
         run.rec.write("model", step=step, text=text, thinking=thinking[:4000], tool_calls=reply.tool_calls,
                       tokens_in=t_in, tokens_out=t_out)
@@ -545,6 +618,25 @@ class MitraModel(AgentMiddleware):
         if text:
             run.emit(L.Event("say", {"text": text}))
         return ModelResponse(result=results, structured_response=getattr(response, "structured_response", None))
+
+    def _cut_off(self, sent, error: str, tokens: int, t_call: float) -> ModelResponse:
+        """D-102 P3: Ollama could not read the tool call. At the output cap: "write it in parts"; otherwise: "the same
+        call fails again". The answer is an empty reply carrying the note (after_model sends it), never a pass."""
+        run = self.run
+        run.cut_calls += 1
+        run.attempt = 0
+        run.result.steps += 1
+        run.result.tokens_out += tokens
+        at_cap = bool(run.num_predict) and tokens >= int(run.num_predict * 0.95)
+        run.parse_error = (CUT_CAP_NOTE.format(cap=run.num_predict) if at_cap
+                           else MALFORMED_NOTE.format(error=error[:160]))
+        run.rec.write("cut_call", step=run.result.steps, at_cap=at_cap, error=error[:300], tokens=tokens)
+        run.rec.trace(sent, None, tools=run.specs, model=run.model_name, num_ctx=run.num_ctx, step=run.result.steps,
+                      purpose="failed", error=error[:500], seconds=time.monotonic() - t_call,
+                      harness_version=run.h.version, engine=ENGINE)
+        run.emit(L.Event("note", {"text": "tool call cut off" if at_cap else "tool call could not be read",
+                                  "ok": False}))
+        return ModelResponse(result=[AIMessage(content="")], structured_response=None)
 
     def _fit(self, model, sent) -> int | None:
         """D-095: the output cap for this call (None = the model's own), recorded when it was lowered."""
@@ -680,6 +772,13 @@ class MitraControl(AgentMiddleware):
         if run.empty_replies >= 3:
             run.finish_with("stopped", "The model stopped using tools before the tests passed.")
             return {"jump_to": "end"}
+        if run.empty_replies == 2 and run.round_no < run.max_rounds:
+            # D-102 P8 (Mingbird: a reminder, then a context reset): a model that keeps answering without tools has
+            # often lost the thread in a long history; a fresh round with the facts is its way back
+            run.rec.write("empty_reset", step=run.result.steps)
+            note = run.fresh_round_note("the model answered twice without using a tool")
+            return {"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), L.HumanMessage(content=note)],
+                    "jump_to": "model"}
         return {"messages": [L.HumanMessage(content=(
             "Use the tools to continue: change the code, then run_tests. Call finish only when the tests pass."))],
             "jump_to": "model"}
@@ -756,7 +855,7 @@ class MitraControl(AgentMiddleware):
             run.emit(L.Event("tests", {"passed": test.passed, "summary": test.summary}))
             if test.passed:
                 run.pending = run.before_done(scoped=bool(args.get("path") or args.get("keyword")
-                                                          or args.get("folder")))
+                                                          or args.get("folder")), said=run.last_text)
                 if not run.pending:
                     if run.result.tests is not test:
                         run.emit(L.Event("tests", {"passed": True, "summary": run.result.tests.summary}))
@@ -776,7 +875,7 @@ class MitraControl(AgentMiddleware):
         run.emit(L.Event("tests", {"passed": test.passed, "summary": test.summary}))
         run.rec.write("tests", passed=test.passed, summary=test.summary, full=test.full_path)
         if test.passed:
-            note = run.before_done()
+            note = run.before_done(said=str(args.get("summary") or "") + "\n" + run.last_text)
             if note:  # E-164 scope, E-167 earlier checks, E-166 edge cases: before "done"
                 run.think_next = True  # B4
                 return L.ToolMessage(content=note, tool_call_id=tid, name="finish")

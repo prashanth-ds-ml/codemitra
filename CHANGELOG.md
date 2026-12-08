@@ -3,6 +3,13 @@
 All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
 
 ## [Unreleased]
+- **Fewer false "done" in `solve` (D-102):** a file the answer names must exist and a JSON file it wrote must parse, as the chat already did (the long-request re-read is behind `CODEMITRA_LOOP_EXTRAS=1` until measured); in the chat, "all tests pass" from a run made before the last change is sent back.
+- **Fewer loops (D-102):** edit_file that failed 3 times in a row is turned off for the round (write the whole file instead); the same error 3 times gets "stop retrying this approach"; the same web search in other words 3 times turns search off; a turned-off tool says where the task stands; two empty replies in `solve` start a fresh round.
+- **Cut-off tool calls in `solve` (D-102):** a call cut at the output limit is told to write in parts; an unreadable one is told the same call will fail again; no blind retry.
+- **Tool calls written as text (D-102):** `read_file(path="a.py")` as the whole reply runs; XML calls inside a code fence are examples, not calls; `&lt;` in a value is decoded.
+- **Long command output (D-102):** the model sees the first 1/5 and the last 4/5, and the full output is saved in `.codemitra/output/` for it to read.
+- **A missed edit says when only the spaces differ (D-102).**
+- **Benchmark numbers (D-102):** `bench.specbench` reports milestones (tasks passed), a weighted score (4/7 milestones + 3/7 final), pass@k and pass^k. A fault-injection model tests `solve` against errors, timeouts, empty and cut-off replies.
 - **`/try` starts your real apps (E-218):** a script named after the folder, scripts with a `__main__` block, and apps one folder down (`gui/`, `html/`); asks once when an app starts more than one way.
 - **Web pages are checked in a headless browser (E-220):** page errors, failed requests, a blank page, a screenshot. Optional: the `ui` extra (Playwright).
 - **A running app's later errors come back (E-219):** shown with your next message, with the debug flow offered.

@@ -4,6 +4,17 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-08: the partly built reference items finished (D-102, ROADMAP P1-P17).** An audit of the code against
+deepseek-harness, Harness², Mingbird and Qwen Code found 22 items built in part; P1-P16 are built with 29 tests
+(`tests/test_d102.py`), P17 ticked two PLAN boxes and found the chat prompt's two knowledge blocks ("About you", mail
+drafting) to move into skills with a live check. Full suite: 1,848 passed, then the 6 it caught fixed (P8 changed
+what a scripted run ends with; P1's long-request re-read added a call to every benchmark exercise, so in `solve` it is
+behind `CODEMITRA_LOOP_EXTRAS` until measured). Lint clean. Committed locally, not pushed, not shipped.
+**Next (2026-12-09):** (1) ship to codemitra-stable with CodeMitra closed (now D-099..D-102); (2) push the local
+commits on your word; (3) on your go: the loop-vs-flow run, which now also measures the solve re-read. Still missing
+from the references (not in this batch): plan-named files check, shell backups, Q6/Q7 prompt and audit text,
+Q14-Q17, WSL tuning.
+
 **2026-12-06 (later): the 9 gaps in FLOWS_AND_TOOLS §8, fixed at the root one by one** (user: "investigate all the
 gaps at root level and fix all of them 1 by 1"). E-216 dead role MCP config removed · E-217 `/fix <cmd>` takes the
 fix flow for failing pytest tests · E-218 `/try` finds how the real mitra-try apps start (it missed 4 of 6) ·

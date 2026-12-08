@@ -219,7 +219,7 @@ def _run_shell(ws: Path) -> Callable[[str], tuple[str, bool]]:
         shell.configure(workspace=str(ws), allowed_roots=[str(ws)], session_mode="auto",
                         default_timeout=SHELL_TIMEOUT_S, stream_to_console=False)
         r = shell.execute(command=cmd, cwd=str(ws))
-        return r.to_llm_summary(), r.ok or r.still_running
+        return r.to_llm_summary(spill_dir=ws / ".codemitra" / "output"), r.ok or r.still_running  # D-102 P13
     return run
 
 

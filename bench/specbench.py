@@ -340,12 +340,38 @@ def run_one(item: Item, repeat: int, home: Path, work: Path) -> dict:
     return {**row, **g, **process(run_dir), "claimed": claimed, "false_done": claimed and not g["passed"],
             "exit": rc, "timed_out": rc == -9, "seconds": secs,
             "tasks": f"{result.get('passed_tasks', 0)}/{result.get('total_tasks', 0)}",
+            "milestones": milestones(result, g["passed"]),
             "criteria": result.get("criteria_line", ""),
             "tokens": int(result.get("tokens_in", 0) or 0) + int(result.get("tokens_out", 0) or 0),
             "check_passes": result.get("check_passes", []), "needs_env": result.get("needs_env", {})}
 
 
 # ── the numbers ────────────────────────────────────────────────────────────────────────────────────────────────
+
+# D-102 P16 (Mingbird LRAB: milestones 40%, final artifacts 30%, judge 30%; without a judge, renormalised to 4/7 and
+# 3/7, as their paper does): the intermediate steps count too, so a build that got 2 of 3 tasks right is not scored
+# like one that did nothing. The pass / fail score stays the headline; this sits next to it.
+MILESTONE_WEIGHT, FINAL_WEIGHT = 4 / 7, 3 / 7
+
+
+def milestones(result: dict, passed: bool) -> float:
+    """The share of the plan's tasks that passed (a skill task is one task: the check itself)."""
+    total = int(result.get("total_tasks", 0) or 0) if result else 0
+    if not total:
+        return 1.0 if passed else 0.0
+    return round(int(result.get("passed_tasks", 0) or 0) / total, 3)
+
+
+def pass_at_k(rows: list[dict]) -> tuple[float | None, float | None]:
+    """D-102 P16 (Qwen Code docs/evaluation.md): over the items, pass@k = passed in at least one of its k repeats;
+    pass^k = passed in every repeat (how reliably, not only whether it can)."""
+    by: dict[str, list[bool]] = {}
+    for r in rows:
+        by.setdefault(r["item"], []).append(bool(r["passed"]))
+    if not by:
+        return None, None
+    return (round(sum(any(v) for v in by.values()) / len(by), 3),
+            round(sum(all(v) for v in by.values()) / len(by), 3))
 
 def summarize(rows: list[dict]) -> dict:
     """One number per repeat (the share of items that pass), their mean and spread, per split; false "done" over
@@ -374,6 +400,12 @@ def summarize(rows: list[dict]) -> dict:
         "seconds": round(sum(r.get("seconds", 0) for r in scored)),
         "tokens": sum(r.get("tokens", 0) for r in scored),
     }
+    ms = [r.get("milestones", 1.0 if r["passed"] else 0.0) for r in scored]
+    out["milestones"] = round(statistics.mean(ms), 3) if ms else None
+    out["weighted"] = (round(MILESTONE_WEIGHT * out["milestones"] + FINAL_WEIGHT * out["score"], 3)
+                       if ms and out["score"] is not None else None)
+    out["pass_at_k"], out["pass_all_k"] = pass_at_k(scored)
+    out["k"] = len(repeats)
     out["stable"] = len(vals) >= 3 and out["spread"] <= STABLE_SPREAD
     out["done_line"] = bool(out["stable"] and out["score"] is not None and out["score"] >= BAR
                             and out["false_done_rate"] <= 0.05)
@@ -398,6 +430,8 @@ def report(rows: list[dict]) -> str:
     s = summarize(rows)
     head = (f"score {s['score']} (repeats {s['per_repeat']}, spread {s['spread']}, stable {s['stable']}) · "
             f"learn {s['learn']} · held-out {s['held_out']} · projects {s['project']} · skills {s['skill']}\n"
+            f"milestones {s['milestones']} · weighted {s['weighted']} (4/7 milestones + 3/7 final) · "
+            f"pass@{s['k']} {s['pass_at_k']} · pass^{s['k']} {s['pass_all_k']}\n"
             f"false done {s['false_done']}/{s['claimed']} claimed ({s['false_done_rate']}) · process {s['process']} · "
             f"timed out {s['timed_out']} · setup errors {s['errors']} · {s['seconds'] / 3600:.1f} h · "
             f"{s['tokens'] / 1e6:.1f}M tokens · done line (>= {BAR}, stable, false done ~0): {s['done_line']}")

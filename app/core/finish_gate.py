@@ -8,6 +8,7 @@ questions exempt. CodeMitra's own end-of-turn checks (E-133, E-143, E-144, E-145
     2 script_not_run   a script written for a requested file was not run after the last change (E-145)
     3 environment      the last run failed because a library is not installed: the setup, not the code (E-152)
     4 tests_failed     the last test run failed and the answer claims done / passing
+    4b stale_tests     the answer claims done / passing, but a file changed after the last test run (D-102 P2)
     5 missing_output   a file the answer names does not exist (E-144)
     6 broken_json      a .json file the turn wrote does not parse
     7 recheck          once, for a long request: the request again, "check every requirement"
@@ -20,7 +21,7 @@ import json
 import re
 from pathlib import Path
 
-ORDER = ("no_work", "script_not_run", "environment", "tests_failed", "missing_output", "broken_json", "recheck")
+ORDER = ("no_work", "script_not_run", "environment", "tests_failed", "stale_tests", "missing_output", "broken_json", "recheck")
 MAX_REFUSALS = 3            # per turn: the gate never deadlocks (Mingbird caps each check at 2-3)
 RECHECK_MIN_WORDS = 40      # a request this long, or with 3+ lines, gets the one re-read
 _NO_MODULE = re.compile(r"No module named ['\"]([A-Za-z0-9_][A-Za-z0-9_.]*)['\"]")
@@ -32,11 +33,47 @@ ENV_NOTE = ("[CodeMitra: the last run failed because `{module}` is not installed
 TESTS_FAILED_NOTE = ("[CodeMitra: your answer says it is done or passing, but the last test run failed ({summary}). Next: "
                      "fix the cause and run the tests again; or, if you cannot, tell the user plainly what still fails. "
                      "Do not say it is done.]")
+STALE_NOTE = ("[CodeMitra: your answer says it is done or passing, but you changed a file after the last test run, so "
+              "that run does not show the code as it is now. Next: run_tests again, then answer from that result.]")
 JSON_NOTE = ("[CodeMitra: {files} is not valid JSON ({error}). Next: write it again from a short Python script with "
              "json.dump (then run the script), not by hand, and check it loads.]")
 RECHECK_NOTE = ("[CodeMitra: before you finish, here is the request again:\n\n{request}\n\nCheck every requirement in it "
                 "(names, files, formats, numbers, wording). If one is missing, do it now with the tools; if all are "
                 "done, give your answer.]")
+
+
+# E-144 (skill practice 2026-11-18, xlsx after E-143): it wrote build_expenses.py, never ran it, and answered
+# "Created `expenses.xlsx` ..." for a file that did not exist. An output file the answer names must exist
+_OUTPUT_FILE = re.compile(r"(?<![\w/.\\-])((?:[\w.-]+[/\\])*[\w-][\w.-]*\.(?:xlsx|xlsm|xls|csv|pdf|docx|pptx|json|txt|"
+                          r"md|html|png|jpg|jpeg|svg|sql|db|sqlite|zip))(?![\w.])", re.IGNORECASE)
+MISSING_NOTE = ("[CodeMitra: your answer names {files}, but {it} does not exist in the project. {hint}Run what makes "
+                "it (run_command), check that it exists and holds what was asked, then answer.]")
+
+
+def missing_outputs(text: str, root: Path, scripts: list[str] | None = None) -> list[str]:
+    """E-144: output files named in an answer that do not exist (anywhere in the project, by name)."""
+    found, out = [], []
+    for m in _OUTPUT_FILE.finditer(text or ""):
+        name = m.group(1).replace("\\", "/")
+        if name not in found:
+            found.append(name)
+    for name in found[:12]:
+        if (root / name).exists():
+            continue
+        base = Path(name).name
+        try:
+            hit = any(True for _ in zip(range(1), root.rglob(base)))
+        except OSError:
+            hit = False
+        if not hit:
+            out.append(name)
+    return out
+
+
+def missing_note(files: list[str], scripts: list[str]) -> str:
+    shown = ", ".join(f"`{f}`" for f in files[:4])
+    hint = (f"You wrote {', '.join(f'`{s}`' for s in scripts[:2])} but did not run it. " if scripts else "")
+    return MISSING_NOTE.format(files=shown, it="it" if len(files) == 1 else "they", hint=hint)
 
 
 _FRAME = re.compile(r"(?:File \"([^\"]+\.py)\"|^([^\s:][^:\n]*\.py):\d+: in )", re.M)

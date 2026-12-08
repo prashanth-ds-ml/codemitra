@@ -554,6 +554,24 @@ def closest_lines(text: str, old: str, rel: str) -> str:
             "Copy the exact text from there into `old` (without the line numbers).")
 
 
+def spaces_only(text: str, old: str, rel: str) -> str:
+    """D-102 P12 (Qwen Code's edit-miss messages say what went wrong): `old` matches lines of the file once all
+    spaces are ignored, so the difference is spaces inside the lines (`a=b` vs `a = b`), not the code. Says so and
+    shows the real lines; "" otherwise. Never applied by itself."""
+    lines = text.splitlines()
+    want = ["".join(ln.split()) for ln in old.strip().splitlines()]
+    n = len(want)
+    if not n or n > 40 or len(lines) < n:
+        return ""
+    hits = [i for i in range(len(lines) - n + 1) if ["".join(ln.split()) for ln in lines[i:i + n]] == want]
+    if len(hits) != 1:
+        return ""
+    at = hits[0]
+    block = "\n".join(f"{at + k + 1:>4}| {lines[at + k]}" for k in range(n))
+    return (f" The text is in '{rel}' lines {at + 1}-{at + n}, but its spaces inside the lines differ from yours "
+            f"(the code is the same):\n{block}\nCopy these lines exactly into `old` (without the line numbers).")
+
+
 def edit_file(ws: Workspace, path: str, old: str, new: str) -> str:
     full = ws.path(path)
     ws.check_writable(full)
@@ -592,7 +610,8 @@ def edit_file(ws: Workspace, path: str, old: str, new: str) -> str:
         if len(starts) != 1:
             raise ToolError(f"Could not find the old text in '{rel}'"
                             + (" exactly once" if starts else "") + ". Check spaces and indentation; do not escape "
-                            "characters." + (closest_lines(before, old, rel) if not starts else
+                            "characters." + ((spaces_only(before, old, rel) or closest_lines(before, old, rel))
+                                             if not starts else
                                             " Include more lines to make it unique."))
         i = starts[0]
         indent = re.match(r"\s*", lines[i]).group(0)
@@ -1119,7 +1138,7 @@ def run_tests(ws: Workspace, command: str | None = None, extra: list[str] | None
     if not ok:
         shown += own_package_hint(ws.root, out) + exit_code_hint(out)
     if len(shown) > MAX_OUTPUT_CHARS:
-        head, tail = shown[: MAX_OUTPUT_CHARS // 3], shown[-(MAX_OUTPUT_CHARS * 2 // 3):]
+        head, tail = shown[: MAX_OUTPUT_CHARS // 5], shown[-(MAX_OUTPUT_CHARS * 4 // 5):]  # D-102 P13 (Qwen Code)
         shown = f"{head}\n… {len(shown) - len(head) - len(tail)} characters cut …\n{tail}"
     return TestRun(ok, last, shown, full_path, secs, raw=out)
 

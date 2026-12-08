@@ -90,6 +90,38 @@ EDIT_NOTE = ("[CodeMitra: you changed {path} {n} times and the tests still do no
 HYPOTHESIS_NOTE = ("[CodeMitra: {path} changed {n} times without the tests passing. Before the next change, say in one "
                    "line what you think the cause is and why, then make one change for it.{test}]")
 TEST_FILE_NOTE = " This is a test file: do not change what it checks to make it pass; fix the code it tests."
+# D-102 P5 (Mingbird: 3 failures of edit_file -> edit_file disabled, the whole file with create_file)
+EDIT_OFF_NOTE = ("[CodeMitra: edit_file failed 3 times in a row and is turned off for this round. Next: read_file the "
+                 "file, then write the whole corrected file with write_file.]")
+# D-102 P6 (Qwen Code coreToolScheduler 1299-1330): keyed on the error, so it catches calls whose arguments change
+SAME_ERROR_NOTE = ("[CodeMitra: {name} has failed {n} times with the same error ({error}). Stop retrying the same "
+                   "approach: try a fundamentally different one, or explain the problem in your answer.]")
+# D-102 P7 (Mingbird: the same web query fingerprint 6 times with no file written -> research tools off; 3 here: the
+# chat's look-up phase has a small budget)
+SEARCH = "web_search"
+SEARCH_OFF_NOTE = ("[CodeMitra: you searched for the same thing {n} times in different words. Web search is turned off "
+                   "for now: answer from what you found, or say what you could not find.]")
+SAME_QUERY_MAX = 3
+SAME_ERROR_MAX = 3
+
+
+def progress_snapshot(changed: list[str], tests: str) -> str:
+    """D-102 P9 (Mingbird's disabled-tool message): where the task stands, so a model that lost a tool finds its way
+    back: the files changed and the last test result."""
+    files = ", ".join(changed[:6]) + (f" (+{len(changed) - 6} more)" if len(changed) > 6 else "") if changed else "none"
+    return f"files changed: {files}; last test run: {tests or 'none yet'}."
+
+
+def _error_key(output: str) -> str:
+    """The first line of a failure without numbers (line numbers, counts), so the same error matches."""
+    import re
+    first = next((ln.strip().lstrip("✗ ") for ln in str(output).splitlines() if ln.strip()), "")
+    return re.sub(r"\d+", "N", first)[:120]
+
+
+def _fingerprint(query: str) -> frozenset:
+    import re
+    return frozenset(w for w in re.findall(r"[a-z0-9]+", str(query).lower()) if len(w) > 2)
 
 
 def _is_test_path(path: str) -> bool:
@@ -112,15 +144,27 @@ class LoopGuard(RepeatGuard):
         self.off: set[str] = set()
         self.edits: dict[str, int] = {}           # file -> successful changes since the tests last passed
         self._tool_fails: dict[str, int] = {}
+        self._errors: dict[tuple[str, str], int] = {}    # D-102 P6: (tool, error) -> failures this round
+        self._queries: dict[frozenset, int] = {}         # D-102 P7: web query fingerprint -> searches
+        self.off_why: dict[str, str] = {}                # D-102 P5/P7: why a tool was turned off
+        self.snapshot = None  # D-102 P9: () -> "files changed, last tests", set by the loop that owns the guard
         self._nudges = 0
         self.last = ""
+
+    def _progress(self) -> str:
+        try:
+            snap = self.snapshot() if self.snapshot else ""
+        except Exception:  # noqa: BLE001 - a snapshot must never break a refusal
+            snap = ""
+        return f" Where the task stands: {snap}" if snap else ""
 
     def before(self, name: str, args: dict) -> str | None:
         self.last = ""
         if name in self.off:
             self.last = "tool_off"
-            return (f"✗ Not run: {name} is turned off for this task (called {self.off_at} times in a row, most of them "
-                    "the same). Use the other tools, or give your answer.")
+            why = self.off_why.get(name, f"called {self.off_at} times in a row, most of them the same")
+            return (f"✗ Not run: {name} is turned off for this task ({why}). Use the other tools, or give your "
+                    "answer." + self._progress())
         if name in READS:
             key = self._key(name, args)
             recent = [k for _, k in self.history[-self.window:]]
@@ -143,9 +187,30 @@ class LoopGuard(RepeatGuard):
             self._tool_fails[name] = 0
         else:
             self._tool_fails[name] = self._tool_fails.get(name, 0) + 1
-            if self._tool_fails[name] == self.hint_failures:
+            if self._tool_fails[name] == self.hint_failures and name == "edit_file":
+                self.off.add(name)  # D-102 P5: a fourth guess at `old` rarely matches; the whole file does
+                self.off_why[name] = "it failed 3 times in a row; write the whole file with write_file"
+                notes.append(EDIT_OFF_NOTE)
+                self.last = "tool_off"
+            elif self._tool_fails[name] == self.hint_failures:
                 notes.append(f"[CodeMitra: {TOOL_HINTS.get(name, f'{name} failed 3 times. Next: change your approach; do not repeat the same call.')}]")
                 self.last = "change_strategy"
+            # D-102 P6: the same error again and again, even with other calls in between or other arguments
+            key = (name, _error_key(output))
+            if not str(output).startswith("✗ Not run:") and key[1]:
+                self._errors[key] = self._errors.get(key, 0) + 1
+                if self._errors[key] == SAME_ERROR_MAX and not self.last:
+                    notes.append(SAME_ERROR_NOTE.format(name=name, n=SAME_ERROR_MAX, error=key[1][:100]))
+                    self.last = "same_error"
+        if name == SEARCH and ok:  # D-102 P7: the same search in other words (fetch_url stays: read what was found)
+            fp = _fingerprint(args.get("query", ""))
+            if fp:
+                self._queries[fp] = self._queries.get(fp, 0) + 1
+                if self._queries[fp] >= SAME_QUERY_MAX and SEARCH not in self.off:
+                    self.off.add(SEARCH)
+                    self.off_why[SEARCH] = "the same search was made 3 times"
+                    notes.append(SEARCH_OFF_NOTE.format(n=self._queries[fp]))
+                    self.last = "search_off"
         # 2. one tool over and over: a nudge; 3. mostly identical: turned off for the task
         run = 0
         for n, _ in reversed(self.history):
@@ -157,7 +222,7 @@ class LoopGuard(RepeatGuard):
             if max(last.count(k) for k in set(last)) >= self.off_identical:
                 self.off.add(name)
                 notes.append(f"[CodeMitra: {name} is now turned off for this task: it was called {run} times in a row, "
-                             "mostly the same. Use the other tools, or answer.]")
+                             f"mostly the same. Use the other tools, or answer.{self._progress()}]")
                 self.last = "tool_off"
         elif run >= self.streak and run % self.streak == 0 and self._nudges < self.max_streak_nudges \
                 and name not in NEVER_OFF:
@@ -166,6 +231,7 @@ class LoopGuard(RepeatGuard):
             self.last = self.last or "streak"
         # 4. the same file changed again and again without the tests passing
         if name in CHANGES and ok:
+            self._queries.clear()  # Mingbird: "with no file written": a write is progress
             path = str(args.get("path", ""))
             self.edits[path] = self.edits.get(path, 0) + 1
             n = self.edits[path]

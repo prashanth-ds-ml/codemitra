@@ -171,7 +171,7 @@ def test_the_chat_offers_the_install_and_runs_the_step_again(harness, monkeypatc
     shell = []
     monkeypatch.setattr(main.shell_agent, "execute", lambda command, cwd=None, console=None: shell.append(command) or
                         type("R", (), {"output": "ok", "ok": True, "still_running": False,
-                                       "to_llm_summary": lambda self: "installed"})())
+                                       "to_llm_summary": lambda self, **kw: "installed"})())  # D-102: spill_dir
     asked = []
 
     def choose(console, title, options, default=None):

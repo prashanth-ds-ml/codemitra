@@ -32,6 +32,52 @@ class ReplayModel:
         yield self.invoke(messages)
 
 
+class ResponseError(Exception):
+    """Named as ollama.ResponseError is: what Ollama raises for a tool call it cannot read."""
+
+
+class FaultModel:
+    """D-102 P15 (dsh's fault-injection test servers): a scripted model that fails on chosen calls, the way Ollama
+    and a remote GPU fail in real use, so the loops' handling of each failure is tested without a model.
+
+        FaultModel([reply, reply, ...], {1: "error"})   # the 1st call fails, then the script goes on
+
+    Faults: error (connection refused), timeout (the call takes too long), empty (an answer with nothing in it),
+    cut (Ollama cannot read the tool call), think (an unclosed <think> and nothing else). A fault does not use up a
+    scripted reply."""
+
+    FAULTS = ("error", "timeout", "empty", "cut", "think")
+
+    def __init__(self, replies: list, faults: dict[int, str] | None = None):
+        self.replies, self.faults, self.calls = list(replies), dict(faults or {}), 0
+        bad = set(self.faults.values()) - set(self.FAULTS)
+        if bad:
+            raise ValueError(f"unknown faults: {sorted(bad)}")
+
+    def bind_tools(self, tools, **_kw):
+        return self
+
+    def invoke(self, messages):
+        self.calls += 1
+        fault = self.faults.get(self.calls)
+        if fault == "error":
+            raise ConnectionError("[WinError 10061] No connection could be made: the model server refused it")
+        if fault == "timeout":
+            raise TimeoutError("the model did not answer in time")
+        if fault == "cut":
+            raise ResponseError("XML syntax error on line 1: unexpected EOF")
+        if fault == "empty":
+            return AIMessage(content="")
+        if fault == "think":
+            return AIMessage(content="<think>I should look at the failing test first and then")
+        if not self.replies:
+            raise RuntimeError(f"fault model script exhausted after {self.calls} calls")
+        return self.replies.pop(0)
+
+    def stream(self, messages):
+        yield self.invoke(messages)
+
+
 # ── Stage 1.10: replay one recorded chat turn ─────────────────────────────────────────────────────────────────────
 def to_message(d: dict):
     """Plain data from a trace back to a LangChain message (the reverse of loop.message_dict)."""

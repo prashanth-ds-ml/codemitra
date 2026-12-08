@@ -3317,7 +3317,8 @@ def _chat():
         result = shell_agent.execute(command=command, cwd=None, console=console)
         console.print(ui.shell_done(result))
         ui_state.folded.remember(f"Output of {command}", result.output)
-        return result.to_llm_summary(), result.ok or result.still_running  # E-041: running != failed
+        return (result.to_llm_summary(spill_dir=chat.ws.spill_dir),  # D-102 P13: long output to a file
+                result.ok or result.still_running)  # E-041: running != failed
 
     typed_buffer: list[str] = []
     if _me_created:

@@ -14,7 +14,9 @@ from tests.test_chat_core import Model, fake_hooks, msgs, tc
 def test_three_failures_of_a_tool_suggest_another_way():
     g = LoopGuard(max_repeats=9, max_failures=5)
     hints = [g.hint("edit_file", {"path": "a.py", "old": str(i)}, "✗ no match", False) for i in range(3)]
-    assert hints[:2] == ["", ""] and "write the whole file with write_file" in hints[2] and g.last == "change_strategy"
+    # D-102 P5: the third failure turns edit_file off for the round (Mingbird), pointing to write_file
+    assert hints[:2] == ["", ""] and "write the whole corrected file with write_file" in hints[2]
+    assert g.last == "tool_off" and "edit_file" in g.off
     assert g.hint("edit_file", {"path": "a.py", "old": "x"}, "Edited a.py.", True) == ""  # a success resets
 
 
@@ -81,9 +83,9 @@ def test_the_chat_adds_the_hint_and_records_it(tmp_path):
         s.turn(msgs("change a.py"))
     finally:
         C.ToolMessage = real
-    assert any("write the whole file with write_file" in c for c in seen)
+    assert any("write the whole corrected file with write_file" in c for c in seen)
     rows = [json.loads(x) for x in s.rec.path.read_text(encoding="utf-8").splitlines()]
-    assert [r["check"] for r in rows if r["kind"] == "loop_guard"] == ["change_strategy"]
+    assert [r["check"] for r in rows if r["kind"] == "loop_guard"] == ["tool_off"]  # D-102 P5
     assert "loop" in [r for r in rows if r["kind"] == "turn_end"][0]["tags"]
 
 

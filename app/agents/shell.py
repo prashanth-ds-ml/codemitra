@@ -18,6 +18,7 @@ import shlex
 import shutil
 import subprocess
 import threading
+import time
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -25,6 +26,8 @@ from rich.console import Console, Group
 from rich.text import Text
 
 from app.policy import Policy, Scope, Action, load_policy
+
+SHOWN_LINES = 30  # lines of a command's output the model gets whole (D-102 P13: then head 1/5 + tail 4/5)
 
 # ─── Allowed executables ──────────────────────────────────────────────────────
 
@@ -154,19 +157,39 @@ class ShellResult:
         """Last 30 lines — what the LLM receives."""
         return "\n".join(self.output_lines[-30:])
 
-    def to_llm_summary(self) -> str:
+    def shown(self, spill_dir: str | pathlib.Path | None = None) -> str:
+        """D-102 P13 (dsh spill, Qwen Code truncation.ts): what the model gets. Up to SHOWN_LINES lines whole; a longer
+        output keeps its first 1/5 (the command's start, the first error) and its last 4/5 (where a failure ends),
+        and the full output goes to a file in `spill_dir` the model can read_file."""
+        lines = self.output_lines
+        if len(lines) <= SHOWN_LINES:
+            return "\n".join(lines) or "(no output)"
+        head, tail = SHOWN_LINES // 5, SHOWN_LINES - SHOWN_LINES // 5
+        where = ""
+        if spill_dir is not None:
+            try:
+                folder = pathlib.Path(spill_dir)
+                folder.mkdir(parents=True, exist_ok=True)
+                f = folder / f"command-{int(time.time() * 1000)}.txt"
+                f.write_text(self.output, encoding="utf-8")
+                where = f"; the full output is in {f.as_posix()}"
+            except OSError:
+                where = ""
+        return "\n".join(lines[:head] + [f"… {len(lines) - head - tail} lines cut{where} …"] + lines[-tail:])
+
+    def to_llm_summary(self, spill_dir: str | pathlib.Path | None = None) -> str:
         if self.still_running:
             return (f"Command: {self.command}\nCWD: {self.cwd}\n[STILL RUNNING] The program ran for "
                     f"{self.timeout_s:.0f}s without an error and was stopped at the time limit. A game, window or "
                     "server keeps running until it is closed: this is not a crash. Do not run it again to test it; "
                     "tell the user the command to run it themselves.\n\n"
-                    f"Output (last 30 lines):\n{self.tail or '(no output)'}")
+                    f"Output:\n{self.shown(spill_dir)}")
         status = "OK" if self.ok else ("TIMEOUT" if self.timed_out else ("DENIED" if self.denied else "FAILED"))
         return (
             f"Command: {self.command}\n"
             f"CWD: {self.cwd}\n"
             f"Exit code: {self.exit_code}  [{status}]\n\n"
-            f"Output (last 30 lines):\n{self.tail or '(no output)'}"
+            f"Output:\n{self.shown(spill_dir)}"
         )
 
 

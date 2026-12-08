@@ -17,7 +17,7 @@ from typing import Callable
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from app.agents.limits import LoopGuard
+from app.agents.limits import LoopGuard, progress_snapshot  # noqa: F401 (chat_lc: D-102 P9)
 from app.core import grounding
 from app.core import harness as H
 from app.core import loop as core_loop
@@ -268,38 +268,8 @@ NOTHING_WRITTEN_NOTE = ("[CodeMitra: your answer says it is done or cannot be do
                         "run_tests to check it).]")
 
 
-# E-144 (skill practice 2026-11-18, xlsx after E-143): it wrote build_expenses.py, never ran it, and answered
-# "Created `expenses.xlsx` ..." for a file that did not exist. An output file the answer names must exist
-_OUTPUT_FILE = re.compile(r"(?<![\w/.\\-])((?:[\w.-]+[/\\])*[\w-][\w.-]*\.(?:xlsx|xlsm|xls|csv|pdf|docx|pptx|json|txt|"
-                          r"md|html|png|jpg|jpeg|svg|sql|db|sqlite|zip))(?![\w.])", re.IGNORECASE)
-MISSING_NOTE = ("[CodeMitra: your answer names {files}, but {it} does not exist in the project. {hint}Run what makes "
-                "it (run_command), check that it exists and holds what was asked, then answer.]")
-
-
-def missing_outputs(text: str, root: Path, scripts: list[str] | None = None) -> list[str]:
-    """E-144: output files named in an answer that do not exist (anywhere in the project, by name)."""
-    found, out = [], []
-    for m in _OUTPUT_FILE.finditer(text or ""):
-        name = m.group(1).replace("\\", "/")
-        if name not in found:
-            found.append(name)
-    for name in found[:12]:
-        if (root / name).exists():
-            continue
-        base = Path(name).name
-        try:
-            hit = any(True for _ in zip(range(1), root.rglob(base)))
-        except OSError:
-            hit = False
-        if not hit:
-            out.append(name)
-    return out
-
-
-def missing_note(files: list[str], scripts: list[str]) -> str:
-    shown = ", ".join(f"`{f}`" for f in files[:4])
-    hint = (f"You wrote {', '.join(f'`{s}`' for s in scripts[:2])} but did not run it. " if scripts else "")
-    return MISSING_NOTE.format(files=shown, it="it" if len(files) == 1 else "they", hint=hint)
+# E-144: the output-file check lives in finish_gate (D-102 P1: solve uses it too)
+from app.core.finish_gate import MISSING_NOTE, _OUTPUT_FILE, missing_note, missing_outputs  # noqa: E402,F401
 
 
 SCRIPT_NOT_RUN_NOTE = ("[CodeMitra: you wrote `{script}` but did not run it after your last change, so {what} was not "
@@ -1513,6 +1483,11 @@ class ChatSession:
             if any(c["verdict"] == "false" and c["kind"] in ("tests", "done", "runs") for c in said):
                 return refuse("tests_failed", FG.tests_failed_note(res.last_test_summary),
                               summary=res.last_test_summary[:200])
+        if "stale_tests" not in done and res.journal and grounding.stale_tests(self.turn_tools):
+            # D-102 P2: "all tests pass" from a run made before the last change
+            said = grounding.claims(text, self.turn_tools, changed=True)
+            if any(c["verdict"] == "false" and c["kind"] in ("tests", "done", "runs") for c in said):
+                return refuse("stale_tests", FG.STALE_NOTE)
         gone = missing_outputs(text, self.ws.root) if "missing_output" not in done else []
         if gone:  # E-144: "Created `expenses.xlsx`" with no such file
             scripts = [Path(e["path"]).name for e in res.journal if str(e.get("path", "")).endswith(".py")]
