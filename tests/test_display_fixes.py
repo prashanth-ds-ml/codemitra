@@ -166,8 +166,8 @@ def test_inline_code_asks_even_when_the_program_is_trusted(tmp_path, monkeypatch
     import app.main as m
     asked = []
     monkeypatch.setattr(m.memory, "is_shell_command_trusted", lambda *a: True)
-    monkeypatch.setattr(m, "_choose_approval_option", lambda *a, **k: asked.append(a[0]) or "deny")
-    monkeypatch.setattr(m, "_print_approval_result", lambda *a, **k: None)
+    monkeypatch.setattr("app.commands.approvals._choose_approval_option", lambda *a, **k: asked.append(a[0]) or "deny")
+    monkeypatch.setattr("app.commands.approvals._print_approval_result", lambda *a, **k: None)
     assert m._confirm_shell("python -m pytest", str(tmp_path)) == "python -m pytest"         # trusted: runs
     assert m._confirm_shell('python -c "import os"', str(tmp_path)) is None                   # inline: asked
     assert asked == ["Run shell command"]

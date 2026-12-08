@@ -79,6 +79,15 @@ parked below with its reason and the signal that brings it back, so nothing is l
   into a dispatch table in `commands/slash.py`. **Risk:** 189 places in 43 test files patch or call `main`'s
   internals (`monkeypatch.setattr(main, ...)`); a moved function is patched where it now lives, and `main` re-exports
   it only for callers, never as a second copy.
+- **D2 done 2026-12-09, steps 1-4** (main.py 5,373 -> 3,013 lines; `app/commands/`: project, runs, learn, admin,
+  git_cmds, status_model, approvals). How: a moved name main still owns is used as `M.name`, so a patch on `app.main`
+  still reaches it; main re-exports what moved; a test that patched a moved function's helper on main now patches it
+  where it lives (24 patches). Step 4 was not the `/create` builder (there is none): it moved the shell and approval
+  helpers; `_cmd_run` / `_cmd_fix` stay, they rebind main's `_LAST_SHELL_COMMAND`.
+  **Step 5 parked:** `_chat` is 1,888 lines; its 37 slash blocks (517 lines) read 84 of its locals, rebind ~15 pieces of
+  session state (the three models, num_ctx, the mode, messages, ...) and call 36 closures inside `_chat`. A dispatch
+  table means one state object and every handler rewritten: a rewrite of the daily chat loop, not a move. Comes back
+  when a change to `_chat` is blocked or broken by its size.
 
 ### Qwen Code's partly built items (D-105, 2026-12-09): Q6 built, Q7 closed, Q9 kept, Q10 and Q18 parked
 Checked against the code. Most of what is left is already covered by something we have that runs on every call,

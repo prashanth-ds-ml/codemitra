@@ -126,8 +126,8 @@ class TestSafetyApprovalWorkflow:
             chooser_calls["count"] += 1
             return "trust"
 
-        monkeypatch.setattr(main_mod, "_choose_approval_option", fake_choose)
-        monkeypatch.setattr(main_mod, "_print_approval_result", lambda *args, **kwargs: None)
+        monkeypatch.setattr("app.commands.approvals._choose_approval_option", fake_choose)
+        monkeypatch.setattr("app.commands.approvals._print_approval_result", lambda *args, **kwargs: None)
 
         shell_agent.configure(
             workspace=str(tmp_path),

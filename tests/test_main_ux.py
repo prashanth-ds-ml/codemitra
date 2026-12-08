@@ -856,7 +856,7 @@ class TestApprovalMenus:
         from app.agents import shell as shell_agent
 
         shell_agent.configure(workspace=str(tmp_path), stream_to_console=False, confirm_fn=None)
-        monkeypatch.setattr(main_mod, "_choose_approval_option", lambda *args, **kwargs: "trust")
+        monkeypatch.setattr("app.commands.approvals._choose_approval_option", lambda *args, **kwargs: "trust")
 
         assert _confirm_shell("pytest tests\\test_main_ux.py", str(tmp_path)) == "pytest tests\\test_main_ux.py"
         assert memory.is_shell_command_trusted(str(tmp_path), str(tmp_path), "pytest") is True
@@ -867,9 +867,7 @@ class TestApprovalMenus:
 
         shell_agent.configure(workspace=str(tmp_path), stream_to_console=False, confirm_fn=None)
         memory.trust_shell_command(str(tmp_path), str(tmp_path), "pytest")
-        monkeypatch.setattr(
-            main_mod,
-            "_choose_approval_option",
+        monkeypatch.setattr("app.commands.approvals._choose_approval_option",
             lambda *args, **kwargs: pytest.fail("trusted command should bypass chooser"),
         )
 
@@ -880,7 +878,7 @@ class TestApprovalMenus:
 
         target = tmp_path / "app.py"
         target.write_text("print('old')\n", encoding="utf-8")
-        monkeypatch.setattr(main_mod, "_choose_approval_option", lambda *args, **kwargs: "approve")
+        monkeypatch.setattr("app.commands.approvals._choose_approval_option", lambda *args, **kwargs: "approve")
 
         assert _confirm_tool("create_file", {"path": str(target), "content": "print('new')\n"}) is True
 
@@ -896,8 +894,8 @@ class TestApprovalMenus:
             captured["prompt"] = prompt
             return "deny"
 
-        monkeypatch.setattr(main_mod, "_choose_approval_option", fake_choose)
-        monkeypatch.setattr(main_mod, "_print_approval_result", lambda *args, **kwargs: None)
+        monkeypatch.setattr("app.commands.approvals._choose_approval_option", fake_choose)
+        monkeypatch.setattr("app.commands.approvals._print_approval_result", lambda *args, **kwargs: None)
 
         assert _confirm_tool("edit_file", {"path": str(target), "content": "print('new')\n"}) is False
         assert captured["title"] == "File diff preview"
