@@ -30,6 +30,7 @@ from langchain.agents.middleware import AgentMiddleware, ModelResponse, hook_con
 from app.core import chat as C
 from app.core import harness as H
 from app.core import stream_guard as SG
+from app.core.argfix import coerce
 
 ENGINE = "langgraph"
 
@@ -278,6 +279,11 @@ class ChatStep(AgentMiddleware):
                 added.append(C.ToolMessage(content="✗ Not run: the turn was stopped.", tool_call_id=tc["id"]))
                 continue
             name, args = tc["name"], tc.get("args") or {}
+            schema = next((x.get("parameters") for x in t.specs if x["name"] == name), None)
+            fixed, notes = coerce(args, schema or {})
+            if notes:  # D-104 B3: "5" for an integer and the like, fixed before the call runs
+                args = fixed
+                s.rec.write("arg_fix", turn=s.turn_no, step=step, tool=name, notes=notes)
             if name in ("write_file", "edit_file", "append_file") and str(args.get("path", "")).endswith(".py"):
                 s._unrun_script = str(args.get("path"))   # E-145: written, not run yet (whole turn)
             elif name in ("run_command", "run_tests"):
