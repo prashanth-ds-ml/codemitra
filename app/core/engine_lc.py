@@ -44,6 +44,7 @@ from app.core import harness as H
 from app.core import loop as L
 from app.core import stream_guard as SG
 from app.core import tools as T
+from app.core.argfix import coerce
 from app.core.parse import for_model, text_tool_calls
 
 ENGINE = "langgraph"
@@ -688,6 +689,12 @@ class MitraControl(AgentMiddleware):
         run, ws = self.run, self.run.ws
         tc = request.tool_call
         name, args, tid = tc["name"], tc.get("args") or {}, tc["id"]
+        schema = next((s.get("parameters") for s in run.specs if s["name"] == name), None)
+        fixed, notes = coerce(args, schema or {})
+        if notes:  # D-104 B3: "5" for an integer and the like, fixed before the call runs
+            args = fixed
+            request = request.override(tool_call={**tc, "args": fixed})
+            run.rec.write("arg_fix", step=run.result.steps, tool=name, notes=notes)
         if run.final is not None:  # an earlier call in the same reply ended the task
             return L.ToolMessage(content="(not run: the task already ended)", tool_call_id=tid, name=name)
         if name == "finish":
