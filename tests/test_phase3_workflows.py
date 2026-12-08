@@ -74,7 +74,7 @@ def test_review_workflow_records_state_and_trace(monkeypatch, tmp_path):
             ]
         },
     )
-    monkeypatch.setattr(main_mod, "_is_git_repo", lambda workspace: False)
+    monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: False)
     monkeypatch.setattr(main_mod.console, "print", lambda *args, **kwargs: None)
 
     class FakeReviewLLM:

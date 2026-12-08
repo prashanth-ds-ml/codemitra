@@ -624,7 +624,7 @@ class TestOperatorReplies:
     def test_build_git_summary_reports_not_repo(self, monkeypatch, tmp_path):
         from app import main as main_mod
 
-        monkeypatch.setattr(main_mod, "_is_git_repo", lambda workspace: False)
+        monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: False)
 
         assert _build_git_summary(str(tmp_path)) == "Not a git repository"
 
@@ -641,8 +641,8 @@ class TestOperatorReplies:
                 return "M  app.py\n M tests/test_app.py\n?? notes.md"
             return ""
 
-        monkeypatch.setattr(main_mod, "_is_git_repo", lambda workspace: True)
-        monkeypatch.setattr(main_mod, "_git_output", fake_output)
+        monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: True)
+        monkeypatch.setattr("app.commands.git_cmds._git_output", fake_output)
 
         summary = _build_git_summary(str(tmp_path))
 
@@ -655,32 +655,32 @@ class TestOperatorReplies:
     def test_build_commit_readiness_reports_clean_tree(self, monkeypatch, tmp_path):
         from app import main as main_mod
 
-        monkeypatch.setattr(main_mod, "_is_git_repo", lambda workspace: True)
-        monkeypatch.setattr(main_mod, "_git_output", lambda workspace, args: "")
+        monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: True)
+        monkeypatch.setattr("app.commands.git_cmds._git_output", lambda workspace, args: "")
 
         assert _build_commit_readiness(str(tmp_path)) == "Clean working tree; nothing to commit"
 
     def test_build_commit_readiness_reports_no_staged_changes(self, monkeypatch, tmp_path):
         from app import main as main_mod
 
-        monkeypatch.setattr(main_mod, "_is_git_repo", lambda workspace: True)
-        monkeypatch.setattr(main_mod, "_git_output", lambda workspace, args: " M app.py\n?? notes.md")
+        monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: True)
+        monkeypatch.setattr("app.commands.git_cmds._git_output", lambda workspace, args: " M app.py\n?? notes.md")
 
         assert _build_commit_readiness(str(tmp_path)) == "Not ready: no staged changes (2 unstaged/untracked)"
 
     def test_build_commit_readiness_reports_ready_staged_changes(self, monkeypatch, tmp_path):
         from app import main as main_mod
 
-        monkeypatch.setattr(main_mod, "_is_git_repo", lambda workspace: True)
-        monkeypatch.setattr(main_mod, "_git_output", lambda workspace, args: "M  app.py\nA  tests/test_app.py")
+        monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: True)
+        monkeypatch.setattr("app.commands.git_cmds._git_output", lambda workspace, args: "M  app.py\nA  tests/test_app.py")
 
         assert _build_commit_readiness(str(tmp_path)) == "Ready: 2 staged changes"
 
     def test_build_commit_readiness_reports_partial_commit(self, monkeypatch, tmp_path):
         from app import main as main_mod
 
-        monkeypatch.setattr(main_mod, "_is_git_repo", lambda workspace: True)
-        monkeypatch.setattr(main_mod, "_git_output", lambda workspace, args: "M  app.py\n M app.py\n?? notes.md")
+        monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: True)
+        monkeypatch.setattr("app.commands.git_cmds._git_output", lambda workspace, args: "M  app.py\n M app.py\n?? notes.md")
 
         assert _build_commit_readiness(str(tmp_path)) == "Partially ready: 1 staged, 1 unstaged and 1 untracked outside the commit"
 
@@ -758,7 +758,7 @@ class TestOperatorReplies:
             },
         )
 
-        monkeypatch.setattr(main_mod, "_is_git_repo", lambda workspace: False)
+        monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: False)
         monkeypatch.setattr(main_mod.console, "print", lambda *args, **kwargs: None)
 
         class FakeReviewLLM:
@@ -786,7 +786,7 @@ class TestOperatorReplies:
             },
         )
 
-        monkeypatch.setattr(main_mod, "_is_git_repo", lambda workspace: False)
+        monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: False)
         monkeypatch.setattr(main_mod.console, "print", lambda *args, **kwargs: None)
 
         class FakeReviewLLM:
@@ -806,10 +806,8 @@ class TestOperatorReplies:
     def test_cmd_review_supports_staged_git_review(self, monkeypatch, tmp_path):
         from app import main as main_mod
 
-        monkeypatch.setattr(main_mod, "_is_git_repo", lambda workspace: True)
-        monkeypatch.setattr(
-            main_mod,
-            "_build_git_review_input",
+        monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: True)
+        monkeypatch.setattr("app.commands.git_cmds._build_git_review_input",
             lambda workspace, staged: ("staged git diff", "Git status:\nM app.py\n\nDiff:\n+change") if staged else None,
         )
         monkeypatch.setattr(main_mod.console, "print", lambda *args, **kwargs: None)
