@@ -672,6 +672,7 @@ def _snapshot_directory(path: pathlib.Path) -> dict:
 
 def undo_last_change_set(workspace: str) -> str:
     """Undo the last persisted create/move/delete file change set for this workspace."""
+    from app.core import shell_backup
     change_set = memory.load_last_change_set(workspace)
     if not change_set:
         return "No undoable change set is available yet."
@@ -697,7 +698,9 @@ def undo_last_change_set(workspace: str) -> str:
                         pass
             elif kind == "create_file":
                 target = pathlib.Path(entry["path"])
-                if entry.get("existed"):
+                if shell_backup.restore(entry):  # D-104 B4: a shell command's change: the exact old bytes
+                    pass
+                elif entry.get("existed"):
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_text(entry.get("before") or "", encoding="utf-8")
                 elif target.exists():

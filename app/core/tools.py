@@ -737,11 +737,14 @@ def short_diff(before: str, after: str, rel: str, limit: int = 12) -> str:
 
 def rollback(entries: list[dict]) -> int:
     """Undo journal entries (newest first): restore old content, delete files that did not exist. Returns count."""
+    from app.core import shell_backup
     n = 0
     for e in reversed(entries):
         p = Path(e["path"])
         try:
-            if e.get("existed"):
+            if shell_backup.restore(e):  # D-104 B4: a command's change: the exact old bytes
+                pass
+            elif e.get("existed"):
                 p.write_text(e.get("before") or "", encoding="utf-8")
             elif p.exists():
                 p.unlink()
