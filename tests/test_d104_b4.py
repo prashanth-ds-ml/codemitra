@@ -43,7 +43,7 @@ def _project(root, git: bool):
 def _session(root):
     hooks = C.Hooks(stream=lambda chunks, step=1: SimpleNamespace(message=None, text="", stopped=False, printed=True),
                     show=lambda *a: None, confirm=lambda *a: True, run_shell=_run_shell(root),
-                    web_search=lambda q: "", fetch_url=lambda u: "", mcp_find=lambda q: "", mcp_call=lambda *a: "")
+                    web_search=lambda q: "", fetch_url=lambda u: "")
     s = C.ChatSession(workspace=root, llm=object(), hooks=hooks, mode="auto")
     s.ws.journal = []
     return s

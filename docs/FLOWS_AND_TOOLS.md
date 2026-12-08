@@ -31,6 +31,12 @@ same Qwen3-32B). Which one wins on **your** tasks is not measured yet: that is t
 The request kind (rows 5-11) comes from rules in `app/core/intent.py` (`classify`), not from the model: instant and
 predictable. `/do <task>` skips planning (row 11's loop, with tools).
 
+**Notes sent with the message (D-104 C):** the phased chat's system prompt no longer carries "About you" or the
+mail-drafting rules (~1,650 characters, ~410 tokens off every call, measured). `app/core/knowledge.py` puts them next to a message that
+asks for them, by words only: "what can you do", "tell me about yourself", "what is CodeMitra" (not a bare "hi
+mitra" or "what about you"); "draft a mail", "whatsapp", "reply to". They go into the decide call and the phase
+after it, each recorded as a `knowledge` row. The `one` architecture keeps both blocks in its prompt.
+
 ## 2. Fixed flows
 
 | Flow | Starts on | Steps (code decides each) | Done when | Code | Decision |
@@ -58,7 +64,14 @@ Guards on the loops (code, not prompts):
 - **Finish gate:** "done" is accepted only when the tests CodeMitra ran pass, the files the answer names exist and
   the JSON it wrote parses, in the chat and in `solve` (D-102 P1); a "tests pass" claim needs a run after the last
   change (D-102 P2, chat); a long request is shown again once (chat; in `solve` outside a plan, behind `CODEMITRA_LOOP_EXTRAS`); a missing library
-  is the environment, not a failure (Stage 2.4). Not checked: files a plan names (Mingbird check 4, not built).
+  is the environment, not a failure (Stage 2.4). Files the task or a plan task's `- Files:` line names must exist,
+  and a file the answer says it changed or created must show a change since the task or turn began (D-104 B1,
+  `task_files`, `named_unchanged`; each sent back once). `solve`'s result carries `verified` (what a test run after
+  the last change showed) and `not_verified` (files changed after it), printed under the Done line (D-104 B2; the
+  fix flow too, from its final run; the build flow does not have them yet).
+- **Wrong-type arguments:** before any tool call runs (solve and chat, native or text calls), `app/core/argfix.py`
+  fixes the types from the tool's schema ("5" -> 5, "true" -> True, a JSON string -> list or dict, a number -> a
+  string, one string -> [string]); each fix is an `arg_fix` row; anything unclear is left to the tool's error (D-104 B3).
 - **Anti-loop ladder:** 3 failures of a tool → change strategy, and edit_file is turned off for the round (write the
   whole file, D-102 P5); the same error 3 times, even with other calls between → "stop retrying this approach"
   (P6); the same web search in other words 3 times → web_search off until a file is written (P7); 5 calls in a row
@@ -96,7 +109,7 @@ Guards on the loops (code, not prompts):
 | `make_dir`, `write_file`, `edit_file`, `append_file` | ✓ | | ✓ | change files (ask mode asks first; `/undo` takes them back) |
 | `check_code` | ✓ | | ✓ | lint before running (undefined names, syntax) |
 | `run_tests` | ✓ | | ✓ | the project's tests, structured result |
-| `run_command` | ✓ | | | one command in the project folder (no pipes); risky ones ask |
+| `run_command` | ✓ | | | one command in the project folder (no pipes); risky ones ask; a command that may write is backed up first, so `/undo` takes it back (D-104 B4: git snapshot + copies of untracked files; over 2,000 files or 20 MB no backup, and the result says so; read-only commands skip it) |
 | `web_search`, `fetch_url` | ✓ | ✓ | | search and read pages (laptop: Wikipedia, GitHub, arXiv, Hugging Face, Ollama; Kaggle: the whole web) |
 | `use_skill` | ✓ | ✓ | | open a skill's SKILL.md |
 | `run_plan` | ✓ | | | run a plan file through the step runner |

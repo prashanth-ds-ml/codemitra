@@ -3,6 +3,12 @@
 All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
 
 ## [Unreleased]
+- **A smaller chat prompt (D-104 C):** "About you" and the mail-drafting rules are sent only with a message that asks for them ("what can you do", "draft a mail"), not on every call.
+- **The fix flow's end line says what was verified (D-104 B2):** the final test run, and the files it kept when it got stuck.
+- **`/undo` takes back a shell command (D-104 B4):** before a command that may write, CodeMitra snapshots the project; files the command changed, created or deleted go into the undo journal with their exact old bytes. A project over 2,000 files or 20 MB gets no backup, and the result says so.
+- **No "done" about files that did not change (D-104 B1):** a file the task names must exist, and a file the answer says it changed or created must show a change; otherwise the answer goes back once.
+- **An honest end line in `solve` (D-104 B2):** under Done, what a test run after the last change verified, and which files changed after it. The prompts ask the model to say plainly what failed or was not run.
+- **Wrong-type tool arguments fixed in code (D-104 B3):** "5" for a number, "true" for a yes/no, a list written as a string: converted by the tool's schema before the call, and recorded.
 - **`solve` fixes a failing test with the fix flow by default (D-103):** a task that asks for a fix, with a failing test, goes to the fixed steps (locate, rewrite the function, re-run the tests); `--loop` keeps the tool loop. Set from published results (Agentless, Mingbird, little-coder), not a run of ours; reasons in ROADMAP D-103.
 - **Leaner tool loop (D-103):** only the last 5 tool outputs stay in full, a repeat read of an unchanged file gets a short note, and a failing test run starts with a short summary of the failures. These no longer need `CODEMITRA_LOOP_EXTRAS`, which now turns on only the diff review and the request re-read.
 - **Fewer false "done" in `solve` (D-102):** a file the answer names must exist and a JSON file it wrote must parse, as the chat already did (the long-request re-read is behind `CODEMITRA_LOOP_EXTRAS=1` until measured); in the chat, "all tests pass" from a run made before the last change is sent back.

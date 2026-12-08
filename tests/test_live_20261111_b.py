@@ -30,8 +30,9 @@ def test_a_web_tool_named_in_the_decide_step_picks_the_look_up_phase(tmp_path):
 
 def test_codemitra_knows_what_it_already_can_do():
     """E-103: "do you know about you?" -> "no fixed identity"; it proposed features it already has."""
-    for prompt in (C.PHASED_PROMPT, C.ONE_PROMPT):
-        assert C.ABOUT_CODEMITRA in prompt
+    from app.core import knowledge as KN
+    assert C.ABOUT_CODEMITRA in C.ONE_PROMPT                       # D-104 C: phased gets it with the message
+    assert KN.note("do you know about you?") == C.ABOUT_CODEMITRA and KN.POINTER in C.PHASED_PROMPT
     for fact in ("Kaggle", "run the tests", "MCP servers", "skills", "codemitra improve", "say which ones you already have"):
         assert fact in C.ABOUT_CODEMITRA
 
@@ -130,9 +131,11 @@ def test_start_up_gets_one_line_naming_changed_files(tmp_path):
 # ── D-076: formatted answers, your messages in amber ───────────────────────────────────────────────────────────
 
 def test_answers_are_formatted_and_mail_drafts_stay_plain():
+    from app.core import knowledge as KN
     for prompt in (C.PHASED_PROMPT, C.ONE_PROMPT):
         assert "Format answers in Markdown" in prompt and "Never use headings" not in prompt
-        assert "plain text" in prompt and "no Markdown" in prompt          # a mail is copied into a mail
+    for mail_rules in (C.ONE_PROMPT, KN.MAIL):                      # D-104 C: phased gets KN.MAIL with the message
+        assert "plain text" in mail_rules and "no Markdown" in mail_rules   # a mail is copied into a mail
     case = {"expect": "talk", "max_words": 60}
     assert S.check_behaviour(case, "## Short\nFine, **thanks**! What's next?", None, tools=[], changed=[]) == ""
 

@@ -263,6 +263,7 @@ class FlowRun:
         self.result = L.RunResult(status="stopped", summary="", record_path=str(rec.path or ""))
         self.model_name = str(getattr(llm, "model", "") or "")
         self.loop_aborts = 0
+        self.originals: dict[str, str | None] = {}  # D-104 B2: each written file as it was before the first write
         self.t0 = time.monotonic()
 
     # one model call: streamed through the loop guard (B1-B3), thinking per step (B4), recorded and timed
@@ -308,6 +309,7 @@ class FlowRun:
         full = self.ws.path(rel)
         full.parent.mkdir(parents=True, exist_ok=True)
         old = full.read_text(encoding="utf-8", errors="replace") if full.is_file() else None
+        self.originals.setdefault(self.ws.rel(full), old)
         full.write_text(content, encoding="utf-8")
         self.ws.changed.add(self.ws.rel(full))
         self.ws.seen[self.ws.rel(full)] = full.stat().st_mtime

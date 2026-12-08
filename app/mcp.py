@@ -173,11 +173,6 @@ class ToolInfo:
     description: str
     input_schema: dict[str, Any]
 
-    def arg_summary(self) -> str:
-        props = (self.input_schema or {}).get("properties") or {}
-        required = set((self.input_schema or {}).get("required") or [])
-        return ", ".join(f"{k}{'*' if k in required else ''}" for k in props) or "none"
-
 
 @dataclass
 class CallResult:

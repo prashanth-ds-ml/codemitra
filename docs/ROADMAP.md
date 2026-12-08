@@ -28,7 +28,7 @@ notes, the code's markers and switches; each open item checked against the code,
 your projects, decided by real tests, with no false "done") or keeps the code safe to change. Everything else is
 parked below with its reason and the signal that brings it back, so nothing is lost and nothing is re-argued.
 
-### Phase A · The docs tell the truth (docs only, ~1 session)
+### Phase A · The docs tell the truth (docs only, ~1 session) · done 2026-12-08 (e6c32e2)
 - **A1 Fix the 10 contradictions found:** ROADMAP:103 (chat stream guard is built), ROADMAP:101 and STATUS:17/27/30/67
   (the run is deferred, D-103), ROADMAP:134 (P1 off by decision), SCOPE I-41 / I-7 / I-37 (built), PLAN:131-138
   (built: P14, `scrub_obj`, fault and stall tests, context warning), D-095 "10 Trip tasks" (3, E-204), ROADMAP:31
@@ -44,7 +44,7 @@ parked below with its reason and the signal that brings it back, so nothing is l
 - **A4 Prune USER_TESTS:** 86 unticked boxes from 2026-11-06 to 12-06; keep the ones that test today's features, mark
   the rest superseded with the decision that did it.
 
-### Phase B · The last false-"done" and safety holes (code, each with tests and the full suite, ~2-3 sessions)
+### Phase B · The last false-"done" and safety holes (code, each with tests and the full suite, ~2-3 sessions) · built 2026-12-08 (B1-B4; B2's lines in solve and the fix flow, not yet the build flow)
 - **B1 Named files are real** (Mingbird check 4 + the open half of E-144): before "done", a file the plan or task
   names must exist, and a file the answer says it edited must show a change in the journal. One finish-gate check.
 - **B2 An honest report** (Qwen Q6 + Q7): the final summary lists, from the records, what a test run after the last
@@ -57,16 +57,28 @@ parked below with its reason and the signal that brings it back, so nothing is l
   snapshot in a git project, else a capped copy of the files the command may touch).
 - **Why this order:** B1-B2 are the headline (false "done"), B3 cuts failed calls, B4 is safety.
 
-### Phase C · Knowledge out of the chat prompt (P17, ~1 session + your live check)
+### Phase C · Knowledge out of the chat prompt (P17, ~1 session + your live check) · built 2026-12-08 as per-message notes (`app/core/knowledge.py`, not ladder skills: built-in skills are measured one at a time); ~410 tokens off every phased call; your live check is in USER_TESTS
 - **C1** "About you" (`chat.py:51-63`) and the mail-drafting blocks (`:102-106`, `:161-166`) move into skills; the
   prompt keeps one line pointing at them. **Your check:** ask the chat "what can you do?" and draft a mail; both
   still right (a USER_TESTS entry).
 
 ### Phase D · Clean-up so the code stays changeable (was ROADMAP phase 4, ~2 sessions)
-- **D1** Remove the local-codex leftovers nothing needs (`agents/filesystem.py`, `workflows.py`, `policy.py`;
-  checked with vulture and grep first; `filesystem` is still imported at `main.py:21`).
+- **D1 · done 2026-12-08:** the three local-codex modules are still used (`filesystem`: `/undo`, `/diff`, git
+  status; `policy`: the shell's rules; `workflows`: `main.py`), so they stay. Removed what nothing calls (vulture at
+  60% + grep over app, bench, tests, scripts): `score.headings` (+ `_HEADING`), `mcp.ToolInfo.arg_summary`,
+  `WorkflowRun.pause`. Kept: the framework hooks vulture cannot see (middleware methods, key bindings, HTML parser
+  callbacks), the test tools (`ReplayModel`, `FaultModel`), and four functions only tests call
+  (`conversation_signals`, `queue_rules`, `signal_review.bugs`, `mcp.manager`): removing those is a decision, not a
+  clean-up.
 - **D2** Split `app/main.py` (5,373 lines) into `app/commands/` by command group: no behaviour change, the full suite
-  as the guard, one group per commit. Stops at the first regression.
+  as the guard, one group per commit. Stops at the first regression. **Steps (next session):** (1) the Typer
+  commands `cmd_*` (init, test, solve, kaggle, score, setup, ...; 55 registrations) into `app/commands/<group>.py`,
+  registered from `main.py`; (2) the git helpers (`_build_git_summary`, `_cmd_commit`, `_build_diff_reply`,
+  `_parse_review_target`, ~1900-2330) into `commands/git_cmds.py`; (3) status, model and memory-fit replies;
+  (4) the `/create` guided builder (~4971-5235); (5) last, `_chat` (3080 to ~4970, ~1,900 lines): its slash commands
+  into a dispatch table in `commands/slash.py`. **Risk:** 189 places in 43 test files patch or call `main`'s
+  internals (`monkeypatch.setattr(main, ...)`); a moved function is patched where it now lives, and `main` re-exports
+  it only for callers, never as a second copy.
 
 ### Phase E · Yours (any time, in any order)
 - **E1** Ship to codemitra-stable after each phase (CodeMitra closed); push on your word.

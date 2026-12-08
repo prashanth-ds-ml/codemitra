@@ -190,20 +190,6 @@ class WorkflowRun:
                     f"({self.total_lines_changed}/{self.limits.max_lines_changed})."
                 )
 
-    def pause(self, reason: str) -> None:
-        self.status = "paused"
-        self._persist(extra={"reason": reason})
-        memory.append_execution_trace(
-            self.workspace,
-            "workflow_paused",
-            {
-                "name": self.name,
-                "goal": self.goal,
-                "reason": reason,
-                "iteration": self.iterations,
-            },
-        )
-
     def complete(self, summary: str) -> None:
         self.status = "completed"
         self._persist(extra={"summary": summary})

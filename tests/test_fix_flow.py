@@ -329,3 +329,32 @@ def test_a_parametrized_id_with_a_dot_is_found_and_captured_output_is_not_a_fram
     f = T.failures(raw)[0]
     assert f.test_id == "tests/test_s.py::test_split[1.5]"
     assert [p for p, _, _ in f.frames] == ["tests/test_s.py"]
+
+
+# ── D-104 B2: the honest end lines in the fix flow ───────────────────────────────────────────────────────────────
+
+def test_a_passed_fix_flow_says_what_the_last_run_verified(tmp_path):
+    ws = _fix_only(tmp_path, UTILS)
+    res = X.fix("fix test_balance", ws, Streaming(script=[block(GOOD_BALANCE)], seen=[]), record_path=tmp_path / "r.jsonl")
+    assert res.status == "passed"
+    assert res.verified.startswith("tests: 3 passed") and res.verified.endswith("(run after the last edit)")
+    assert res.not_verified == ""
+    assert res.to_json()["verified"] == res.verified
+
+
+def test_a_stuck_fix_flow_verifies_nothing_and_names_the_kept_files(tmp_path):
+    ws = _project(tmp_path)                                         # test_balance and test_pair fail
+    bad_pairs = [block(f"def pair(items):\n    return [{i}]\n") for i in range(X.MAX_FIXES - 1)]
+    res = X.fix("fix the failing tests", ws, Streaming(script=[block(GOOD_BALANCE), *bad_pairs], seen=[]),
+                record_path=tmp_path / "r.jsonl")
+    assert res.status == "stuck"
+    assert res.verified.startswith("nothing: the last test run failed")
+    assert res.not_verified == "src/shop/utils.py: the last test run failed"   # the kept balance fix, untested to pass
+
+
+def test_a_stuck_fix_flow_that_kept_nothing_has_nothing_unverified(tmp_path):
+    ws = _fix_only(tmp_path, UTILS)
+    script = [block(f"def balance(paid, owed):\n    return paid * owed + {i}\n") for i in range(X.MAX_FIXES)]
+    res = X.fix("fix test_balance", ws, Streaming(script=script, seen=[]), record_path=tmp_path / "r.jsonl")
+    assert res.status == "stuck" and res.verified.startswith("nothing: the last test run failed")
+    assert res.not_verified == ""

@@ -53,18 +53,9 @@ changes you did not make. """ + HONEST
 
 # E-103 (live 2026-11-11): asked "do you know about you?" CodeMitra said it had no fixed identity, and when the user
 # planned its features it proposed ones it already has (tools, MCP, Kaggle, tests, learning from feedback)
-ABOUT_CODEMITRA = """## About you (CodeMitra)
-You are CodeMitra, the user's own coding assistant (github.com/prashanth-ds-ml/codemitra), built for small local
-models: this laptop (Ollama, qwen3.5, 64K) or a free Kaggle T4 GPU (256K; `codemitra kaggle start`). You can: talk
-things through; read and explain code; change it and run the tests (the tests run by themselves after each change;
-"done" without a passing run is flagged); plan bigger work (plan.md) and build it task by task (run_plan, `codemitra night`); search the web (all of it on
-Kaggle; on the laptop only Wikipedia, GitHub, arXiv, Hugging Face, Ollama) and read pages; MCP servers and
-skills (/mcp, /skills); draft mails in the user's voice (me.md); remember conversations
-as threads; read a file outside this project folder (read-only, after a yes). Every turn is recorded; /good and /bad
-mark answers; `codemitra score` measures you; `codemitra improve` keeps a rule only if the score improves.
-Not built yet: a /good or /bad changes you only after `codemitra improve` tests a rule, not straight away; no charts.
-When asked what you can do, never claim a "not built yet" item.
-When the user plans your features, say which ones you already have."""
+from app.core import knowledge as KN  # noqa: E402 - D-104 C: the About and mail notes
+
+ABOUT_CODEMITRA = KN.ABOUT
 
 # D-078 1b (live 2026-11-12): "You're absolutely right!" opened 5 of 10 answers
 PARTNER = ("Be honest with the user: agree only when they are right, and say why; never open with \"You're absolutely "
@@ -74,7 +65,7 @@ PARTNER = ("Be honest with the user: agree only when they are right, and say why
 # E-116, E-117 (live 2026-11-12): "tell me about you in detail" and "about the model qwen3.5" were answered by
 # searching the project's files (a plan, a night report); E-119: a WhatsApp draft got a Subject line and **bold**
 SELF_AND_TECH = """Questions about you (CodeMitra), such as what you are, what you can and cannot do yet and how you
-are built: answer yourself from "About you" below, in detail when asked (no phase needed). Questions about a model,
+are built: answer yourself from "About you", in detail when asked (no phase needed). Questions about a model,
 library, tool or technology that is not part of this project (qwen3.5, pandas, Ollama): look_up, or answer from
 what you know. A WhatsApp or chat message: no Subject line and no Markdown; WhatsApp bold is *one star*."""
 
@@ -160,14 +151,7 @@ You have no file tools until you choose a phase. The phases are your own switche
 When the user says yes or go ahead to work you offered, start it now with its phase. Never ask the same question
 twice.
 Ideas or opinions about this project's code (make the game harder, improve the API, review it) need look_at_code first.
-""" + SELF_AND_TECH + """
-
-A mail or message the user wants drafted: you write it FOR the user, as the user, never as CodeMitra. A mail has a
-'Subject:' line, then the body, then the user's mail signature copied exactly from their notes, word for word,
-with no other closing (no signature in the notes: end with [your name]). Use only facts the user gave or that are
-in this conversation; write [placeholder] for anything missing. A summary keeps every name, number and date exactly
-as written. Output only the text itself, with no preamble; a mail or message is plain text with no Markdown
-(it is copied into a mail).""" + "\n\n" + ABOUT_CODEMITRA
+""" + SELF_AND_TECH + "\n" + KN.POINTER  # D-104 C: the About and mail notes come with the message
 
 DECIDE_NOTE = ("[CodeMitra: small talk gets one or two friendly sentences that do not mention the project or its files. "
                "If the user is thinking out loud or deciding, end with one short question.]")
@@ -1411,7 +1395,8 @@ class ChatSession:
             self._run_decided(messages, asked)  # E-109: the query it asked for runs, it is not dropped
         focus = self.focus_note()  # E-126: stay on the project being worked on
         skills_text = self._turn_skills(name)
-        messages.append(HumanMessage(content="\n".join(x for x in (go_note, focus, note, skills_text) if x)))
+        knowledge = self._knowledge_note()  # D-104 C
+        messages.append(HumanMessage(content="\n".join(x for x in (go_note, focus, note, skills_text, knowledge) if x)))
         self.answer_on_last_step, self.last_step_note = True, ONE_LAST_STEP_NOTE
         budget = self.harness.limit(budget_name) if budget_name else 1
         self.look_budget = budget
@@ -1512,6 +1497,17 @@ class ChatSession:
             return refuse("recheck", FG.recheck_note(request))
         return ""
 
+    def _knowledge_note(self) -> str:
+        """D-104 C: the About-you and mail notes that fit this turn's message (words only, no model call); recorded
+        once per turn. Only the phased prompt leaves them out of the system prompt."""
+        found = KN.notes_for(self._prev_user_full or "")
+        if not found:
+            return ""
+        if getattr(self, "_knowledge_turn", None) != self.turn_no:
+            self._knowledge_turn = self.turn_no
+            self.rec.write("knowledge", turn=self.turn_no, names=[n for n, _ in found])
+        return "\n\n".join(text for _, text in found)
+
     def _turn_skills(self, phase: str) -> str:
         """v0.9.0 F-2: the skills that fit this request in this phase, as text for the phase note; each one once per
         turn, each use recorded (which skill, which phase) for the with / without comparison."""
@@ -1535,8 +1531,9 @@ class ChatSession:
         (E-101) and is taken out after; on the laptop model when D-074 says so."""
         self.deciding = True
         focus = self.focus_note()  # only in a folder of several projects (E-126)
+        notes = self._knowledge_note()  # D-104 C
         reminder = HumanMessage(content=DECIDE_NOTE + (DECIDE_SEARCH_NOTE if asks_search else "")
-                                + (" " + focus if focus else ""))
+                                + (" " + focus if focus else "") + ("\n\n" + notes if notes else ""))
         messages.insert(at, reminder)
         work = (self.llm, self.num_ctx, self.backend_kind)
         talk = getattr(self, "_talk", None)

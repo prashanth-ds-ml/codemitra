@@ -23,6 +23,12 @@ materially. Details live in [PROGRESS_LOG.md](PROGRESS_LOG.md) and [EVALS.md](EV
 
 ## Sprint log
 
+### 2026-12-08 · one final plan, and phases A-C built in an evening (D-104)
+- **Trigger:** "check all the plans ... this will be our final plan"; then A to D.
+- **What worked:** three read-only audits in parallel (core plans, 17 other plans, errors and gaps) checked every open item against the code; one rule (serves the goal or keeps the code safe) turned ~25 documents into four phases and a parked list with triggers. Helper agents in their own worktrees built B1-B4 at the same time.
+- **What did not:** two worktrees started from a commit four decisions old, so their code was tested against old code (E-224); the full suite on main caught it. C's first trigger words loaded "About you" for "hi mitra" and "what about you"; the old phased tests caught both. The leftover modules D1 meant to delete are still in use.
+- **Built:** finish-gate checks for named files, an honest end line, schema-based argument fixes, shell-command undo, per-message notes (~410 tokens off each phased call), 3 dead functions out.
+
 ### 2026-12-08 · defaults from others' evidence, not a 3-hour run (D-103)
 - **Trigger:** before spending ~3 h of GPU on loop vs flow, the user asked what others had already measured.
 - **What worked:** splitting the run into its questions showed most were answered elsewhere (Agentless vs agents on

@@ -4,6 +4,9 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-08 (evening): D-104 phases A, B, C and D1 done; D2 next.** B1 named files must be real; B2 an honest end line (`verified` / `not_verified`) in `solve` and the fix flow; B3 wrong-type tool arguments fixed from the schema (`app/core/argfix.py`); B4 `/undo` takes back a shell command (`app/core/shell_backup.py`). C: "About you" and the mail rules leave the phased chat's prompt (~410 tokens a call) and come with a message that asks for them (`app/core/knowledge.py`). D1: the local-codex modules are still used, so only 3 functions nothing calls were removed. Two helper branches started from an old commit (E-224, L-079); their one broken test is fixed. Full suite on main after everything: 1,914 passed, lint clean. Not pushed, not shipped.
+**Next session:** (1) D2, the `main.py` split, in the steps listed in ROADMAP (one group per commit, full suite each); (2) ship to codemitra-stable with CodeMitra closed, push on your word; (3) your live check of C (USER_TESTS, "D-104 C"). Open: E-223 (a number-like string in an XML tool call), the build flow's Verified lines.
+
 **2026-12-08: one final plan (D-104), Phase A in progress.** Every plan, open error and gap was audited against the code; the result is the final plan at the top of [ROADMAP.md](ROADMAP.md): A docs, B false-done and safety holes, C prompt knowledge into skills, D clean-up, E yours; everything else parked with its trigger. Phase A: 8 overtaken plans moved to `docs/archive/` (links fixed), the 10 contradictions fixed, stale status lines fixed in 8 reference and plan docs, USER_TESTS pruned (82 open checks, 4 superseded). Phase A done.
 **Next:** Phase B (B1-B4), then C and D.
 

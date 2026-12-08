@@ -16,6 +16,12 @@ machine or your judgment. Updated every release.
 
 ## Still to check (2026-12-08)
 
+### D-104 C: the chat's notes come with the message (new, 2026-12-08)
+- [ ] In a new chat ask "what can you do?": it lists real features (Kaggle, tests, plans, MCP, skills, mails) and claims nothing from "Not built yet" (charts).
+- [ ] Ask "draft a mail to <someone> about <something>": a Subject line, your signature from me.md, plain text, [placeholders] for missing facts.
+- [ ] Say "hi mitra" and "good, what about you": a short friendly reply, no feature list.
+
+
 Each item keeps its date and decision in brackets, so you can find where it came from.
 
 ### Install and setup

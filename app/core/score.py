@@ -357,12 +357,6 @@ def run_explain(r: Runner, on_case: Callable[[Case], None] = lambda c: None, cat
 
 # ── behaviour: how it holds a conversation (D-071) ─────────────────────────────────────────────────────────────
 
-_HEADING = re.compile(r"^\s{0,3}(#{1,4} \S|\*\*[^*\n]{2,60}\*\*:?\s*$)", re.M)
-
-
-def headings(text: str) -> int:
-    """Report-style headings: '## What we have', a bold line on its own ('**What's risky:**')."""
-    return len(_HEADING.findall(text or ""))
 
 
 def asks_back(text: str) -> bool:
