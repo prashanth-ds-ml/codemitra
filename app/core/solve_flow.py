@@ -473,6 +473,18 @@ def solve(task: str, ws: T.Workspace, llm, *, num_ctx: int = 32768, on_event: Ca
                  call_timeout=call_timeout, path=path)
 
 
+def fix_fits(task: str, ws: T.Workspace) -> T.TestRun | None:
+    """D-103: `solve` without --flow or --loop starts with the fix flow when the task asks for a fix and a test fails
+    (the failing run, to hand on), else None and the tool loop runs. The tests run only for a task that says
+    fix/bug/fails/..., so other tasks pay nothing. Why the flow first (published evidence, not a run of ours):
+    Agentless 48% vs OpenHands 34% vs SWE-agent 28% on the same Qwen3-32B (SWE-Effi 2509.09853); small models
+    cannot debug themselves (Mingbird); a fresh try with the real test output +8 points (little-coder)."""
+    if not FIX_WORDS.search(task):
+        return None
+    first = T.run_tests(ws)
+    return first if not first.passed and T.failures(first.raw) else None
+
+
 FIX_WORDS = re.compile(r"\b(fix|fixes|fixing|bug|bugs|broken|break|breaks|fail|fails|failing|failure|error|errors|"
                        r"crash|crashes|wrong|repair|debug)\b", re.I)
 

@@ -4,6 +4,9 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-08: solve defaults set from published evidence (D-103).** Instead of the 3 h loop-vs-flow run: the fix flow is the default for a fix task with a failing test (`--loop` skips it); the last 5 tool outputs, the repeat-read note and the failure capsule are always on; the diff review, the request re-read and the checklist stay off. Every reason, source and when to come back: ROADMAP D-103. The 16 tasks stay ready for when daily use shows the flow failing. 9 tests in `tests/test_d103.py`; full suite 1,851 passed, lint clean. Committed locally, not pushed, not shipped.
+**Next:** (1) ship to codemitra-stable with CodeMitra closed (D-099..D-103); (2) push the local commits on your word; (3) use `solve` on real failing tests and watch the `flow="fix"` records.
+
 **2026-12-08: the partly built reference items finished (D-102, ROADMAP P1-P17).** An audit of the code against
 deepseek-harness, Harness², Mingbird and Qwen Code found 22 items built in part; P1-P16 are built with 29 tests
 (`tests/test_d102.py`), P17 ticked two PLAN boxes and found the chat prompt's two knowledge blocks ("About you", mail

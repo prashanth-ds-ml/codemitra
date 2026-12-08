@@ -137,12 +137,43 @@ the batch; 28 new tests in `tests/test_d102.py`, 3 older tests updated for the n
 
 **Stays as is, with reasons:** Q10 a separate test writer: built in the debug and fix flows (the model writes only the
 reproduction test, never the fix); in plan steps it would be a new design. Q11 last-5 outputs, the diff review and the
-checklist: built, off behind `CODEMITRA_LOOP_EXTRAS` / `CODEMITRA_CHECKLIST` until the loop-vs-flow run measures them.
+checklist: built; since D-103 the last 5 outputs are always on and the diff review and checklist off, set from published evidence (section below).
 The missing items (plan-named files, shell backups, Q6, Q7, Q14-Q17, WSL tuning) are not in this batch.
 
 **Paused until 3 is decided:** ONE_AGENT (D-092 refactor), new MCP servers and the git/github MCP tests, the memory-MCP
 A/B, Kaggle and dashboard work, self-improvement. **Rule:** a change to the solve engine re-runs the benchmark before it
 becomes the default.
+
+### Defaults from published evidence instead of the loop-vs-flow run (D-103, 2026-12-08)
+
+The user asked what evidence others already have for what the loop-vs-flow run (16 tasks, ~3 h GPU) would measure,
+and chose to set the defaults from it ("record all the reasons so we can come back"). Most of the run's questions
+were already answered elsewhere; one is not (below). Sources marked *notes* were gathered on 2026-12-04 in
+[SMALL_MODEL_AGENT_BRAINSTORM.md](SMALL_MODEL_AGENT_BRAINSTORM.md); *searched* ones were looked up on 2026-12-08.
+
+| Question the run would answer | What others found | Decision |
+|---|---|---|
+| Fix flow or free tool loop when a test fails | Same Qwen3-32B on SWE-bench: Agentless (fixed pipeline) 48%, OpenHands 34%, SWE-agent 28% (SWE-Effi, arXiv 2509.09853; *notes*). Mingbird: small models cannot debug themselves. little-coder: a fresh try with the real test output +8 points, the only part it measured against a baseline (*notes*) | **Fix flow by default** for a fix task with a failing test; `--loop` skips it, `--flow` as before. The loop stays for everything else |
+| Keep only the last 5 tool outputs | SWE-agent ablation (GPT-4 Turbo, SWE-bench Lite): last 5 +3.0 over the full history (*notes*). JetBrains, "The Complexity Trap" (arXiv 2508.21433, NeurIPS 2025 DL4C, *searched*): hiding old tool outputs halves cost and matches or slightly beats LLM summarization, 5 model setups on SWE-bench Verified (Qwen3-Coder 480B 53.8% raw -> 54.8% masked); tool outputs are ~84% of a turn. Qwen Code, Gemini CLI and little-coder all clear old output | **Always on** |
+| A note instead of a repeat read of an unchanged file | No ablation found; it is a milder form of the masking above (nanocoder ships it) | **Always on**, low risk |
+| A failing test run starts with the failure capsule | little-coder's +8 for a retry with the real test output, short and fresh (*notes*); the fix flow already uses the capsule | **Always on** |
+| The model reviews its diff before "done" (SWE-agent review on submit) | No ablation found (*searched*; the SWE-agent paper reports none for it). Self-checking is weak at this size: self-repair is limited by the model's own feedback (arXiv 2306.09896), model-written test oracles are mostly wrong (2510.26423), our own Polyglot run had 7 of 9 false "done" (*notes*) | **Off** (`CODEMITRA_LOOP_EXTRAS=1`). The finish gate's real test run is the check |
+| The long request shown again before "done" (D-102 P1) | No ablation found; same reasoning as the diff review, and +1 model call on every long task | **Off**, same switch |
+| The tricky-inputs checklist | Mixed: planning helps weaker models mainly by keeping a run going long enough to make an edit (arXiv 2609.20804, abstract only, *searched*); agents often do not follow the plan in their prompt (2604.12147, 16,991 SWE-agent trajectories, *searched*) | **Off** (`CODEMITRA_CHECKLIST=1`) |
+
+**What the evidence cannot settle:** whether *our* fix flow beats *our* loop with qwen3.5 9B on the user's projects.
+Agentless's lead was at 32B, not 9B, and the harness can swing a small model hugely (the same Qwen3-8B: 7.6% vs 0.7%
+on SWE-bench Verified in two harnesses, *notes*). That is the only reason left for the 16-task run.
+
+**Come back to this when:** (1) daily use shows the fix flow stuck or wrong on real failing-test tasks (the run
+records have `flow="fix"`; a stuck report names the step); (2) false "done" shows up in the loop on tasks the
+finish gate cannot test (then the diff review is the first thing to measure); (3) a new small model or the 4B
+returns (re-check the masking and the flow at that size). Then run the 16 tasks (`bench.personal run --engine
+loop|flow --tests visible`, tasks in EVALS I-39) and replace this table's rows with our numbers.
+
+**Built:** `solve_flow.fix_fits` + `cli.cmd_solve` (`--loop`); the last 5 outputs, repeat-read note and capsule no
+longer read the switch (`engine_lc`); 9 tests in `tests/test_d103.py`; two older tests updated (D-097's default
+test, a context-editing test whose 12K context no longer fits 5 kept outputs: now 16K).
 
 ## Stage 1 · Logs and traces that answer every question
 "Complete" means: for **any** task, the logs answer each question below, and each answer is covered by a test.

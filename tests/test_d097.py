@@ -1,7 +1,8 @@
 """D-097: the partial and pending items from the agent comparison.
 - edits that break JSON / TOML / YAML are refused too, and write_file over a file that parses;
 - the chat streams through the stream guard and fits its output cap;
-- the tool-loop extras behind CODEMITRA_LOOP_EXTRAS: last 5 outputs, repeat-read note, diff review, capsule."""
+- the tool-loop extras: last 5 outputs, repeat-read note and capsule always on since D-103; the diff review behind
+  CODEMITRA_LOOP_EXTRAS."""
 import json
 from types import SimpleNamespace
 
@@ -96,7 +97,7 @@ def _outputs(m):
     return [str(x.content) for x in last if x.type == "tool"]
 
 
-def test_the_extras_are_off_by_default(tmp_path, monkeypatch):
+def test_the_diff_review_is_off_by_default_and_the_repeat_read_note_on(tmp_path, monkeypatch):  # D-103
     monkeypatch.delenv("CODEMITRA_LOOP_EXTRAS", raising=False)
     ws = _ws(tmp_path)
     m = Chat(script=[AIMessage(content="", tool_calls=[tc("read_file", 0, path="a.py")]),
@@ -106,7 +107,7 @@ def test_the_extras_are_off_by_default(tmp_path, monkeypatch):
     res = E.solve("make f return 2", ws, m, record_path=tmp_path / "r.jsonl")
     assert res.status == "passed" and res.steps == 3          # no review step
     outs = _outputs(m)
-    assert "return 1" in outs[1] and "has not changed" not in outs[1]
+    assert "has not changed since you read it" in outs[1]
 
 
 def test_a_repeat_read_of_an_unchanged_file_gets_a_note_and_a_changed_one_is_read_again(tmp_path, monkeypatch):

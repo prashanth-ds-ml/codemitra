@@ -148,7 +148,7 @@ def test_old_tool_output_is_cleared_by_context_editing_middleware(tmp_path):
     script = [AIMessage(content="", tool_calls=[tc("read_file", i, path=f"big{i}.txt")]) for i in range(8)]
     m = Chat(script=script, seen=[])
     rec = tmp_path / "r.jsonl"
-    L.solve("x", ws, m, num_ctx=12000, max_steps=8, record_path=rec)
+    L.solve("x", ws, m, num_ctx=16000, max_steps=8, record_path=rec)  # D-103: 5 outputs kept (was 4 at 12000)
     last = [s["messages"] for s in m.seen if "messages" in s][-1]
     assert not any(r["kind"] == "summarize" for r in _rows(rec)), "clearing was enough: no summary call"
     assert any(isinstance(x, ToolMessage) and x.content == E.PLACEHOLDER for x in last)

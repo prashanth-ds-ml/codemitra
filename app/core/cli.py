@@ -71,7 +71,7 @@ def _laptop_fallback(cfg: dict, model: str):
 
 def cmd_solve(task: str = "", *, test: str = "python -m pytest -q", plan: str = "", workspace: str = ".",
               model: str = "", max_steps: int | None = None, as_json: bool = False, write_tests: bool = False,
-              resume: bool = False, flow: bool = False) -> int:
+              resume: bool = False, flow: bool = False, loop: bool = False) -> int:
     console = ui.apply(Console())
     cfg = config.load()
     from app import remote
@@ -131,9 +131,18 @@ def cmd_solve(task: str = "", *, test: str = "python -m pytest -q", plan: str = 
     if not task:
         console.print("[m.err]Give a task, or --plan <file>.[/m.err]")
         return 2
-    if flow:  # D-096: the fix flow or the build flow; the tool loop stays the default until the benchmark says otherwise
-        from app.core import solve_flow
+    from app.core import solve_flow
+    first = None if (flow or loop) else solve_flow.fix_fits(task, ws)  # D-103: a fix task with a failing test
+    if flow:  # D-096: the fix flow or the build flow, on request
         res = solve_flow.solve(task, ws, llm, on_event=printer, record_path=runs / "run.jsonl", num_ctx=num_ctx)
+    elif first is not None:  # D-103: the fix flow by default (published evidence, DECISIONS D-103); --loop skips it
+        from app.core import fix_flow
+        console.print(Text("  a test fails: the fix flow (--loop for the tool loop)", style="m.faint"))
+        res = fix_flow.fix(task, ws, llm, first=first, num_ctx=num_ctx, on_event=printer,
+                           record_path=runs / "run.jsonl")
+        if res.status != "passed":
+            console.print(Text("  the fix flow did not pass: `codemitra solve --loop` tries the tool loop",
+                               style="m.faint"))
     else:
         res = solve(task, ws, llm, max_steps=max_steps, on_event=printer, record_path=runs / "run.jsonl",
                     num_ctx=num_ctx, fallback_llm=fallback, fallback_ctx=fallback_ctx)

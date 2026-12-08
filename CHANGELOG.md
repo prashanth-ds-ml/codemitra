@@ -3,6 +3,8 @@
 All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
 
 ## [Unreleased]
+- **`solve` fixes a failing test with the fix flow by default (D-103):** a task that asks for a fix, with a failing test, goes to the fixed steps (locate, rewrite the function, re-run the tests); `--loop` keeps the tool loop. Set from published results (Agentless, Mingbird, little-coder), not a run of ours; reasons in ROADMAP D-103.
+- **Leaner tool loop (D-103):** only the last 5 tool outputs stay in full, a repeat read of an unchanged file gets a short note, and a failing test run starts with a short summary of the failures. These no longer need `CODEMITRA_LOOP_EXTRAS`, which now turns on only the diff review and the request re-read.
 - **Fewer false "done" in `solve` (D-102):** a file the answer names must exist and a JSON file it wrote must parse, as the chat already did (the long-request re-read is behind `CODEMITRA_LOOP_EXTRAS=1` until measured); in the chat, "all tests pass" from a run made before the last change is sent back.
 - **Fewer loops (D-102):** edit_file that failed 3 times in a row is turned off for the round (write the whole file instead); the same error 3 times gets "stop retrying this approach"; the same web search in other words 3 times turns search off; a turned-off tool says where the task stands; two empty replies in `solve` start a fresh round.
 - **Cut-off tool calls in `solve` (D-102):** a call cut at the output limit is told to write in parts; an unreadable one is told the same call will fail again; no blind retry.

@@ -23,6 +23,17 @@ materially. Details live in [PROGRESS_LOG.md](PROGRESS_LOG.md) and [EVALS.md](EV
 
 ## Sprint log
 
+### 2026-12-08 · defaults from others' evidence, not a 3-hour run (D-103)
+- **Trigger:** before spending ~3 h of GPU on loop vs flow, the user asked what others had already measured.
+- **What worked:** splitting the run into its questions showed most were answered elsewhere (Agentless vs agents on
+  the same 32B, SWE-agent's and JetBrains' masking results, little-coder's retry). Only "our flow vs our loop at 9B"
+  stays open, so the run waits for daily use to show the flow failing. Every reason and the revisit triggers are in
+  ROADMAP D-103, so the choice can be re-opened from evidence, not memory.
+- **What did not:** no one has measured a diff review before "done" or a checklist at this size; those stay off on
+  indirect evidence (self-checks are weak at 9B), which is the weakest part of the decision.
+- **Built:** fix flow first in `solve` (`--loop` skips it); last 5 outputs, repeat-read note and capsule always on;
+  9 tests (`tests/test_d103.py`).
+
 ### 2026-12-08 · the reference items finished (D-102)
 - **Trigger:** the user asked whether the best parts of deepseek-harness and the other references were taken and
   fully built; then "complete all the partly built ones, plan first and implement".

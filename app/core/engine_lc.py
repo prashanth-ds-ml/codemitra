@@ -425,20 +425,19 @@ def checklist_on() -> bool:
 
 
 def extras_on() -> bool:
-    """D-097: three tool-loop additions from the agent comparison, together behind one switch so the next benchmark
-    can measure them against the loop without them (CODEMITRA_LOOP_EXTRAS=1 turns them on):
-    - only the last KEEP_OBS tool outputs stay in full, always (SWE-agent's last_n_observations, +3.0 in its
-      ablation; Qwen Code, Gemini CLI and little-coder clear old output too); without it, old output is cleared only
-      at COMPACT_AT of the context;
-    - a repeat read of a file that has not changed, while the earlier read is still in view, gets a short note
-      instead of the file again (nanocoder);
-    - before "done", the model sees its own diff once and confirms it (SWE-agent's review on submit);
-    - a failing test run starts with the failure capsule (D-096, nanocoder)."""
+    """The model's self-checks before "done", off by default (CODEMITRA_LOOP_EXTRAS=1 turns them on):
+    - the model sees its own diff once and confirms it (SWE-agent's review on submit, D-097);
+    - a long request is shown again once (Mingbird check 7, D-102 P1).
+    D-103: kept off on published evidence, not a run of ours: a small model checking its own work adds a call and
+    little else (self-repair is limited by the model's own feedback, arXiv 2306.09896; our 7 of 9 false "done" on
+    Polyglot); the finish gate's real test run is the check. The three other D-097 extras are always on now (D-103):
+    the last KEEP_OBS outputs, the repeat-read note and the failure capsule."""
     import os
     return (os.environ.get("CODEMITRA_LOOP_EXTRAS") or "").strip().lower() in ("1", "true", "on", "yes")
 
 
-KEEP_OBS = 5  # D-097: tool outputs kept in full with the extras on
+KEEP_OBS = 5  # D-097, always on since D-103: tool outputs kept in full (SWE-agent last 5: +3.0; JetBrains 2508.21433:
+#               hiding old outputs halves cost at the same solve rate)
 
 REREAD_NOTE = ("[CodeMitra: '{path}' has not changed since you read it {ago} tool result(s) ago; that output is "
                "still above. Use it instead of reading again.]")
@@ -532,9 +531,7 @@ class MitraModel(AgentMiddleware):
         cleared = sum(1 for m in msgs if isinstance(m, ToolMessage) and str(m.content) == PLACEHOLDER)
         if cleared > run.cleared:
             run.rec.write("compact", dropped=cleared - run.cleared, tokens_in=0, by="ContextEditingMiddleware")
-            if not run.extras:  # D-097: with the extras old output is cleared on every call, not only when full
-                run.emit(L.Event("note", {"text": f"context full: dropped {cleared - run.cleared} old tool outputs"}))
-        run.cleared = cleared
+        run.cleared = cleared  # D-103: old output is cleared on every call (last KEEP_OBS kept), so no screen note
         model = request.model
         if isinstance(model, _LaptopFallback) and not run.on_fallback:  # D-086 #8: said once, recorded
             run.on_fallback = True
@@ -793,7 +790,7 @@ class MitraControl(AgentMiddleware):
             return self._finish(args, tid)
         run.emit(L.Event("tool", {"name": name, "args": args}))
         refused = run.guard.before(name, args)
-        key = read_key(ws, args) if run.extras and name == "read_file" else None
+        key = read_key(ws, args) if name == "read_file" else None  # D-103: always on
         ago = results_since(request.state, run.reads.get(key)) if key else None
         if not refused and ago is not None and ago + 1 < KEEP_OBS:  # D-097: still in full view at the next call
             refused = REREAD_NOTE.format(path=key[0], ago=ago + 1)
@@ -816,7 +813,7 @@ class MitraControl(AgentMiddleware):
         if key and not refused and not output.startswith("✗"):
             run.reads[key] = tid
         shown = output  # what the model gets; the record and the environment check keep the whole output
-        if run.extras and test is not None and not test.passed:  # D-097: the capsule first, then the tail
+        if test is not None and not test.passed:  # D-097, always on since D-103: the capsule first, then the tail
             cap = T.capsule(test.raw)
             if cap:
                 shown = f"Failing, in short:\n{cap}\n\nThe end of the output:\n{output[-1500:]}"
@@ -937,8 +934,7 @@ def solve(task: str, ws: T.Workspace, llm, *, max_steps: int | None = None, max_
                edge_cases=edge_cases, keep_checks=keep_checks, specs=specs)
     summarize = ([SummarizationMiddleware(model=_Timed(inner=llm, run=run), trigger=("tokens", int(num_ctx * L.FRESH_AT)),
                                           keep=("messages", L.KEEP_RECENT), summary_prompt=SUMMARY_PROMPT,
-                                          token_counter=(lambda m: cleared_tokens(m, KEEP_OBS)) if run.extras
-                                          else cleared_tokens)]
+                                          token_counter=lambda m: cleared_tokens(m, KEEP_OBS))]
                  if isinstance(llm, BaseChatModel) else [])  # a scripted test model cannot summarize
     middleware = [
         ModelCallLimitMiddleware(run_limit=max_steps, exit_behavior="end"),
@@ -946,8 +942,7 @@ def solve(task: str, ws: T.Workspace, llm, *, max_steps: int | None = None, max_
         *summarize,
         MitraControl(run),
         *([secret_guard()] if is_remote(llm) else []),
-        ContextEditingMiddleware(edits=[ClearToolUsesEdit(trigger=0 if run.extras else int(num_ctx * L.COMPACT_AT),
-                                                          keep=KEEP_OBS if run.extras else KEEP_TOOLS,
+        ContextEditingMiddleware(edits=[ClearToolUsesEdit(trigger=0, keep=KEEP_OBS,  # D-103: always the last 5
                                                           placeholder=PLACEHOLDER)]),
         *([ModelFallbackMiddleware(_LaptopFallback(inner=fallback_llm, num_ctx=fallback_ctx or num_ctx, run=run))]
           if fallback_llm is not None else []),

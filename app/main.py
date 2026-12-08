@@ -368,13 +368,15 @@ def cmd_solve(
     flow: bool = typer.Option(False, "--flow", help="Fixed steps instead of the tool loop (D-096): a failing "
                               "test -> the code its traceback leads to is fixed and the tests rerun, up to 4 tries; "
                               "a one-file task -> tests that quote the task, then the whole file."),
+    loop: bool = typer.Option(False, "--loop", help="The tool loop even when a fix task has a failing test (by "
+                              "default that goes to the fix flow, D-103)."),
 ) -> None:
     """Work on a task until its tests pass (the core loop, M1). Exit 0 = tests pass."""
     from app.core.cli import cmd_solve as _solve
 
     raise typer.Exit(_solve(task, test=test, plan=plan, workspace=workspace, model=model,
                             max_steps=max_steps or None, as_json=as_json, write_tests=write_tests,
-                            resume=resume, flow=flow))
+                            resume=resume, flow=flow, loop=loop))
 
 
 def cmd_night(
