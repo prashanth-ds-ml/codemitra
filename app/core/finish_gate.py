@@ -10,6 +10,8 @@ questions exempt. CodeMitra's own end-of-turn checks (E-133, E-143, E-144, E-145
     4 tests_failed     the last test run failed and the answer claims done / passing
     4b stale_tests     the answer claims done / passing, but a file changed after the last test run (D-102 P2)
     5 missing_output   a file the answer names does not exist (E-144)
+    5b task_files      a file the task or plan step names (write report.md, `- Files:`) does not exist (D-104 B1)
+    5c named_unchanged a file the answer says it changed or created was not changed in this task (D-104 B1)
     6 broken_json      a .json file the turn wrote does not parse
     7 recheck          once, for a long request: the request again, "check every requirement"
 
@@ -21,7 +23,8 @@ import json
 import re
 from pathlib import Path
 
-ORDER = ("no_work", "script_not_run", "environment", "tests_failed", "stale_tests", "missing_output", "broken_json", "recheck")
+ORDER = ("no_work", "script_not_run", "environment", "tests_failed", "stale_tests", "missing_output", "task_files",
+         "named_unchanged", "broken_json", "recheck")
 MAX_REFUSALS = 3            # per turn: the gate never deadlocks (Mingbird caps each check at 2-3)
 RECHECK_MIN_WORDS = 40      # a request this long, or with 3+ lines, gets the one re-read
 _NO_MODULE = re.compile(r"No module named ['\"]([A-Za-z0-9_][A-Za-z0-9_.]*)['\"]")
@@ -74,6 +77,119 @@ def missing_note(files: list[str], scripts: list[str]) -> str:
     shown = ", ".join(f"`{f}`" for f in files[:4])
     hint = (f"You wrote {', '.join(f'`{s}`' for s in scripts[:2])} but did not run it. " if scripts else "")
     return MISSING_NOTE.format(files=shown, it="it" if len(files) == 1 else "they", hint=hint)
+
+
+# D-104 B1 (Mingbird check 4, the open half of E-144): files the task names must exist, and a file the answer says it
+# changed must show a change in this task. Conservative on purpose: only explicit paths with an extension, only after
+# a claim verb, never in a sentence that negates, plans or asks; a refusal costs a model call, a false one costs trust.
+_PATH = r"[`'\"]?((?:[\w.-]+[/\\])*[\w-][\w.-]*\.[A-Za-z][A-Za-z0-9]{0,4})(?!\w|\.\w)"
+_FILLER = r"(?:\s+[^\s.,;:!?]+){0,4}?"
+_TASK_NAMED = re.compile(r"\b(?:write|create|save|generate|produce|export|update|edit|modify)\b"
+                         r"(?:\s+(?:it|them|the|a|an|new|file|files|output|results?|to|into|as|named|called)\b){0,4}\s+"
+                         + _PATH, re.I)
+_CLAIM_DIRECT = re.compile(r"\b(changed|updated|edited|modified|rewrote|fixed|created|wrote)\s+(?:the\s+)?(?:file\s+)?"
+                           + _PATH, re.I)
+_CLAIM_IN = re.compile(r"\b(changed|updated|edited|modified|rewrote|fixed|added|created|wrote)" + _FILLER
+                       + r"\s+(?:in|to|into)\s+(?:the\s+(?:file\s+)?)?" + _PATH, re.I)
+_NOT_A_CLAIM = re.compile(r"n't\b|\b(not|never|no|nothing|without|will|i'?ll|should|would|could|can|need|needs|"
+                          r"if|once|let me|earlier|previously|already|before|last time)\b|\?\s*$", re.I)
+_TASK_NEGATED = re.compile(r"n't\b|\b(not|never|without|unless|if)\b", re.I)
+_PLAN_FILES = re.compile(r"^\s*-\s*Files:\s*(.+)$", re.M)
+UNCHANGED_NOTE = ("[CodeMitra: you said you changed or created {files}, but {it} {was} not changed in this task. Next: "
+                  "make the change, or correct your answer.]")
+TASK_FILES_NOTE = ("[CodeMitra: the task names {files}, but {it} {does} not exist. Next: make {obj} with the tools "
+                   "(write_file, or run the script that makes {obj}), check {obj}, then answer.]")
+
+
+def _clauses(text: str) -> list[str]:
+    plain = re.sub(r"[*_#>|]+", " ", text or "")
+    return [" ".join(p.split()) for p in re.split(r"(?<=[.!?;])\s+|\n+", plain) if p.strip()]
+
+
+def _exists(root: Path, name: str) -> list[Path]:
+    """The files `name` may mean: root/name, or (a bare name) any file of that name in the project."""
+    root = Path(root)
+    if (root / name).exists():
+        return [root / name]
+    if "/" in name:
+        return []
+    try:
+        return [p for _, p in zip(range(3), root.rglob(name))]
+    except OSError:
+        return []
+
+
+def task_files(text: str) -> list[str]:
+    """The files a task asks to make or change ("write report.md", "update utils.py") and a plan task's `- Files:`
+    line, in order, without placeholders such as `<module>.py`."""
+    out: list[str] = []
+    for line in _PLAN_FILES.findall(text or ""):
+        for f in line.split(","):
+            f = f.strip().strip("`'\" ").replace("\\", "/")
+            if f and "." in Path(f).name and not re.search(r"[<>*{}\s]", f) and f not in out:
+                out.append(f)
+    for clause in _clauses(text):
+        if _TASK_NEGATED.search(clause):
+            continue
+        for m in _TASK_NAMED.finditer(clause):
+            f = m.group(1).replace("\\", "/")
+            if f not in out:
+                out.append(f)
+    return out
+
+
+def named_missing(text: str, root: Path) -> list[str]:
+    """D-104 B1 (a): files the task or plan step names that do not exist in the project."""
+    return [f for f in task_files(text)[:12] if not _exists(root, f)]
+
+
+def task_files_note(files: list[str]) -> str:
+    one = len(files) == 1
+    return TASK_FILES_NOTE.format(files=", ".join(f"`{f}`" for f in files[:4]), it="it" if one else "they",
+                                  does="does" if one else "do", obj="it" if one else "them")
+
+
+def named_unchanged(said: str, journal: list[dict], root: Path, since: float | None = None) -> list[str]:
+    """D-104 B1 (b): files the answer says it changed, edited, updated, fixed in, added to, created or wrote, that this
+    task did not change: no entry in its edit journal and (with `since`, a time.time() of the task's start) not modified
+    since it started (a script run with run_command changes files without a journal entry). A claimed edit of a file
+    that does not exist is left to missing_output; a claimed creation of one is unchanged."""
+    root = Path(root)
+    touched: list[str] = []
+    for e in journal or []:
+        try:
+            touched.append(Path(str(e.get("path", ""))).resolve().relative_to(root.resolve()).as_posix())
+        except (ValueError, OSError):
+            touched.append(Path(str(e.get("path", ""))).name)
+    claims: list[tuple[str, str]] = []
+    for clause in _clauses(said):
+        if _NOT_A_CLAIM.search(clause):
+            continue
+        for rx in (_CLAIM_DIRECT, _CLAIM_IN):
+            for m in rx.finditer(clause):
+                name = m.group(2).replace("\\", "/")
+                name = name[2:] if name.startswith("./") else name
+                if name not in [c for c, _ in claims]:
+                    claims.append((name, m.group(1).lower()))
+    out = []
+    for name, verb in claims[:12]:
+        if any(t == name or t.endswith("/" + name) for t in touched):
+            continue
+        hits = _exists(root, name)
+        if not hits:
+            if verb in ("created", "wrote"):
+                out.append(name)
+            continue
+        if since is not None and any(p.is_file() and p.stat().st_mtime >= since for p in hits):
+            continue
+        out.append(name)
+    return out
+
+
+def unchanged_note(files: list[str]) -> str:
+    one = len(files) == 1
+    return UNCHANGED_NOTE.format(files=", ".join(f"`{f}`" for f in files[:4]), it="it" if one else "they",
+                                 was="was" if one else "were")
 
 
 _FRAME = re.compile(r"(?:File \"([^\"]+\.py)\"|^([^\s:][^:\n]*\.py):\d+: in )", re.M)
