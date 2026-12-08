@@ -144,6 +144,9 @@ class _Run:
         self.result = L.RunResult(status="stopped", summary="", record_path=str(rec.path or ""))
         self.final: L.RunResult | None = None
         self.t0 = time.monotonic()
+        self.t_wall = time.time()  # D-104 B1: a file modified since then was changed in this task
+        self.tested: tuple[int, T.TestRun] | None = None  # D-104 B2: (journal length, run) of the last test run
+        self.passed_at = 0                                # D-104 B2: journal length at the last passing run
         self.guard = self._new_guard()
         self.declared = FG.declared_libraries(task + "\n" + context)
         self.failed_finishes = self.empty_replies = self.failing_runs = 0
@@ -214,6 +217,7 @@ class _Run:
         if scoped:  # E-195: a selection that passes is not done until the task's own check passes (plan or not)
             full = T.run_tests(ws)
             self.result.tests = full
+            self.saw_tests(full)
             if not full.passed:
                 return (f"[CodeMitra: that selection passes, but the task's check `{ws.test_command}` fails "
                         f"({full.summary}).\n\n{full.output}\n\nFix it, then run_tests.]")
@@ -272,7 +276,8 @@ class _Run:
 
     def output_checks(self, said: str) -> str:
         """D-102 P1 (Mingbird checks 3 and 5, the chat's E-144 and broken_json): a file the answer names must exist,
-        and a .json file the task wrote must parse. Each refused once per task."""
+        and a .json file the task wrote must parse; D-104 B1: a file the task names must exist, and a file the answer
+        says it changed must have changed. Each refused once per task."""
         ws, journal = self.ws, self.ws.journal[self.journal_start:]
         gone = FG.missing_outputs(said, ws.root) if "missing_output" not in self.gate_asked else []
         if gone:
@@ -282,6 +287,21 @@ class _Run:
             self.emit(L.Event("note", {"text": f"the answer names {', '.join(gone[:3])}, which does not exist: sent "
                                                "back once", "ok": False}))
             return FG.missing_note(gone, scripts)
+        named = FG.named_missing(self.task, ws.root) if "task_files" not in self.gate_asked else []
+        if named:  # D-104 B1 (a): "write report.md", a plan task's `- Files:`
+            self.gate_asked.add("task_files")
+            self.rec.write("gate", check="task_files", step=self.result.steps, files=named[:6])
+            self.emit(L.Event("note", {"text": f"the task names {', '.join(named[:3])}, which does not exist: sent "
+                                               "back once", "ok": False}))
+            return FG.task_files_note(named)
+        claimed = (FG.named_unchanged(said, journal, ws.root, since=self.t_wall)
+                   if "named_unchanged" not in self.gate_asked else [])
+        if claimed:  # D-104 B1 (b): "I updated utils.py" with no change to it
+            self.gate_asked.add("named_unchanged")
+            self.rec.write("gate", check="named_unchanged", step=self.result.steps, files=claimed[:6])
+            self.emit(L.Event("note", {"text": f"the answer says it changed {', '.join(claimed[:3])}, which this task "
+                                               "did not change: sent back once", "ok": False}))
+            return FG.unchanged_note(claimed)
         bad = FG.broken_json(journal, ws.root) if "broken_json" not in self.gate_asked else []
         if bad:
             self.gate_asked.add("broken_json")
@@ -321,6 +341,7 @@ class _Run:
         if self.final is not None:
             return self.final
         ws, result = self.ws, self.result
+        result.verified, result.not_verified = self.honest_lines()  # before a rollback empties the journal
         if status not in ("passed", "needs_env") and self.rollback:
             undone = T.rollback(ws.journal[self.journal_start:])
             del ws.journal[self.journal_start:]
@@ -336,6 +357,33 @@ class _Run:
         self.emit(L.Event("done", result.to_json()))
         self.final = result
         return result
+
+    def saw_tests(self, test: T.TestRun | None) -> None:
+        """D-104 B2: the task's own test run, with how far the journal was then."""
+        if test is not None:
+            self.tested = (len(self.ws.journal), test)
+            if test.passed:
+                self.passed_at = len(self.ws.journal)
+
+    def honest_lines(self) -> tuple[str, str]:
+        """D-104 B2: Verified / Not verified for the end report, from the journal and the test runs."""
+        from app.core import grounding
+        entries = self.ws.journal
+        start = self.journal_start
+        last = None
+        if self.tested is not None:
+            at, run = self.tested
+            last = (run.passed, run.summary, len(entries) > at)
+        since = max(self.passed_at, start)
+        files: list[str] = []
+        for e in entries[since:]:
+            try:
+                rel = self.ws.rel(T.Path(e["path"]))
+            except (ValueError, KeyError):
+                continue
+            if rel not in files:
+                files.append(rel)
+        return grounding.honest_report(last, files)
 
     def fresh_round_note(self, reason: str) -> str:
         self.round_no += 1
@@ -816,6 +864,7 @@ class MitraControl(AgentMiddleware):
             output = msg.content if isinstance(msg.content, str) else str(msg.content)
             test = run.last_test
         tool_s = round(time.monotonic() - t_tool, 3)
+        run.saw_tests(test)
         run.tools_used[name] = run.tools_used.get(name, 0) + 1
         if key and not refused and not output.startswith("✗"):
             run.reads[key] = tid
@@ -876,6 +925,7 @@ class MitraControl(AgentMiddleware):
         run, ws = self.run, self.run.ws
         test = T.run_tests(ws)
         run.result.tests = test
+        run.saw_tests(test)
         run.emit(L.Event("tests", {"passed": test.passed, "summary": test.summary}))
         run.rec.write("tests", passed=test.passed, summary=test.summary, full=test.full_path)
         if test.passed:

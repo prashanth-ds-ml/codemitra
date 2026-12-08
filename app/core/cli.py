@@ -48,6 +48,9 @@ class EventPrinter:
             ok = d["status"] == "passed"
             self.c.print(ui.tool_line("Done" if ok else d["status"].capitalize(), ok=ok,
                                       detail=f"{d['summary'][:160]} · {d['steps']} steps · {d['seconds']}s"))
+            for label, key in (("Verified", "verified"), ("Not verified", "not_verified")):  # D-104 B2
+                if d.get(key):
+                    self.c.print(Text(f"  {label}: {d[key]}", style="m.dim" if key == "verified" else "m.err"))
 
 
 _NAMES = {"list_files": "list_directory", "write_file": "create_file", "search": "search_text"}

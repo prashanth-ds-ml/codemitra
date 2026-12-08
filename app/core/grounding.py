@@ -58,6 +58,25 @@ def stale_tests(tools: list[tuple[str, bool, str]]) -> bool:
     return last >= 0 and any(n in CHANGE_TOOLS and ok for n, ok, _ in tools[last + 1:])
 
 
+def honest_report(last: tuple[bool, str, bool] | None, unverified: list[str]) -> tuple[str, str]:
+    """D-104 B2 (Qwen Code's honest outcome): (verified, not_verified) for a run's end report, from its records, not
+    the model's words. `last`: (passed, summary, a file changed after it) of the last test run, None when none ran;
+    `unverified`: the files changed after the last passing test run (all the run changed when none passed)."""
+    if last is None:
+        verified = "nothing: no test run"
+    elif not last[0]:
+        verified = f"nothing: the last test run failed ({last[1]})"
+    elif last[2]:
+        verified = f"nothing after the last edit (tests: {last[1]}, run before it)"
+    else:
+        verified = f"tests: {last[1]} (run after the last edit)"
+    if not unverified:
+        return verified, ""
+    why = ("no test run after the last change" if last is None or last[2] else "the last test run failed")
+    more = f" (+{len(unverified) - 6} more)" if len(unverified) > 6 else ""
+    return verified, f"{', '.join(unverified[:6])}{more}: {why}"
+
+
 def _sentences(text: str) -> list[str]:
     plain = re.sub(r"[*_`#>|]+", " ", text)
     parts = re.split(r"(?<=[.!?])\s+|\n+", plain)

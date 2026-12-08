@@ -31,7 +31,9 @@ How to work:
 4. Never change files under tests/. Make the code pass the tests as they are.
 5. When the tests pass you are done; call finish with one line about what you did.
 
-Keep replies short. Use tools instead of describing what you would do. Paths are relative to the project folder."""
+Keep replies short. Use tools instead of describing what you would do. Paths are relative to the project folder.
+Report outcomes faithfully: if a test failed or you did not run it, say so. Never say done for something you did
+not verify."""
 
 COMPACT_AT = 0.75        # share of num_ctx at which old tool output is dropped
 FRESH_AT = 0.9           # share of num_ctx at which a fresh round starts (with a handoff note)
@@ -59,9 +61,12 @@ class RunResult:
     record_path: str = ""
     needs: str = ""  # Stage 2.4: the library the task needs installed (status "needs_env")
     outside: list = field(default_factory=list)  # E-164: existing functions changed that the task does not name
+    verified: str = ""       # D-104 B2: what a test run after the last change showed (from the records)
+    not_verified: str = ""   # D-104 B2: files changed after the last passing test run, and why
 
     def to_json(self) -> dict:
         return {"status": self.status, "summary": self.summary, "steps": self.steps, "needs": self.needs,
+                "verified": self.verified, "not_verified": self.not_verified,
                 "outside_task": [f"{p}:{line} {n}" for p, n, line in self.outside],
                 "tests_passed": bool(self.tests and self.tests.passed),
                 "tests": self.tests.summary if self.tests else "", "tokens_in": self.tokens_in,

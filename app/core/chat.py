@@ -31,6 +31,10 @@ from app.core.parse import for_model, text_tool_calls
 from app.core import runinfo
 from app.llm import STREAM_STALL_S, is_stalled, set_stall, stall_for
 
+# D-104 B2 (Qwen Code's honest outcome): what was not checked is said, never called done
+HONEST = ("Report outcomes faithfully: if a test failed or you did not run it, say so. Never say done for something "
+          "you did not verify.")
+
 CHAT_PROMPT = """You are CodeMitra, a local coding assistant working in the user's project folder.
 
 Answer questions directly when you can. For work on the project, use the tools and keep going until it is done:
@@ -45,7 +49,7 @@ A new project gets its code, its tests and a plan.md; folders like reference/ or
 levels, so do not copy them unless the user asks for a level.
 
 When the work is done, or you need the user, reply in a few short lines: what you did, what is left. Do not describe
-changes you did not make."""
+changes you did not make. """ + HONEST
 
 # E-103 (live 2026-11-11): asked "do you know about you?" CodeMitra said it had no fixed identity, and when the user
 # planned its features it proposed ones it already has (tools, MCP, Kaggle, tests, learning from feedback)
@@ -58,8 +62,7 @@ Kaggle; on the laptop only Wikipedia, GitHub, arXiv, Hugging Face, Ollama) and r
 skills (/mcp, /skills); draft mails in the user's voice (me.md); remember conversations
 as threads; read a file outside this project folder (read-only, after a yes). Every turn is recorded; /good and /bad
 mark answers; `codemitra score` measures you; `codemitra improve` keeps a rule only if the score improves.
-Not built yet: a /good or /bad changes you only after `codemitra improve` tests a rule, not straight away; no tests
-written before code, no charts.
+Not built yet: a /good or /bad changes you only after `codemitra improve` tests a rule, not straight away; no charts.
 When asked what you can do, never claim a "not built yet" item.
 When the user plans your features, say which ones you already have."""
 
@@ -83,7 +86,7 @@ Talk like a person and react to what the user actually said; short and plain, no
 thinking out loud, ideas, choices, opinions, questions: answer those directly. Format answers in Markdown: **bold** for the key point, `code` for names and
 files, lists, a table to compare, short ## headings for an answer with parts. Only when the user is
 deciding or an idea is still open, end with one short question that helps them decide.
-Work asked for or agreed to: do it, never just describe it; pick small details yourself and say which. Several items: do them in order, each with its own test, without waiting for a yes. In small talk, do not bring up the project. """ + PARTNER + """
+Work asked for or agreed to: do it, never just describe it; pick small details yourself and say which. Several items: do them in order, each with its own test, without waiting for a yes. In small talk, do not bring up the project. """ + PARTNER + " " + HONEST + """
 
 A message that names something in this project (a file, a folder, or a part such as the game, the API, the tests)
 is about this project, even if the words could mean something else in general: look at the code before you answer.
@@ -142,7 +145,7 @@ Talk like a person and react to what the user actually said; short and plain, no
 thinking out loud, ideas, choices, opinions, general questions: answer those yourself, directly. Format answers in Markdown: **bold** for the key point, `code` for names and
 files, lists, a table to compare, short ## headings for an answer with parts.
 Only when the user is deciding or an idea is still open, end with one short question that helps them decide.
-Work asked for or agreed to: do it, never just describe it; pick small details yourself and say which. Several items: do them in order, each with its own test, without waiting for a yes. In small talk, do not bring up the project. """ + PARTNER + """
+Work asked for or agreed to: do it, never just describe it; pick small details yourself and say which. Several items: do them in order, each with its own test, without waiting for a yes. In small talk, do not bring up the project. """ + PARTNER + " " + HONEST + """
 
 You have no file tools until you choose a phase. The phases are your own switches: never name them to the user
 (say "I'll look at the code", not "look_at_code"). Choose one only when the message needs it:
@@ -979,6 +982,7 @@ class ChatSession:
     def _new_turn(self, user: str) -> None:
         """Count a turn; if you asked the same thing again, the turn before gets a rephrase signal."""
         self.turn_no += 1
+        self._turn_wall = time.time()  # D-104 B1: a file modified since then was changed in this turn
         handed, self._handed_off = self._handed_off, ""
         # E-215: the planner's turn for a request the chat just handed it is the same ask, not you asking again
         same_ask = bool(handed) and " ".join(handed.split()) == " ".join(str(user).split())
@@ -1494,6 +1498,13 @@ class ChatSession:
         if gone:  # E-144: "Created `expenses.xlsx`" with no such file
             scripts = [Path(e["path"]).name for e in res.journal if str(e.get("path", "")).endswith(".py")]
             return refuse("missing_output", missing_note(gone, scripts), "missing_output", files=gone[:6])
+        named = FG.named_missing(request, self.ws.root) if "task_files" not in done and res.journal else []
+        if named:  # D-104 B1 (a): "write report.md" asked, the turn changed files, but not that one
+            return refuse("task_files", FG.task_files_note(named), files=named[:6])
+        claimed = (FG.named_unchanged(text, res.journal, self.ws.root, since=getattr(self, "_turn_wall", None))
+                   if "named_unchanged" not in done else [])
+        if claimed:  # D-104 B1 (b): "I updated utils.py" with no change to it this turn
+            return refuse("named_unchanged", FG.unchanged_note(claimed), files=claimed[:6])
         bad = FG.broken_json(res.journal, self.ws.root) if "broken_json" not in done else []
         if bad:
             return refuse("broken_json", FG.json_note(bad), files=[b[0] for b in bad[:6]])
