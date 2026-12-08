@@ -113,7 +113,10 @@ def change_rows(journal: list[dict], root: Path, before: dict | None = None, aft
         seen.add(rel)
         diff = "".join(difflib.unified_diff((old or "").splitlines(True), (new or "").splitlines(True),
                                             fromfile=f"a/{rel}", tofile=f"b/{rel}", n=2))
-        rows.append({"path": str(path), "rel": rel, "via": "tool", "created": old is None,
+        # D-104 B4: a command's change backed up into the journal stays `via: command` (with its diff now)
+        via = "command" if all(x.get("via") == "command" for x in (first[path], e)) else "tool"
+        created = not first[path]["existed"] if "existed" in first[path] else old is None  # binary: before is None
+        rows.append({"path": str(path), "rel": rel, "via": via, "created": created,
                      "before": text_hash(old), "after": text_hash(new), "diff": diff[:DIFF_CHARS],
                      "diff_chars": len(diff)})
     if before is not None and after is not None:

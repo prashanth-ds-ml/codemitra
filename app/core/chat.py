@@ -26,6 +26,7 @@ from app.core import tools as T
 from app.core import evidence as EV
 from app.core import finish_gate as FG
 from app.core import turnfacts as TF
+from app.core import shell_backup
 from app.core.parse import for_model, text_tool_calls
 from app.core import runinfo
 from app.llm import STREAM_STALL_S, is_stalled, set_stall, stall_for
@@ -1233,7 +1234,8 @@ class ChatSession:
                     f"Available: {', '.join(self.allowed_tools) or 'none'}."), False
         try:
             if name == "run_command":
-                out, ok = self.hooks.run_shell(str(args.get("command", "")))
+                # D-104 B4: a backup first, so /undo can take back the files the command changes
+                out, ok = shell_backup.run_with_backup(self.ws, str(args.get("command", "")), self.hooks.run_shell)
                 if not ok:
                     out += T.crash_hint(out)  # where it crashed and what to do next (E4)
                 if "user declined" in out:
