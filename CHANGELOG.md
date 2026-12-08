@@ -3,6 +3,10 @@
 All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
 
 ## [Unreleased]
+- **The build flow's end line says what was verified (D-104 B2):** like `solve` and the fix flow, from its final test run.
+- **A number in an XML tool call keeps its written form (E-223):** "1.50" passed to a text parameter stays "1.50".
+- **The prompts ask to tell checked from assumed (D-105, Qwen Code Q6).**
+- **`main.py` split (D-104 D2):** the CLI commands, git, status/model, and approval code now live in `app/commands/`; no behaviour change.
 - **A smaller chat prompt (D-104 C):** "About you" and the mail-drafting rules are sent only with a message that asks for them ("what can you do", "draft a mail"), not on every call.
 - **The fix flow's end line says what was verified (D-104 B2):** the final test run, and the files it kept when it got stuck.
 - **`/undo` takes back a shell command (D-104 B4):** before a command that may write, CodeMitra snapshots the project; files the command changed, created or deleted go into the undo journal with their exact old bytes. A project over 2,000 files or 20 MB gets no backup, and the result says so.

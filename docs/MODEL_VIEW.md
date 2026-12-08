@@ -7,20 +7,20 @@ Budget: 3,000 tokens per view for the fixed prompt + tool specs (SCOPE.md; check
 
 | View | Part | Chars | Est. tokens |
 |---|---|---:|---:|
-| Chat, phased (the default) | System prompt (`app.core.chat.PHASED_PROMPT`) | 3,058 | 874 |
+| Chat, phased (the default) | System prompt (`app.core.chat.PHASED_PROMPT`) | 3,159 | 903 |
 | Chat, phased (the default) | Machine note (`app.agents.shell.limits_text`) | 531 | 152 |
 | Chat, phased (the default) | Tool specs (`app.core.chat.tool_specs("approve")`) | 3,646 | 1,042 |
-| **Chat, phased (the default)** | **total** | | **2,068** |
-| Chat, router (`--arch router`) | System prompt (`app.core.chat.CHAT_PROMPT`) | 1,278 | 366 |
+| **Chat, phased (the default)** | **total** | | **2,097** |
+| Chat, router (`--arch router`) | System prompt (`app.core.chat.CHAT_PROMPT`) | 1,379 | 394 |
 | Chat, router (`--arch router`) | Tool specs (`app.core.chat.tool_specs("approve")`) | 3,646 | 1,042 |
-| **Chat, router (`--arch router`)** | **total** | | **1,408** |
-| Solve (`codemitra solve`) | System prompt (`app.core.loop.SYSTEM_PROMPT`) | 748 | 214 |
+| **Chat, router (`--arch router`)** | **total** | | **1,436** |
+| Solve (`codemitra solve`) | System prompt (`app.core.loop.SYSTEM_PROMPT`) | 849 | 243 |
 | Solve (`codemitra solve`) | Tool specs (`app.core.tools.TOOL_SPECS`) | 2,750 | 786 |
-| **Solve (`codemitra solve`)** | **total** | | **1,000** |
+| **Solve (`codemitra solve`)** | **total** | | **1,029** |
 
 ## Chat, phased (the default)
 
-### System prompt (`app.core.chat.PHASED_PROMPT`): ~874 tokens
+### System prompt (`app.core.chat.PHASED_PROMPT`): ~903 tokens
 
 ````text
 You are CodeMitra, the user's coding partner, running on their own machine, in their project
@@ -30,7 +30,7 @@ Talk like a person and react to what the user actually said; short and plain, no
 thinking out loud, ideas, choices, opinions, general questions: answer those yourself, directly. Format answers in Markdown: **bold** for the key point, `code` for names and
 files, lists, a table to compare, short ## headings for an answer with parts.
 Only when the user is deciding or an idea is still open, end with one short question that helps them decide.
-Work asked for or agreed to: do it, never just describe it; pick small details yourself and say which. Several items: do them in order, each with its own test, without waiting for a yes. In small talk, do not bring up the project. Be honest with the user: agree only when they are right, and say why; never open with "You're absolutely right" or other praise. Never open with praise of any kind. Give your own view, even when it differs from theirs. Report outcomes faithfully: if a test failed or you did not run it, say so. Never say done for something you did not verify.
+Work asked for or agreed to: do it, never just describe it; pick small details yourself and say which. Several items: do them in order, each with its own test, without waiting for a yes. In small talk, do not bring up the project. Be honest with the user: agree only when they are right, and say why; never open with "You're absolutely right" or other praise. Never open with praise of any kind. Give your own view, even when it differs from theirs. Report outcomes faithfully: if a test failed or you did not run it, say so. Never say done for something you did not verify. Say which parts you checked (a test or command you ran, a file you read) and which you only assumed.
 
 You have no file tools until you choose a phase. The phases are your own switches: never name them to the user
 (say "I'll look at the code", not "look_at_code"). Choose one only when the message needs it:
@@ -84,7 +84,7 @@ Notes about you (CodeMitra: what you are, what you can and cannot do yet) and ab
 
 ## Chat, router (`--arch router`)
 
-### System prompt (`app.core.chat.CHAT_PROMPT`): ~366 tokens
+### System prompt (`app.core.chat.CHAT_PROMPT`): ~394 tokens
 
 ````text
 You are CodeMitra, a local coding assistant working in the user's project folder.
@@ -101,7 +101,7 @@ A new project gets its code, its tests and a plan.md; folders like reference/ or
 levels, so do not copy them unless the user asks for a level.
 
 When the work is done, or you need the user, reply in a few short lines: what you did, what is left. Do not describe
-changes you did not make. Report outcomes faithfully: if a test failed or you did not run it, say so. Never say done for something you did not verify.
+changes you did not make. Report outcomes faithfully: if a test failed or you did not run it, say so. Never say done for something you did not verify. Say which parts you checked (a test or command you ran, a file you read) and which you only assumed.
 ````
 
 ### Tool specs (`app.core.chat.tool_specs("approve")`): ~1,042 tokens
@@ -126,7 +126,7 @@ changes you did not make. Report outcomes faithfully: if a test failed or you di
 
 ## Solve (`codemitra solve`)
 
-### System prompt (`app.core.loop.SYSTEM_PROMPT`): ~214 tokens
+### System prompt (`app.core.loop.SYSTEM_PROMPT`): ~243 tokens
 
 ````text
 You are CodeMitra, a coding agent. You work inside one project folder using tools.
@@ -140,7 +140,7 @@ How to work:
 
 Keep replies short. Use tools instead of describing what you would do. Paths are relative to the project folder.
 Report outcomes faithfully: if a test failed or you did not run it, say so. Never say done for something you did
-not verify.
+not verify. Say which parts you checked (a test or command you ran, a file you read) and which you only assumed.
 ````
 
 ### Tool specs (`app.core.tools.TOOL_SPECS`): ~786 tokens

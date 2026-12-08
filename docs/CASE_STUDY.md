@@ -23,6 +23,12 @@ materially. Details live in [PROGRESS_LOG.md](PROGRESS_LOG.md) and [EVALS.md](EV
 
 ## Sprint log
 
+### 2026-12-09 · main.py split by a script, and the reference items recounted (D-104 D2, D-105)
+- **Trigger:** "go ahead with D2 and the two small fixes", "check the implementation of ideas we adopted from references", then "plan to complete the Qwen Code partly built ones if they are useful".
+- **What worked:** a small AST script moved each command group out of `main.py` and wrote every name `main` still owns as `M.name`, so the tests' patches on `app.main` kept working; only 24 patches had to point at the new modules. Four steps, each checked by the 614 tests that touch `main`, none failed. A read-only audit recounted the 54 reference items: 43 built, up from 21.
+- **What did not:** the audit found one item counted as done that was not (Qwen Q7, a model-side "prove it" audit), and the old table had miscounted Mingbird (17 rows where its list had 18). My first plan for Q10 said a fail-first check targets E-201; it would not have caught it (the wrong tests failed on the stub too), so Q10 is parked with the right reason. Step 5 of D2 turned out to be a rewrite of the chat loop, not a move, so it is parked.
+- **Built:** `app/commands/` (7 modules, `main.py` 5,373 -> 3,013 lines); the build flow's Verified lines; E-223 (an XML "1.50" stays text); Q6's verified-vs-assumed sentence.
+
 ### 2026-12-08 · one final plan, and phases A-C built in an evening (D-104)
 - **Trigger:** "check all the plans ... this will be our final plan"; then A to D.
 - **What worked:** three read-only audits in parallel (core plans, 17 other plans, errors and gaps) checked every open item against the code; one rule (serves the goal or keeps the code safe) turned ~25 documents into four phases and a parked list with triggers. Helper agents in their own worktrees built B1-B4 at the same time.
