@@ -51,7 +51,7 @@ Written automatically where possible: `codemitra night` writes the night's entry
 | 9 | KV `q4_0` (optional) | speed vs quality | screen / level |
 | 10 | `codemitra improve` A/B (built) | a proposed rule kept only if more hidden tests pass | improve (exists) |
 | 11 | Daily use (observation) | first try, time to green, your fixes, 👍/👎 over time | the trends (exist) |
-| 12 | Pipeline in LangGraph vs `run_plan` ([PIPELINES.md](PIPELINES.md)) | same pass rate? resume after a kill works? bigtool retrieval vs all tools | level × 2 |
+| 12 | Pipeline in LangGraph vs `run_plan` ([PIPELINES.md](archive/PIPELINES.md)) | same pass rate? resume after a kill works? bigtool retrieval vs all tools | level × 2 |
 
 ## How they improve CodeMitra
 - Defaults by data: role models (2-4, 6), thinking (7), context (11 → E1), Serena (8), KV cache (9).

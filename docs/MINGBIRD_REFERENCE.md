@@ -17,15 +17,19 @@ THIRD_PARTY_NOTICES.md). Its core is one 5,249-line file (`ollama_agent.py`), so
 Mingbird makes "done" an explicit tool, `finish(summary)` (`ollama_agent.py:440`), and gates it in `agent_loop`
 (`ollama_agent.py:4804-4995`). Checks run in this order; each has a cap (2-3 refusals) so it can never deadlock:
 
-| # | Check | Code | CodeMitra today |
+**Status (2026-12-08):** checks 1, 2, 3 and 5 are built in CodeMitra's finish gate (`ORDER` in
+`app/core/finish_gate.py`); check 4 is planned as Phase B1 and check 6 is not planned; check 7 is built but off in
+solve by default (D-103; the chat still runs it). See the final plan at the top of [ROADMAP.md](ROADMAP.md) (D-104).
+
+| # | Check | Code | CodeMitra (2026-12-08) |
 |---|---|---|---|
-| 1 | No work done (no file written, no command run, no answer text) and not a question -> refuse | 4804 | E-143 `nothing_written` (only in the change phase) |
-| 2 | Tests exist -> **the harness runs them itself**: pytest, else unittest, else **skip** (environment, not failure) | `_run_test_guard` 3654 | tests after a change (D-078); no "environment missing" vs "failed" split |
-| 3 | Files the summary names do not exist -> refuse | `_missing_files_in_text` 3805 | E-144 (same idea) |
-| 4 | Files the plan names do not exist -> refuse (plan rebuilt or files made) | `_plan_named_missing` 3914 | none |
-| 5 | A `.json` deliverable does not parse -> refuse ("regenerate it with a script") | `_artifact_content_problems` 3923 | none |
-| 6 | Plan progress not updated -> refuse once or twice | todo gate | none (no todo in the chat) |
-| 7 | Once: re-show the original task text, "check every requirement (format, units, names), then finish again" | `_task_original_text` 3538 | none |
+| 1 | No work done (no file written, no command run, no answer text) and not a question -> refuse | 4804 | built: `no_work` |
+| 2 | Tests exist -> **the harness runs them itself**: pytest, else unittest, else **skip** (environment, not failure) | `_run_test_guard` 3654 | built: `tests_failed`, `stale_tests`, and the `environment` split (E-152) |
+| 3 | Files the summary names do not exist -> refuse | `_missing_files_in_text` 3805 | built: `missing_output` (E-144) |
+| 4 | Files the plan names do not exist -> refuse (plan rebuilt or files made) | `_plan_named_missing` 3914 | not built; planned as Phase B1 (D-104) |
+| 5 | A `.json` deliverable does not parse -> refuse ("regenerate it with a script") | `_artifact_content_problems` 3923 | built: `broken_json` |
+| 6 | Plan progress not updated -> refuse once or twice | todo gate | not planned (no todo in the chat) |
+| 7 | Once: re-show the original task text, "check every requirement (format, units, names), then finish again" | `_task_original_text` 3538 | built: `recheck`; off in solve unless `CODEMITRA_LOOP_EXTRAS=1` (D-103) |
 
 Rules worth copying exactly:
 - A refusal always gives the **next executable action** (two or three choices, with the real working directory path),

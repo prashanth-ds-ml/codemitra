@@ -1,3 +1,5 @@
+> **Archived 2026-12-08 (D-104):** done (append_file, crash hint, /good /bad, prompt timing); adaptive thinking became the solve think policy (D-094 B4). Kept as history; the current plan is the final plan at the top of [ROADMAP.md](../ROADMAP.md).
+
 # Session gains plan (I-7, draft 2026-11-07)
 
 Status: **plan only, waiting for the user's go.** Four small changes that make every session better, picked by the

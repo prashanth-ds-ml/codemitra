@@ -1,7 +1,7 @@
 # How CodeMitra works today: flows, loops, tools, MCP servers
 
 Written from the code on 2026-12-06 (commit 1084ff2). This is the reference for what exists **now**; the design docs
-([BEHAVIOUR.md](BEHAVIOUR.md), [PHASES_AND_ROLES.md](PHASES_AND_ROLES.md), [PIPELINES.md](PIPELINES.md),
+([BEHAVIOUR.md](BEHAVIOUR.md), [PHASES_AND_ROLES.md](archive/PHASES_AND_ROLES.md), [PIPELINES.md](archive/PIPELINES.md),
 [ONE_AGENT.md](ONE_AGENT.md)) describe plans, some built, some not. When code changes a flow, a tool or a server,
 update this page in the same commit.
 

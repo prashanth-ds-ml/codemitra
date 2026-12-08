@@ -1,9 +1,11 @@
+> **Archived 2026-12-08 (D-104):** a dated sprint (2026-11); its open items are in the final plan or parked there. Kept as history; the current plan is the final plan at the top of [ROADMAP.md](../ROADMAP.md).
+
 # The first two weeks (from 2026-11-08)
 
 Goal: by the end, CodeMitra **records everything that matters**, has the **small tools that stop the mistakes we saw**,
 can **plan a project by itself** (with your approval) and **re-plan a step that fails**, and the dashboard shows
 **two weeks of real use** to judge it by. Item numbers are PLAN.md "Next up"; the why is in
-[SELF_IMPROVEMENT.md](SELF_IMPROVEMENT.md).
+[SELF_IMPROVEMENT.md](../SELF_IMPROVEMENT.md).
 
 Why this order: planning is the key differentiator (Level 01 with a given plan: 71/72; free-form brick breaker:
 crash loops, same model), and every day without full recording loses data. The vault (B) comes right after.

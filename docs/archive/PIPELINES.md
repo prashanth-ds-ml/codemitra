@@ -1,7 +1,9 @@
+> **Archived 2026-12-08 (D-104):** overtaken by the LangGraph plan runner (D-088) and the fix flow (D-096); bigtool by D-101. Kept as history; the current plan is the final plan at the top of [ROADMAP.md](../ROADMAP.md).
+
 # Pipelines with LangGraph + bigtool tool retrieval (I-19, plan 2026-11-08)
 
 > **Current state (2026-12-06):** this is a design document; what is built today, with every flow, tool and MCP
-> server, is in [FLOWS_AND_TOOLS.md](FLOWS_AND_TOOLS.md). `mcp_find` / `mcp_call` were removed (D-101) and the
+> server, is in [FLOWS_AND_TOOLS.md](../FLOWS_AND_TOOLS.md). `mcp_find` / `mcp_call` were removed (D-101) and the
 > model gets no MCP tools.
 
 Status: **plan for discussion; nothing built.** User: "can we use langchain or langgraph to start integrating big
@@ -30,7 +32,7 @@ improve". Ties together the phases design ([PHASES_AND_ROLES.md](PHASES_AND_ROLE
 | **fix** (`/fix`) | run command → debugger loop → verify | passes → done; N rounds → needs help |
 | **review** (`/review`, final review) | diff → reviewer (planner model) → findings | findings → back to builder (bounded) or report |
 | **improve** (`codemitra improve`, night leftovers) | analyze patterns → propose (planner) → A/B on the bench → keep / revert | more hidden tests pass at ≤120% tokens → keep; else revert |
-| **experiment** (screens, levels, nights) | setup → run → judge → registry entry ([EXPERIMENTS.md](EXPERIMENTS.md)) | — |
+| **experiment** (screens, levels, nights) | setup → run → judge → registry entry ([EXPERIMENTS.md](../EXPERIMENTS.md)) | — |
 Each node switches the role (D-052 routing: model, context, tools, MCP, thinking) on entry, so models only swap at
 node boundaries; the recorder and traces stay the same (one history per task, rows say which node / role).
 

@@ -1,3 +1,5 @@
+> **Archived 2026-12-08 (D-104):** mostly covered by `codemitra night` (D-053/D-054) and the RAM pause (E-214); the rest is parked in the final plan. Kept as history; the current plan is the final plan at the top of [ROADMAP.md](../ROADMAP.md).
+
 # Overnight mode: PRD → running app on localhost, unattended (I-16, brainstorm 2026-11-07)
 
 Status: **design for discussion; nothing built.** User: "a mode where mitra has full access to do anything in the

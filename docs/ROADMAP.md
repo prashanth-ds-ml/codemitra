@@ -19,16 +19,91 @@ the spec benchmark, on **qwen3.5:9b** (the model CodeMitra uses), 3 repeats.
 D-090), git tag `baseline-2026-11-30`. Every stage's number is measured against its first runs; results from before
 2026-11-30 (classic loop) are history.
 
+## Final plan (D-104, agreed 2026-12-08)
+
+**How it was made:** three read-only audits of every plan in the folder (PLAN, ROADMAP, STATUS, SCOPE ideas, DECISIONS
+D-085 to D-103, the 17 other plan documents), ERROR_LOG, USER_TESTS, the FLOWS_AND_TOOLS gaps, the four reference
+notes, the code's markers and switches; each open item checked against the code, the key claims re-checked by hand.
+**The rule applied to every open item:** keep it only if it serves D-095's goal (CodeMitra completes real tasks in
+your projects, decided by real tests, with no false "done") or keeps the code safe to change. Everything else is
+parked below with its reason and the signal that brings it back, so nothing is lost and nothing is re-argued.
+
+### Phase A · The docs tell the truth (docs only, ~1 session)
+- **A1 Fix the 10 contradictions found:** ROADMAP:103 (chat stream guard is built), ROADMAP:101 and STATUS:17/27/30/67
+  (the run is deferred, D-103), ROADMAP:134 (P1 off by decision), SCOPE I-41 / I-7 / I-37 (built), PLAN:131-138
+  (built: P14, `scrub_obj`, fault and stall tests, context warning), D-095 "10 Trip tasks" (3, E-204), ROADMAP:31
+  vs :97 (`agents/response.py` already gone), PLAN M3:240-243 vs item 16, and the paused list that nothing releases
+  (D-093 vs D-095): replaced by this plan.
+- **A2 Archive the finished or overtaken plans** to `docs/archive/` with a one-line pointer: M2_PLAN, PLAN_FIRST,
+  DASHBOARD_PLAN, FIRST_TWO_WEEKS, SESSION_GAINS_PLAN, PIPELINES, PHASES_AND_ROLES, OVERNIGHT_MODE. PLAN.md stays as
+  history (it says so).
+- **A3 Stale status lines and rows:** SELF_IMPROVEMENT ("nothing built": much is), SMALL_MODEL_AGENT_BRAINSTORM
+  (layers 1-4 built), HANDOFF_VAULT_PLAN and BUILD_V09 (parked, below), QWEN_CODE_REFERENCE's "we have: no" rows
+  (Q1-Q5, Q8, Q11-Q13 built), AGENT_COMPARISON:62 (lazy MCP removed, D-101) and :68 (fix flow is the default now),
+  USER_TESTS:130 (`05-mitra` -> `05-codemitra`).
+- **A4 Prune USER_TESTS:** 86 unticked boxes from 2026-11-06 to 12-06; keep the ones that test today's features, mark
+  the rest superseded with the decision that did it.
+
+### Phase B · The last false-"done" and safety holes (code, each with tests and the full suite, ~2-3 sessions)
+- **B1 Named files are real** (Mingbird check 4 + the open half of E-144): before "done", a file the plan or task
+  names must exist, and a file the answer says it edited must show a change in the journal. One finish-gate check.
+- **B2 An honest report** (Qwen Q6 + Q7): the final summary lists, from the records, what a test run after the last
+  change verified and what it did not; the honest-outcome lines go into the prompts inside the ~3K budget. The chat
+  prompt's stale "no tests written before code" line (`app/core/chat.py:61`) is corrected.
+- **B3 Wrong-type tool arguments** (Q14): "5" -> 5, "true" -> True, a JSON string -> list, by the tool's schema,
+  before the call; each fix recorded. A small model's common failed call, fixed in code.
+- **B4 A backup before a shell command changes files:** `/undo` covers the write tools only (`tools.py:164`);
+  `run_command` can still overwrite files with no way back. Smallest version first (design in the step: git
+  snapshot in a git project, else a capped copy of the files the command may touch).
+- **Why this order:** B1-B2 are the headline (false "done"), B3 cuts failed calls, B4 is safety.
+
+### Phase C · Knowledge out of the chat prompt (P17, ~1 session + your live check)
+- **C1** "About you" (`chat.py:51-63`) and the mail-drafting blocks (`:102-106`, `:161-166`) move into skills; the
+  prompt keeps one line pointing at them. **Your check:** ask the chat "what can you do?" and draft a mail; both
+  still right (a USER_TESTS entry).
+
+### Phase D · Clean-up so the code stays changeable (was ROADMAP phase 4, ~2 sessions)
+- **D1** Remove the local-codex leftovers nothing needs (`agents/filesystem.py`, `workflows.py`, `policy.py`;
+  checked with vulture and grep first; `filesystem` is still imported at `main.py:21`).
+- **D2** Split `app/main.py` (5,373 lines) into `app/commands/` by command group: no behaviour change, the full suite
+  as the guard, one group per commit. Stops at the first regression.
+
+### Phase E · Yours (any time, in any order)
+- **E1** Ship to codemitra-stable after each phase (CodeMitra closed); push on your word.
+- **E2** Daily use, with `solve` on real failing tests; I read `~/.codemitra/data/runs` and fix root causes only.
+  E-201 (the model's own tests and false "done") closes or reopens from these records.
+- **E3** The D-098 review of the 40 signals. **E4** Go or no-go: Kaggle model cache, Playwright in the tool (`ui`
+  extra). **E5** U-003 to U-006.
+
+### Parked, with what brings each back
+| Item | Why parked | Comes back when |
+|---|---|---|
+| The 16-task loop-vs-flow run | D-103: defaults set from published evidence | the fix flow gets stuck in live use, or a new / 4B model |
+| ONE_AGENT (one agent, two modes, no phases, todo tool) | a large refactor; its own step 1 (a GPU measurement) never ran; no live failure traced to the phase layer | run records show chat failures caused by the phases or paths |
+| Phase 3 three-agent comparison, G4, H1-H4 | hours of GPU, not needed for the goal | before any public "beats Aider" claim |
+| MCP tools by trigger (4.1 second half), 4.2, Playwright MCP (4.3), serena | 0 model MCP calls in 432 sessions (D-101) | a live task needs a server's tool |
+| Self-improvement (Stage 5), experience recall (I-13), vault + handoff, I-31, I-33 | D-098: learning only user-started, from reviewed signals | E3 shows signals worth learning from |
+| Q15 path rules, Q16 debug journal, Q17 review angles, WSL tuning, Harness² lite run | no live failure points to them | a run record shows the failure each one fixes |
+| Diff review, request re-read, checklist | D-103 | D-103's triggers |
+| The build flow as a default | fits one-file tasks only | one-file tasks turn out common in your use |
+| E-048 empty block, the status line in the prompt frame, UI polish passes, `/theme`, full-screen app | cosmetic | you ask |
+| More skills (pdf, docx, game, streamlit) and auto-picking skills (F-2) | no demand yet | a live task needs one |
+| Dashboard F-13, Vercel / MongoDB, friends' logs, SPEC_DRIVEN S3-S6, BUILD_ORDER B2-B7, levels 02 / 03b, planner experiment, llama.cpp, best-of-N, training | parked earlier (D-085, "Parked" below) | unchanged |
+| E-072 flaky Kaggle test | watching | it fails again |
+
+**Done means:** A-D built, the suite green, shipped to stable. After that the work is use and root fixes only, and a
+parked item comes back only on its signal.
+
 ## Current order (D-093, 2026-12-01): prove it, then build on it
 
-After the 2026-12-01 review, this order comes before the stages below; paused items wait for phase 3's decision.
+History since D-104: the final plan above replaces this order. Phase 3 is parked there (with what brings it back), phase 4 became its Phase D, and the paused items are each parked there with their own trigger.
 
 | Phase | What | State |
 |---|---|---|
 | 1 Safe to use | auto mode asks before risky commands (E-190), no tokens in the model's processes (E-191), process trees killed + every subprocess timed (E-192), timed-out model calls cancelled (E-193), secrets redacted for every remote call (E-194) | built 2026-12-01 |
-| 2 Honest done + memory | solve's false-done holes (E-195); memory from records, your edits kept, one memory (E-196); live "lets continue" check; then release to `stable` on your go | built 2026-12-01; live check + release open |
-| 3 The deciding comparison | CodeMitra vs stock Aider vs OpenCode, same qwen3.5 9B, Polyglot Python 34 + spec set; pass rate, **false-done rate (headline)**, time, tokens, GPU Wh; one round, then 3 repeats for the top two; GPU-hour quote first; then D-003 | waits for go + GPU quote |
-| 4 Clean up and tell the truth | delete dead code (agents/response.py, old filesystem tools, share.py's scrubber), plain loop for the chat, `_chat` out of main.py, behaviour tests for prompt-sentence tests, README + CASE_STUDY from results/ | only if 3 says continue |
+| 2 Honest done + memory | solve's false-done holes (E-195); memory from records, your edits kept, one memory (E-196); live "lets continue" check; then release to `stable` on your go | built 2026-12-01; live check passed (EVALS, 3/3); release = final plan E1 |
+| 3 The deciding comparison | CodeMitra vs stock Aider vs OpenCode, same qwen3.5 9B, Polyglot Python 34 + spec set; pass rate, **false-done rate (headline)**, time, tokens, GPU Wh; one round, then 3 repeats for the top two; GPU-hour quote first; then D-003 | parked (D-104): back before any public "beats Aider" claim |
+| 4 Clean up and tell the truth | delete dead code (old filesystem tools, share.py's scrubber; agents/response.py already gone, D-096), plain loop for the chat, `_chat` out of main.py, behaviour tests for prompt-sentence tests, README + CASE_STUDY from results/ | the docs part is final plan A; the code part is final plan D (D-104) |
 
 ### Harness fixes before the 34-vs-34 comparison (D-094, 2026-12-03, inside phase 3)
 
@@ -98,9 +173,9 @@ First set: the `bench.personal` tasks: 3 from Trip (`results/personal/tasks-trip
 | The chat: stream guard + output cap fitted to the context (D-097) | D-094, Qwen Code | built 2026-12-04 |
 | Edits that break JSON / TOML / YAML refused; write_file over a file too (D-097) | SWE-agent | built 2026-12-04 |
 | Loop extras behind `CODEMITRA_LOOP_EXTRAS=1`: last 5 outputs, repeat-read note, diff review, capsule (D-097) | SWE-agent, nanocoder | built 2026-12-04 |
-| Run the personal tasks: loop, loop + extras, fix flow; failing test visible | | next, on your go |
+| Run the personal tasks: loop, loop + extras, fix flow; failing test visible | | deferred by D-103 (defaults from published evidence); parked in D-104 with its trigger |
 
-**Gap found:** the chat does not use the stream guard (D-094 steps 0-2 reached `solve` only, despite the note above).
+**Gap found (closed):** the chat did not use the stream guard (D-094 steps 0-2 reached `solve` only); built in D-097 (`app/core/chat_lc.py`).
 **Not now:** self-improvement (Harness²-style), 4B, llama.cpp backend, the 34-vs-34 comparison, phase 4 clean-up.
 
 ### Finish the partly built reference items (D-102, 2026-12-08)
@@ -131,7 +206,7 @@ in part (user: "lets complete all the partly built ones"). Each gets a unit test
 **Found while building:** P1's re-read fired on every plan task (each has 3+ lines: one extra model call per task),
 so in `solve` it is for direct requests only; a plan task's "Done when" is its own check. The full suite then showed
 it fires on every long benchmark exercise too (+1 call each): by the rule below it sits behind
-`CODEMITRA_LOOP_EXTRAS` until the loop-vs-flow run measures it. The other D-102 changes to `solve` fire only when a
+`CODEMITRA_LOOP_EXTRAS`; since D-103 it is off by decision (published evidence), not waiting for a run. The other D-102 changes to `solve` fire only when a
 run is already failing (a cut-off call, empty replies, a missing file), so they stay on. 1,814 tests passed before
 the batch; 28 new tests in `tests/test_d102.py`, 3 older tests updated for the new behaviour (P5, P13).
 
@@ -140,9 +215,10 @@ reproduction test, never the fix); in plan steps it would be a new design. Q11 l
 checklist: built; since D-103 the last 5 outputs are always on and the diff review and checklist off, set from published evidence (section below).
 The missing items (plan-named files, shell backups, Q6, Q7, Q14-Q17, WSL tuning) are not in this batch.
 
-**Paused until 3 is decided:** ONE_AGENT (D-092 refactor), new MCP servers and the git/github MCP tests, the memory-MCP
-A/B, Kaggle and dashboard work, self-improvement. **Rule:** a change to the solve engine re-runs the benchmark before it
-becomes the default.
+**Was paused until 3 is decided** (ONE_AGENT, new MCP servers and the git/github MCP tests, the memory-MCP A/B,
+Kaggle and dashboard work, self-improvement): phase 3 itself went to "not now" (D-095), so nothing released them.
+Since D-104 each is parked in the final plan with the signal that brings it back. **Rule:** a change to the solve
+engine re-runs the benchmark before it becomes the default, unless published evidence settles it (D-103).
 
 ### Defaults from published evidence instead of the loop-vs-flow run (D-103, 2026-12-08)
 

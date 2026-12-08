@@ -1,3 +1,5 @@
+> **Archived 2026-12-08 (D-104):** done (P0-P5 built, v0.3.0). Kept as history; the current plan is the final plan at the top of [ROADMAP.md](../ROADMAP.md).
+
 # Plan first, then small steps (D-065)
 
 Small models have little context and compute. CodeMitra should not let them explore their way to an answer; it should

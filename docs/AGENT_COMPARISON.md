@@ -56,16 +56,16 @@ source by source, are in [the adoption table](#4-ideas-already-adopted).
 | Format-error re-ask, then stop | SWE-agent (3), mini-swe-agent (3), nanocoder (2) | ✅ empty/failed reply = error |
 | Tool tiers by model size (fewer tools, shorter prompt) | nanocoder `/tune` (≤4B: 8 tools, ~200-token prompt) | 🟡 the prompt budget is fixed at ~3K; no tiers |
 | Per-model settings table | Aider, little-coder, nanocoder | 🟡 roles + sampling profiles + context per model |
-| Old tool outputs cleared, recent kept | SWE-agent (last 5: +3.0), Qwen Code, Gemini CLI, little-coder | ✅ D-097, with the extras on: last 5, always (default: cleared at 75% of the context) |
-| Repeat read of an unchanged file returns a stub | nanocoder | ✅ D-097, with the extras on (only while the earlier read is still in view) |
+| Old tool outputs cleared, recent kept | SWE-agent (last 5: +3.0), Qwen Code, Gemini CLI, little-coder | ✅ D-097: last 5, always on since D-103 (`KEEP_OBS`, `app/core/engine_lc.py`) |
+| Repeat read of an unchanged file returns a stub | nanocoder | ✅ D-097, always on since D-103 (only while the earlier read is still in view) |
 | Long output: head + tail + how to see the rest | mini-swe-agent, nanocoder | ✅ `failing_part` + spill file |
-| Lazy MCP: one find/call pair instead of every schema | Qwen Code, Claude Code, Codex (`tool_search`) | ✅ `mcp_find` / `mcp_call` |
+| Lazy MCP: one find/call pair instead of every schema | Qwen Code, Claude Code, Codex (`tool_search`) | ❌ `mcp_find` / `mcp_call` removed (D-101: 0 model MCP calls); parked by the final plan at the top of [ROADMAP.md](ROADMAP.md) (D-104) |
 | Skills listed briefly, opened on demand | Hermes (3 levels), Claude Code, Mingbird | ✅ index + `use_skill` + triggers |
 | Edit that breaks the file refused | SWE-agent (lint gate) | ✅ Python, JSON, TOML, YAML; edit_file, and write_file over a file (D-095, D-097) |
 | A missed edit shows the real lines | nanocoder, Aider | ✅ (D-095) |
-| The agent sees its diff before it submits | SWE-agent | ✅ D-097, with the extras on (once, before done) |
+| The agent sees its diff before it submits | SWE-agent | ✅ D-097, still behind `CODEMITRA_LOOP_EXTRAS=1` (off by D-103; once, before done) |
 | Finish gate: re-check before "done" | Mingbird | ✅ + done only after the harness re-runs the tests |
-| Fixed flow instead of a free loop | Agentless (not an agent CLI) | ✅ fix flow + build flow (D-096), not the default yet |
+| Fixed flow instead of a free loop | Agentless (not an agent CLI) | ✅ fix flow + build flow (D-096); the fix flow is the default for a fix task with a failing test since D-103 (`fix_fits` in `app/core/solve_flow.py`, `app/core/cli.py`) |
 | A benchmark in the repo | Aider, little-coder, nanocoder, SWE-agent, Mingbird | ✅ Polyglot, personal, spec bench |
 | Learns from its own runs | Hermes (writes skills; background review), Harness² | 🟡 `improve` / `coach` (rules through a fair gate); parked |
 
@@ -89,14 +89,18 @@ desktop apps, chat-app gateways, an SDK, GitHub Actions. These are for large mod
 | Agentless | fix flow (traceback instead of LLM localization; 1 patch per round, no voting) | simplified | no |
 | little-coder | visible-tests protocol; thinking cap + carry-over | full | no |
 | SWE-agent | edit that breaks the file refused | Python, JSON, TOML, YAML (D-097) | no |
-| nanocoder | closest lines on a miss; failure capsule; repeat-read stub | full; the loop gets the capsule and the stub with the extras on (D-097) | no |
-| Qwen Code / Qoder | no-op edit error; output cap fitted to context; calls left | full; the output cap in the chat too (D-097); calls left in solve only | no |
+| nanocoder | closest lines on a miss; failure capsule; repeat-read stub | full; the loop gets the capsule and the stub, always on since D-103 | no |
+| Qwen Code / Qoder | no-op edit error; output cap fitted to context; calls left | full; the output cap in the chat too (D-097); calls left in solve, and in the chat at 5 or fewer (D-102 P4) | no |
 | SWE-smith | bugs planted in your projects | full (3 Trip tasks) | no |
 
 ## 5. To finalize (proposal, for your decision)
 
 **Keep, it is the product:** the tool loop + guards, the fix flow, the build flow, the finish gate, read-only tests,
 Ollama-first with the Kaggle remote, skills, the MCP client, `/undo`, `solve` / `night`, the benchmarks.
+
+**Now (2026-12-08):** D-103 set the defaults without the run. Items 1 and 3 and the failure capsule are always on;
+item 2 (the diff review) stays behind `CODEMITRA_LOOP_EXTRAS=1`; the fix flow is the default for a fix task with a
+failing test. See the final plan at the top of [ROADMAP.md](ROADMAP.md) (D-104).
 
 **Built 2026-12-04 (D-097), behind one switch `CODEMITRA_LOOP_EXTRAS=1`; the run decides the default:**
 1. Clear old tool outputs, keep the last 5 (SWE-agent +3.0; Qwen Code, Gemini CLI, little-coder do it). For long

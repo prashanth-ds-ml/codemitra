@@ -4,7 +4,12 @@
 small local ones. How do we build one that works completely locally on 4B/9B, with no API cost, and improves itself
 the way Harness² does?
 
-**Status:** research and ideas for discussion. Nothing here is planned or built yet.
+**Status (2026-12-08):** layers 1-4 are largely built (D-094 to D-103): the stream guard and thinking cap with
+carry-over, the fitted output cap, edits refused on a syntax error and no-op edits (`app/core/tools.py`), the failure
+capsule, the last 5 outputs kept (`KEEP_OBS`, `app/core/engine_lc.py`), the fix flow (`app/core/solve_flow.py`) and
+visible tests. Not built: llama.cpp (layer 0), the MoE trial, best-of-N (layer 5), settings and wording search
+(layer 6) and training (layer 7). These are parked by the final plan at the top of [ROADMAP.md](ROADMAP.md) (D-104).
+The text below is the 2026-12-04 research.
 
 **Sources studied** (clones in `references/`): Qwen Code main + 1.0 Preview ([QWEN_CODE_REFERENCE.md](QWEN_CODE_REFERENCE.md)),
 nanocoder, SWE-agent + mini-swe-agent (paper 2405.15793, SWE-smith 2504.21798), little-coder (current + the v0.0.2

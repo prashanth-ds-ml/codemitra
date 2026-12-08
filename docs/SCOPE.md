@@ -80,13 +80,13 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   preview, setup may cost time.
 - **I-5 Bigger mixture-of-experts model overnight** (partly on CPU, 8 GB GPU + 24 GB RAM). Impact: may handle harder
   tasks; slow and RAM-tight. Test after the baselines.
-- **I-6 Dashboard: sessions, tools, self-improvement, training data** ([DASHBOARD_PLAN.md](DASHBOARD_PLAN.md)).
+- **I-6 Dashboard: sessions, tools, self-improvement, training data** ([DASHBOARD_PLAN.md](archive/DASHBOARD_PLAN.md)).
   Impact: shows whether CodeMitra really improves and starts saving full traces for the fine-tune (PLAN M1 "every run
   saved"); central never-delete store + 6 small steps, static page auto-rebuilt, no new dependency. Built
   2026-11-07 (D-041), in PLAN.md.
 - **I-7 Session gains: write in parts, check before run, /good /bad, adaptive thinking**
-  ([SESSION_GAINS_PLAN.md](SESSION_GAINS_PLAN.md)). Impact: fewer broken long writes (E-044) and start crashes
-  (run_command 19/20 failed), your judgment as a signal, faster 9B steps. Planned 2026-11-07, waiting for the go.
+  ([SESSION_GAINS_PLAN.md](archive/SESSION_GAINS_PLAN.md)). Impact: fewer broken long writes (E-044) and start crashes
+  (run_command 19/20 failed), your judgment as a signal, faster 9B steps. Planned 2026-11-07; built (PLAN items 1-5; append_file, crash hint, /good /bad, prompt timing), adaptive thinking as the solve think policy (D-094 B4).
 - **I-8 One explore sub-agent** (same model, one at a time, its own small context; returns a short summary). No
   parallel or second-model sub-agents on this machine: Ollama runs one request at a time and the 9B + 4B do not fit
   together. Only after I-7's prompt-processing measure shows re-reading the history is cheap (Ollama keeps one
@@ -119,19 +119,19 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   Windows/tooling know-how, plan templates per kind, generalized recall notes; never code, paths or project facts),
   pulled into `MitraVault/CodeMitra/shared/` and read by `recall`; new entries as pull requests you review and that
   must pass the benchmark (same gate as the harness), undo per rule. After the vault (B) and a few proven rules.
-- **I-16 Overnight mode: PRD → running app on localhost, unattended** ([OVERNIGHT_MODE.md](OVERNIGHT_MODE.md),
+- **I-16 Overnight mode: PRD → running app on localhost, unattended** ([OVERNIGHT_MODE.md](archive/OVERNIGHT_MODE.md),
   brainstorm 2026-11-07): `/prd`, full access inside the project only (branch, commit per task, project venv, no push,
   kill switch), keep-awake, models decided by an A/B of two nights (A: 9B only; B: 9B plans + 4B builds; both at
   256K, D-048; memory checked before you leave), deploy + health check, morning report; 3-4 h ≈ 120-200 model steps = a small-to-medium
   project. Completes M3 / the C block.
 - **I-17 Models per role** and **I-18 the missing pieces** (reviewer, clarifying questions, decision notes, runtime
   logs, project docs, review-and-merge, energy per night), together as **phases and roles**
-  ([PHASES_AND_ROLES.md](PHASES_AND_ROLES.md), 2026-11-08): one loop moving through planner → tester → builder →
+  ([PHASES_AND_ROLES.md](archive/PHASES_AND_ROLES.md), 2026-11-08): one loop moving through planner → tester → builder →
   debugger → reviewer → deployer → reporter, each with its own prompt, tools, MCP servers and model; tests read-only to
   the builder; new tools `inspect`, `diff`, `app_logs`; filesystem MCP off. Model shortlist to screen: mimo-v2.6:9b,
   ornith-1.5:9b / 35b, deepseek-r1:14b (tev1 only as a possible router later; granite4.2, qwen2.5-coder, llama3.1
   skipped).
-- **I-19 Pipelines with LangGraph + bigtool** ([PIPELINES.md](PIPELINES.md), plan 2026-11-08): the outer pipeline
+- **I-19 Pipelines with LangGraph + bigtool** ([PIPELINES.md](archive/PIPELINES.md), plan 2026-11-08): the outer pipeline
   (build-from-PRD, fix, review, improve, experiment) as LangGraph graphs with code-decided edges, SQLite checkpoints
   (resume a night after a crash) and an approval interrupt; CodeMitra's inner tool loop kept as a node; bigtool registry
   with BM25 retrieval (no embeddings) for MCP tools and later tool sets. Decided by experiment 12.
@@ -251,7 +251,7 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   (visibility + an exam that cannot be memorised). **Status 2026-11-26:**
   - Public layer: the stock Aider arm ran (6/34). The CodeMitra arm is built (`bench/polyglot.py --arm codemitra`, `bench/configs/codemitra-polyglot.toml`) but not run yet.
   - Personal layer: built (`bench/personal.py make|run|report`). The first round on trip gave 2 tasks, but it ran with the E-184 bytecode-cache bug (same-size bugs dropped as "not caught"); to be made again (EVALS).
-- **I-37 Spec-driven development** (user, 2026-11-17: features, their test cases and must-haves written down, and counted: "how many features, how many tasks"). Plan: [SPEC_DRIVEN.md](SPEC_DRIVEN.md). S0 first: the D-065 planner and step runner are reached only by `/plan` since v0.7.0 (0 uses in real logs); a bigger build in the default chat gets a chat-text plan and "yes" starts the free-form change phase (E-125/E-126's path). Then a spec layer (features, acceptance criteria with checks, stable IDs), linked task records (replaces the separate I-32 estimate, §15 Phase 1), `codemitra status`, reading Spec Kit / Kiro files, measured with §15. ~5-7 days. Impact: high (small models do best on one feature, one task, its checks). Waiting for the user's go.
+- **I-37 Spec-driven development** (user, 2026-11-17: features, their test cases and must-haves written down, and counted: "how many features, how many tasks"). Plan: [SPEC_DRIVEN.md](SPEC_DRIVEN.md). S0 first: the D-065 planner and step runner are reached only by `/plan` since v0.7.0 (0 uses in real logs); a bigger build in the default chat gets a chat-text plan and "yes" starts the free-form change phase (E-125/E-126's path). Then a spec layer (features, acceptance criteria with checks, stable IDs), linked task records (replaces the separate I-32 estimate, §15 Phase 1), `codemitra status`, reading Spec Kit / Kiro files, measured with §15. ~5-7 days. Impact: high (small models do best on one feature, one task, its checks). Built as ROADMAP Stage 2 (S0, S1, S2, S4); S3-S6 parked.
 - **I-40 One behaviour contract for the chat and the solve loop** (user, 2026-11-30, after a live chat on the
   installed 0.8.9: 5 practice problems "solved, 0 errors, all tests passed", but only problem 1 had a test; it asked
   questions after "yes"; small talk and emojis). The contract: (1) evidence before claims: "passed" only when a test
@@ -265,7 +265,7 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
 - **I-41 Context size from free memory** (built 2026-12-06, E-221) (2026-12-05, from the calculator session's 25-48 min turns at 128K split
   GPU+CPU). At start, pick the largest context whose fit is "ok" and say it in one line; a `/context` choice is kept
   and only warned about. First fix `fit.estimate`: 192K is estimated above the 256K measurement (interpolate between
-  measured points). Impact: fewer CPU-spill turns. Waits for the D-095 run.
+  measured points). Impact: fewer CPU-spill turns. Built (E-221); the D-095 run it waited for was deferred by D-103.
 - **I-42 Kaggle start: stage timings, then a cache** (2026-12-05; timings built 2026-12-06, E-222: `~/.codemitra/kaggle-starts.jsonl`; the cache waits for a few real starts and the user's go). Every start downloads Ollama (1.5 GB), the whole
   model, SearXNG and cloudflared, and keeps no timings. First record each stage's seconds; then keep Ollama + the model
   in a private Kaggle Dataset attached to the notebook; SearXNG only when web search is on. Impact: minutes per start.

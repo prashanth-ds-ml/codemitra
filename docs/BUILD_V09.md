@@ -1,4 +1,10 @@
-# v0.9 build plan: skills, MCP, logging for learning, dashboard, friends' logs · PLAN, waiting for your go
+# v0.9 build plan: skills, MCP, logging for learning, dashboard, friends' logs · PLAN, parked (D-104)
+
+**Status (2026-12-08):** parked by the final plan at the top of [ROADMAP.md](ROADMAP.md) (D-104). Built: F-0 / F-1
+(skill rules, built-in skills found in any project: `app/skills.py`, `app/builtin_skills/`) and the `xlsx` skill
+(`app/builtin_skills/xlsx/SKILL.md`). The other skills and F-2 (auto-picking) come back when a live task needs one;
+the MCP servers when a live task needs a server's tool (D-101); the logging and sharing parts are parked with the
+dashboard and friends' logs.
 
 **Your words (2026-11-17):** "adding new skills and MCP servers and things in logging and tracing that help with self
 improving codemitra from the artifact and complete all those", "update the codemitra dashboard as well", "use mongodb

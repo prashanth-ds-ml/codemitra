@@ -322,7 +322,7 @@ All notable changes, newest first. Versions follow the milestones in [docs/PLAN.
 - Every turn records its kind, path, machine, thinking, notes version and time to the first word; quiet signals
   (asked again, stopped, `/undo`, `/copy`); plan-first and "where did we stop" are counted as turns.
 
-## [0.3.0] - 2026-11-10 · plan first, then small steps (D-065, docs/PLAN_FIRST.md)
+## [0.3.0] - 2026-11-10 · plan first, then small steps (D-065, docs/archive/PLAN_FIRST.md)
 - "Where did we stop?" answered from CodeMitra's records (resume brief, also in the prompt), no model call.
 - Requests sorted without a model: resume / question / small / big; `/plan <task>`, `/do <task>`.
 - Bigger changes: a short runnable plan from a small context pack (file tree + outlines), Go / Change / Save /

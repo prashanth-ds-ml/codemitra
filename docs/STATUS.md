@@ -4,6 +4,9 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-08: one final plan (D-104), Phase A in progress.** Every plan, open error and gap was audited against the code; the result is the final plan at the top of [ROADMAP.md](ROADMAP.md): A docs, B false-done and safety holes, C prompt knowledge into skills, D clean-up, E yours; everything else parked with its trigger. Phase A: 8 overtaken plans moved to `docs/archive/` (links fixed), the 10 contradictions fixed, stale status lines fixed in 8 reference and plan docs, USER_TESTS pruned (82 open checks, 4 superseded). Phase A done.
+**Next:** Phase B (B1-B4), then C and D.
+
 **2026-12-08: solve defaults set from published evidence (D-103).** Instead of the 3 h loop-vs-flow run: the fix flow is the default for a fix task with a failing test (`--loop` skips it); the last 5 tool outputs, the repeat-read note and the failure capsule are always on; the diff review, the request re-read and the checklist stay off. Every reason, source and when to come back: ROADMAP D-103. The 16 tasks stay ready for when daily use shows the flow failing. 9 tests in `tests/test_d103.py`; full suite 1,851 passed, lint clean. Committed locally, not pushed, not shipped.
 **Next:** (1) ship to codemitra-stable with CodeMitra closed (D-099..D-103); (2) push the local commits on your word; (3) use `solve` on real failing tests and watch the `flow="fix"` records.
 
@@ -14,7 +17,7 @@ drafting) to move into skills with a live check. Full suite: 1,848 passed, then 
 what a scripted run ends with; P1's long-request re-read added a call to every benchmark exercise, so in `solve` it is
 behind `CODEMITRA_LOOP_EXTRAS` until measured). Lint clean. Committed locally, not pushed, not shipped.
 **Next (2026-12-09):** (1) ship to codemitra-stable with CodeMitra closed (now D-099..D-102); (2) push the local
-commits on your word; (3) on your go: the loop-vs-flow run, which now also measures the solve re-read. Still missing
+commits on your word; (3) the loop-vs-flow run: deferred by D-103, parked by D-104. Still missing
 from the references (not in this batch): plan-named files check, shell backups, Q6/Q7 prompt and audit text,
 Q14-Q17, WSL tuning.
 
@@ -24,7 +27,7 @@ fix flow for failing pytest tests · E-218 `/try` finds how the real mitra-try a
 E-219 a running app's later errors come back on the next message · E-220 web pages checked in a headless browser
 (found a real one: calculator.html loads backend.py as a script) · E-221 context estimates follow the measured
 points and the start takes the largest context that fits free memory · E-222 Kaggle starts keep stage timings.
-**Next session starts here (2026-12-07):** (1) free RAM, run the full suite (last try stopped at 28% by low memory, no failures until then); (2) ship to codemitra-stable with CodeMitra closed; (3) push the local commits (git log origin/main..main) on your word. **Waiting for your go:** the loop-vs-flow run (16 tasks ready, ~3 h GPU, gap 3) and the Kaggle cache (live runs, gap
+**Next session starts here (2026-12-07):** (1) free RAM, run the full suite (last try stopped at 28% by low memory, no failures until then); (2) ship to codemitra-stable with CodeMitra closed; (3) push the local commits (git log origin/main..main) on your word. **Waiting for your go:** the loop-vs-flow run (16 tasks ready, ~3 h GPU, gap 3; deferred by D-103) and the Kaggle cache (live runs, gap
 8). Playwright for the page check: `uv tool install` with `--with playwright` (the `ui` extra).
 
 **2026-12-06: ROADMAP 4.1 first half done (D-101).** The model's `mcp_find` / `mcp_call` are gone: sent on every call, never called (0 in 432 session files); ~144 fewer tokens per chat call. `/mcp` and the GitHub commands are unchanged. Next (decided, D-095): the personal-task run, loop vs flows, on your go.
@@ -74,7 +77,7 @@ points and the start takes the largest context that fits free memory · E-222 Ka
 - **Removed:** `agents/response.py`, 15 unused functions and properties, `build/`, a stale worktree.
 - **Correction (E-204):** there are 3 Trip tasks, not 10. More come from the neon and brick snapshots.
 - **Next, on your go:** run the personal tasks twice on the laptop, the tool loop and the fix flow, failing test
-  visible; the winner becomes the default.
+  visible; the winner becomes the default. (Deferred by D-103: defaults set from published evidence.)
 
 **2026-12-04 (later): one goal, proven fixes built (D-095).**
 - **Direction (user):** stop the research and redesign loop; build something useful and working. Goal: CodeMitra
@@ -357,8 +360,8 @@ installed `codemitra` runs from ~/projects/codemitra-stable (0.8.1). Owner and p
    kept out of the project); compare with CodeMitra's own tests (test quality). Look at the night in the dashboard.
 2. **PLAN block X** ([EXPERIMENTS.md](EXPERIMENTS.md), I-20): first registry entry, `codemitra judge`, Experiments
    section on the dashboard, model screen re-run (qwen3.5 / mimo-v2.6:9b / deepseek-r1:8b --think on), E-048.
-3. **Decide I-19** ([PIPELINES.md](PIPELINES.md)): the phase loop (14e) as a LangGraph pipeline with checkpoints +
-   approval interrupt + bigtool (BM25) retrieval; then week 2 of [FIRST_TWO_WEEKS.md](FIRST_TWO_WEEKS.md)
+3. **Decide I-19** ([PIPELINES.md](archive/PIPELINES.md)): the phase loop (14e) as a LangGraph pipeline with checkpoints +
+   approval interrupt + bigtool (BM25) retrieval; then week 2 of [FIRST_TWO_WEEKS.md](archive/FIRST_TWO_WEEKS.md)
    (`/plan`, plan check, re-plan, planner experiment).
 - Still open: A6 adaptive thinking (+ its benchmark night), E-045 flaky MCP test, push (several local commits; the user has not said push yet), memory clean-up offer (WSL, Research Desk server).
 - Machine: Ollama 0.40.15 (flash attention + q8_0 KV); models qwen3.5:4b/latest, mimo-v2.6:9b, deepseek-r1:8b.
@@ -481,7 +484,7 @@ failures as before). **Not yet done:** starting the real servers (`python -m app
 folder) needs the user's OK, because it downloads the packages (`uvx`/`npx`) and sends the GitHub token to GitHub's
 MCP endpoint. Pin their versions after the first good start.
 
-M2 design written: [M2_PLAN.md](M2_PLAN.md) (D-028 MCP). Models stay qwen3.5:4b + 9b (D-029).
+M2 design written: [M2_PLAN.md](archive/M2_PLAN.md) (D-028 MCP). Models stay qwen3.5:4b + 9b (D-029).
 
 Plan v2 agreed 2026-11-05 (D-017..D-027): terminal coding assistant on local models (M2); CodeMitra plans and builds
 locally, unattended (M3); Claude Code only as a fallback; practice ladder in a separate repo `codemitra-playground`;

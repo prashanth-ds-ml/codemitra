@@ -1,8 +1,12 @@
 # Self-improvement: how CodeMitra gets better as you use it (design, brainstorm 2026-11-07)
 
-Status: **design notes from the 2026-11-07 discussions; nothing in "missing" is built.** The build order is in
-PLAN.md "Next up" (item 0 first). Related plans: [DASHBOARD_PLAN.md](DASHBOARD_PLAN.md) (built, D-041/D-042),
-[SESSION_GAINS_PLAN.md](SESSION_GAINS_PLAN.md) (I-7), [HANDOFF_VAULT_PLAN.md](HANDOFF_VAULT_PLAN.md) (I-9, I-10).
+Status (2026-12-08): **design notes from the 2026-11-07 discussions; part of "missing" is built since.** Built: run
+records (`app/core/runinfo.py`), your `/good` and `/bad` marks (`app/main.py`), the keep/drop gate
+(`decide` in `app/core/improve_chat.py`), the coach (`app/core/coach.py`), replay cases (`app/core/cases.py`) and the
+D-098 signal review (`app/core/signal_review.py`). The rest is parked by the final plan at the top of
+[ROADMAP.md](ROADMAP.md) (D-104); it comes back after your review of the 40 signals (D-098). The "Have" column below
+is as of 2026-11-07. Related plans: [DASHBOARD_PLAN.md](archive/DASHBOARD_PLAN.md) (built, D-041/D-042),
+[SESSION_GAINS_PLAN.md](archive/SESSION_GAINS_PLAN.md) (I-7), [HANDOFF_VAULT_PLAN.md](HANDOFF_VAULT_PLAN.md) (I-9, I-10).
 
 ## 1. The loop
 ```
@@ -106,7 +110,7 @@ Evidence: the same 4B scored 71/72 on Level 01 with a good plan and tests, and l
 3. **Every step checked**: red-then-green (the test fails before, passes after), so "done" is proven.
 4. **Recovery**: retry with the error, then re-plan the step (split it, or fix an earlier one), then "needs help".
 Today: 2-4 partly work (`run_plan`, tests decide, fresh rounds). Missing: the planner (`/plan`, plan check) and
-re-planning, now first after item 0 and A1-A5 ([FIRST_TWO_WEEKS.md](FIRST_TWO_WEEKS.md)). Measured per kind of
+re-planning, now first after item 0 and A1-A5 ([FIRST_TWO_WEEKS.md](archive/FIRST_TWO_WEEKS.md)). Measured per kind of
 project: tasks passed first try, re-plans, needs help, plan edited by you before approval, and the planner
 experiment (hand-written plan vs CodeMitra's own plan on the same level).
 

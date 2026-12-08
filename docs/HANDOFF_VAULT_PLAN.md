@@ -1,6 +1,8 @@
 # Obsidian memory + handoff plan (I-10, I-9, draft 2026-11-07)
 
-Status: **plan finalized with the user 2026-11-07, waiting for the go to build.** Nothing is built. User's ask: "use obsidian as central part of mitra to
+Status: **plan finalized with the user 2026-11-07; parked by the final plan at the top of [ROADMAP.md](ROADMAP.md)
+(D-104).** Nothing is built. It comes back after your review of the 40 signals (D-098) shows signals worth learning
+from. User's ask: "use obsidian as central part of mitra to
 handle files and memory ... a pop up when the context is full with multiple compactions and its safe to start a
 fresh session and continue ... mitra should automatically write a handoff report that mitra can read and
 understand easily".

@@ -1,7 +1,9 @@
+> **Archived 2026-12-08 (D-104):** overtaken by the later milestones and engines; its open item (the main.py split) is Phase D2. Kept as history; the current plan is the final plan at the top of [ROADMAP.md](../ROADMAP.md).
+
 # M2 plan: terminal assistant (`codemitra`)
 
 **Written:** 2026-11-05 · **Starts:** after M1 (the core loop) and on the user's go · Checklist items are in
-[PLAN.md](PLAN.md#m2-terminal-assistant-mitra); this page is the design behind them.
+[PLAN.md](../PLAN.md#m2-terminal-assistant-mitra); this page is the design behind them.
 
 ## Goal
 Run `codemitra` in any project folder and work with it in plain words, on local models only: it explains code, finds it,

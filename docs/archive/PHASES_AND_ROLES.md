@@ -1,7 +1,9 @@
+> **Archived 2026-12-08 (D-104):** overtaken by one model for every role (D-089) and the MCP removal (D-101). Kept as history; the current plan is the final plan at the top of [ROADMAP.md](../ROADMAP.md).
+
 # Phases and roles: one loop, a model, tools and MCP servers per phase (I-17, I-18, design 2026-11-08)
 
 > **Current state (2026-12-06):** this is a design document; what is built today, with every flow, tool and MCP
-> server, is in [FLOWS_AND_TOOLS.md](FLOWS_AND_TOOLS.md). `mcp_find` / `mcp_call` were removed (D-101) and the
+> server, is in [FLOWS_AND_TOOLS.md](../FLOWS_AND_TOOLS.md). `mcp_find` / `mcp_call` were removed (D-101) and the
 > model gets no MCP tools.
 
 Status: **design agreed in discussion, nothing built.** Builds on: the planner work (PLAN 13-14d), overnight mode

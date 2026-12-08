@@ -4,7 +4,11 @@
 > server, is in [FLOWS_AND_TOOLS.md](FLOWS_AND_TOOLS.md). `mcp_find` / `mcp_call` were removed (D-101) and the
 > model gets no MCP tools.
 
-Status: **design agreed (D-092); step 1 ready to run.** Built before the measurement (2026-11-30): the coverage fix (E-186, part 4), the coding-partner prompt in both chat prompts (part 6, D-092) and the scenario driver `bench/chatscenario.py`. The old installed 0.8.9 chat is the "before". Written 2026-11-30 after a live chat (the installed 0.8.9) where
+Status (2026-12-08): **design agreed (D-092); parked by the final plan at the top of [ROADMAP.md](ROADMAP.md)
+(D-104).** Step 1 never ran. It comes back when run records show chat failures caused by the phase layer. Built:
+part 4, the coverage fix (E-186, `app/core/evidence.py`); part 6, the coding-partner prompt in both chat prompts
+(D-092); and the scenario driver `bench/chatscenario.py`. Part 5 is half done: `mcp_find` / `mcp_call` were removed
+(D-101); MCP tools as normal tools are parked. The old installed 0.8.9 chat is the "before". Written 2026-11-30 after a live chat (the installed 0.8.9) where
 problems 2-5 of a practice file were reported "solved, 0 errors, all tests passed", but only problem 1 had a test.
 
 ## The goal

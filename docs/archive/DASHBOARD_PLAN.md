@@ -1,3 +1,5 @@
+> **Archived 2026-12-08 (D-104):** built; only your look at the page was left. Kept as history; the current plan is the final plan at the top of [ROADMAP.md](../ROADMAP.md).
+
 # Dashboard plan (I-6, finalized 2026-11-07)
 
 Status: **built 2026-11-07 (D-041), steps 0-5 done, step 6 waiting for your look at the page.** Checklist in PLAN.md.
