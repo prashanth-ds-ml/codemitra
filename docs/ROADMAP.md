@@ -44,7 +44,7 @@ parked below with its reason and the signal that brings it back, so nothing is l
 - **A4 Prune USER_TESTS:** 86 unticked boxes from 2026-11-06 to 12-06; keep the ones that test today's features, mark
   the rest superseded with the decision that did it.
 
-### Phase B · The last false-"done" and safety holes (code, each with tests and the full suite, ~2-3 sessions) · built 2026-12-08 (B1-B4; B2's lines in solve and the fix flow, not yet the build flow)
+### Phase B · The last false-"done" and safety holes (code, each with tests and the full suite, ~2-3 sessions) · built 2026-12-08 (B1-B4; B2's lines in solve and the fix and build flows, 2026-12-09; Q7's model-side audit replaced by the record-based lines, Q6 one sentence of four: audit 2026-12-09)
 - **B1 Named files are real** (Mingbird check 4 + the open half of E-144): before "done", a file the plan or task
   names must exist, and a file the answer says it edited must show a change in the journal. One finish-gate check.
 - **B2 An honest report** (Qwen Q6 + Q7): the final summary lists, from the records, what a test run after the last
@@ -191,6 +191,14 @@ First set: the `bench.personal` tasks: 3 from Trip (`results/personal/tasks-trip
 **Not now:** self-improvement (Harness²-style), 4B, llama.cpp backend, the 34-vs-34 comparison, phase 4 clean-up.
 
 ### Finish the partly built reference items (D-102, 2026-12-08)
+
+**Recount 2026-12-09** (after D-102, D-103, D-104 A-C; the same 54 items as the 2026-12-08 audit, which miscounted
+Mingbird as 17 rows instead of 18). deepseek-harness 10 built (was 6). Harness² 7 built, the WSL tuning loop parked (was
+6 + 1 partly + 1 missing). Mingbird 16 built, check 7's request re-read on in the chat but off in solve (D-103), the
+benchmark's milestone scoring partly built (was 7 + 9 partly + 2 missing). Qwen Code 10 built (Q1-Q5, Q8, Q11-Q14), 5
+partly (Q6 one sentence of four; Q7 replaced by the record-based Verified lines; Q9; Q10 fix and debug flows only; Q18
+no 3-trial run), Q15-Q17 parked (was 2 + 9 + 1 off + 6 missing). Scope gaps: the chat runs the finish gate only after
+its change phase, and the last-5 outputs, repeat-read note and failure capsule are in `solve` only.
 
 An audit of the code against the four references (deepseek-harness, Harness², Mingbird, Qwen Code) found 22 items built
 in part (user: "lets complete all the partly built ones"). Each gets a unit test that fails without it.

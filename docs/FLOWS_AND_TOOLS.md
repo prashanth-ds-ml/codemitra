@@ -68,13 +68,13 @@ Guards on the loops (code, not prompts):
   and a file the answer says it changed or created must show a change since the task or turn began (D-104 B1,
   `task_files`, `named_unchanged`; each sent back once). `solve`'s result carries `verified` (what a test run after
   the last change showed) and `not_verified` (files changed after it), printed under the Done line (D-104 B2; the
-  fix flow too, from its final run; the build flow does not have them yet).
+  fix and build flows too, from their final test run, 2026-12-09).
 - **Wrong-type arguments:** before any tool call runs (solve and chat, native or text calls), `app/core/argfix.py`
   fixes the types from the tool's schema ("5" -> 5, "true" -> True, a JSON string -> list or dict, a number -> a
   string, one string -> [string]); each fix is an `arg_fix` row; anything unclear is left to the tool's error (D-104 B3).
 - **Anti-loop ladder:** 3 failures of a tool → change strategy, and edit_file is turned off for the round (write the
   whole file, D-102 P5); the same error 3 times, even with other calls between → "stop retrying this approach"
-  (P6); the same web search in other words 3 times → web_search off until a file is written (P7); 5 calls in a row
+  (P6); the same web search in other words 3 times → web_search off until a file is written (P7; a write resets the counts but does not turn search back on: it stays off until the turn or round ends); 5 calls in a row
   → nudge; 8 with 4 identical → disable; repeated reads blocked; 4 edits of one file without progress → "find the
   root cause" (Stage 2.5). A turned-off tool's message says where the task stands (files changed, last tests, P9).
 - **Empty replies (solve):** a reminder, then a fresh round with the facts, then stop; an unclosed `<think>` counts
@@ -96,7 +96,7 @@ Guards on the loops (code, not prompts):
 - **Evidence report** after every change: what changed (path:line), what ran, what is not checked (Stage 2.6).
 - **Unverified claims** ("all tests pass" with no run behind it) are flagged (E-110).
 - **Compaction** when the context fills; the plan is put back word for word (Stage 2.7).
-- Always on since D-103 (published evidence, ROADMAP D-103): only the last 5 tool outputs stay, a repeat read of an
+- Always on since D-103 (published evidence, ROADMAP D-103), in `solve` only (the chat has none of the three): only the last 5 tool outputs stay, a repeat read of an
   unchanged file gets a note, a failing test run starts with the failure capsule (D-097).
 - Behind `CODEMITRA_LOOP_EXTRAS=1`, off (D-103): the diff review before done (D-097), the long request re-read in
   `solve` (D-102 P1).

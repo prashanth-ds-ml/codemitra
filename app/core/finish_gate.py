@@ -15,7 +15,7 @@ questions exempt. CodeMitra's own end-of-turn checks (E-133, E-143, E-144, E-145
     6 broken_json      a .json file the turn wrote does not parse
     7 recheck          once, for a long request: the request again, "check every requirement"
 
-The pure helpers live here; the chat (`ChatSession._finish_gate`) and the step runner (`loop.solve`) call them.
+The pure helpers live here; the chat (`ChatSession._finish_gate`) and solve's engine (`engine_lc`, via `loop.solve`) call them.
 """
 from __future__ import annotations
 
