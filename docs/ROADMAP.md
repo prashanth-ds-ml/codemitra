@@ -132,6 +132,7 @@ so only one small piece is worth building.
 | More skills (pdf, docx, game, streamlit) and auto-picking skills (F-2) | no demand yet | a live task needs one |
 | Dashboard F-13, Vercel / MongoDB, friends' logs, SPEC_DRIVEN S3-S6, BUILD_ORDER B2-B7, levels 02 / 03b, planner experiment, llama.cpp, best-of-N, training | parked earlier (D-085, "Parked" below) | unchanged |
 | E-072 flaky Kaggle test | watching | it fails again |
+| The finish gate for `/do` and non-chat roles (path `loop`) | D-106: 0 turns on that path in 432 session files | a record shows `/do` or another role in use |
 
 **Done means:** A-D built, the suite green, shipped to stable. After that the work is use and root fixes only, and a
 parked item comes back only on its signal.
@@ -227,8 +228,9 @@ Mingbird as 17 rows instead of 18). deepseek-harness 10 built (was 6). Harness²
 6 + 1 partly + 1 missing). Mingbird 16 built, check 7's request re-read on in the chat but off in solve (D-103), the
 benchmark's milestone scoring partly built (was 7 + 9 partly + 2 missing). Qwen Code 10 built (Q1-Q5, Q8, Q11-Q14; Q6 since D-105), 5
 partly (Q6 one sentence of four, built by D-105; Q7 replaced, closed by D-105 by the record-based Verified lines; Q9; Q10 fix and debug flows only; Q18
-no 3-trial run), Q15-Q17 parked (was 2 + 9 + 1 off + 6 missing). Scope gaps: the chat runs the finish gate only after
-its change phase, and the last-5 outputs, repeat-read note and failure capsule are in `solve` only.
+no 3-trial run), Q15-Q17 parked (was 2 + 9 + 1 off + 6 missing). The chat runs the finish gate only after its change
+phase (correct: only that phase writes) and the last-5 outputs, repeat-read note and capsule are in `solve` only (no
+failure in the user's records): both stay as they are, D-106.
 
 An audit of the code against the four references (deepseek-harness, Harness², Mingbird, Qwen Code) found 22 items built
 in part (user: "lets complete all the partly built ones"). Each gets a unit test that fails without it.
