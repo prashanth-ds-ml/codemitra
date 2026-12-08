@@ -192,7 +192,7 @@ def test_startup_model_uses_the_last_model_without_asking(monkeypatch, tmp_path)
     monkeypatch.setenv("CODEMITRA_HOME", str(tmp_path))
     inv = [SimpleNamespace(name="qwen3.5:4b"), SimpleNamespace(name="qwen3.5:latest")]
     monkeypatch.setattr(config, "get_local_model_inventory", lambda **_kw: inv)
-    monkeypatch.setattr(main, "_pick_model", lambda cfg: (_ for _ in ()).throw(AssertionError("asked")))
+    monkeypatch.setattr("app.commands.status_model._pick_model", lambda cfg: (_ for _ in ()).throw(AssertionError("asked")))
 
     assert main._startup_model({}) == "qwen3.5:4b"          # first start: the default
     config.save_last_model("qwen3.5:latest")
