@@ -22,10 +22,16 @@ _TOKEN_PATTERNS = [
     ),
     re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{16,}"),
     re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_\-]{16,}"),
-    re.compile(r"\bgh[pos]_[A-Za-z0-9]{20,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    # audit #9: these were only in share.py; now one list (share.py imports it)
+    re.compile(r"\bKGAT_[A-Za-z0-9]{10,}"),
+    re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"\bhf_[A-Za-z0-9]{20,}"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"),
 ]
+TOKEN_PATTERNS = _TOKEN_PATTERNS  # the known key formats, also for share.py
 
 # "Bearer <token>": keep the word so the reader still sees what was there.
 _BEARER = re.compile(r"\b(Bearer\s+)[A-Za-z0-9._~+/\-]+=*", re.IGNORECASE)

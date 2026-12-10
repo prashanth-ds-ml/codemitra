@@ -66,3 +66,27 @@ def test_reply_keeps_the_answer_when_the_claim_note_follows(tmp_path):
     assert kinds == ["SystemMessage", "HumanMessage", "AIMessage", "HumanMessage"]  # E-126: the note after it
     assert messages[3].content.startswith("[CodeMitra: your last answer said")
     assert all(not (isinstance(m, SystemMessage) and m.content != "sys") for m in messages)  # no instruction kept
+
+
+# ── #9: scrub (records, remote calls) knows every key format share.py knew, from one list ────────────────────────
+
+KEYS = ["KGAT_" + "a1b2c3d4e5f6a7b8", "hf_" + "A" * 30, "AIza" + "B" * 35, "xoxb-" + "1234567890-abcdef",
+        "ghu_" + "C" * 36, "ghr_" + "D" * 36]
+
+
+def test_scrub_masks_every_known_key_format():
+    from app.core import scrub
+
+    for k in KEYS:
+        out = scrub.scrub(f"the key is {k} ok")
+        assert k not in out and scrub.MASK in out, k
+        assert [s["value"] for s in scrub.secret_spans(f"sent {k}")] == [k], k
+
+
+def test_share_uses_the_scrub_list():
+    from app.core import scrub, share
+
+    assert all(rx in share._SECRETS for rx in scrub.TOKEN_PATTERNS)
+    clean = share.scrubber(user="nobody", home="/no/such/home")
+    for k in KEYS:
+        assert k not in clean(f"x {k} y"), k
