@@ -169,3 +169,15 @@ def test_git_calls_have_timeouts(repo, monkeypatch):
     monkeypatch.setattr(subprocess, "run", run)
     main._cmd_commit(str(repo), FakeLLM(), generate=True)
     assert timeouts and all(t for t in timeouts)
+
+
+def test_a_big_diff_is_cut_with_a_note_not_silently(repo, commands, monkeypatch):
+    """Audit 2026-12-10: the whole diff went to the model; a big one was cut by its context without a word."""
+    from app.commands import git_cmds
+    monkeypatch.setattr(git_cmds, "COMMIT_DIFF_MAX_CHARS", 200)
+    (repo / "a.txt").write_text("".join(f"line {i}\n" for i in range(400)), encoding="utf-8")
+    _git(repo, "add", "a.txt")
+    llm = FakeLLM("feat: many lines")
+    git_cmds._generate_commit_message(str(repo), llm, staged=True)
+    prompt = llm.prompts[0]
+    assert "only the first 200 follow" in prompt and "a.txt" in prompt.split("(The diff is")[0]

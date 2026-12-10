@@ -98,6 +98,9 @@ def _build_commit_readiness(workspace: str) -> str:
     )
 
 
+COMMIT_DIFF_MAX_CHARS = 24_000  # about 6K tokens: room for the prompt and the reply
+
+
 def _generate_commit_message(workspace: str, llm, *, staged: bool = True) -> str | None:
     """Generate a suggested commit message from the diff using the LLM."""
     if not _is_git_repo(workspace):
@@ -113,6 +116,15 @@ def _generate_commit_message(workspace: str, llm, *, staged: bool = True) -> str
     diff_output = (result.stdout or "").strip() if result.returncode == 0 else ""
     if not diff_output:
         return None
+    if len(diff_output) > COMMIT_DIFF_MAX_CHARS:  # audit: a big diff was cut silently by the model's context
+        try:
+            stat = subprocess.run([*args, "--stat"], cwd=workspace, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=30).stdout.strip()
+        except subprocess.TimeoutExpired:
+            stat = ""
+        diff_output = (f"{stat}\n\n(The diff is {len(diff_output):,} characters; only the first "
+                       f"{COMMIT_DIFF_MAX_CHARS:,} follow. The summary above lists every file.)\n\n"
+                       + diff_output[:COMMIT_DIFF_MAX_CHARS])
 
     prompt = (
         "Generate a concise, conventional commit message for the following diff.\n"
