@@ -36,7 +36,7 @@ from pathlib import Path
 import psutil
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import bench  # noqa: E402
+import benchlib as bench  # noqa: E402  (E-227: bench/bench.py shadowed the bench package)
 import preflight  # noqa: E402
 import proxy  # noqa: E402
 

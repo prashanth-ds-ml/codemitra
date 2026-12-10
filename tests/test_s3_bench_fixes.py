@@ -9,7 +9,7 @@ import pytest
 
 from app.core import skill_tasks as S
 
-# by file path: other tests put bench/ on sys.path, where `bench` is bench/bench.py
+# by file path: other tests put bench/ on sys.path, where `bench` was bench/bench.py until E-227
 B = sys.modules.get("specbench")
 if B is None:
     _spec = importlib.util.spec_from_file_location(

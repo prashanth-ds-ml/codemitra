@@ -1,4 +1,4 @@
-"""Tests for the benchmark harness in bench/bench.py."""
+"""Tests for the benchmark harness in bench/benchlib.py."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-BENCH_PY = Path(__file__).resolve().parents[1] / "bench" / "bench.py"
+BENCH_PY = Path(__file__).resolve().parents[1] / "bench" / "benchlib.py"
 _spec = importlib.util.spec_from_file_location("mitra_bench", BENCH_PY)
 bench = importlib.util.module_from_spec(_spec)
 sys.modules["mitra_bench"] = bench

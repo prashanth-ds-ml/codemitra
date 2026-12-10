@@ -228,7 +228,7 @@ def test_cleared_tokens_counts_with_the_keep_it_is_given():
 
 
 def test_a_resume_with_another_engine_tests_or_extras_is_refused(tmp_path):
-    from tests.test_personal_bench import B as P  # E-197: bench/bench.py shadows the package
+    from tests.test_personal_bench import B as P  # E-197 (E-227 renamed bench/bench.py to benchlib.py)
     out = tmp_path / "r.jsonl"
     out.write_text(json.dumps({"id": "a", "engine": "langgraph", "tests": "hidden", "extras": True}) + "\n",
                    encoding="utf-8")

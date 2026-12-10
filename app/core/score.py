@@ -509,8 +509,8 @@ def _validate_behaviour() -> list[str]:
 def _bench():
     if str(ROOT / "bench") not in sys.path:  # called per task: insert once, not once per call
         sys.path.insert(0, str(ROOT / "bench"))
-    import bench  # noqa: PLC0415 - bench/ is a script folder, not a package
-    return bench
+    import benchlib  # noqa: PLC0415 - bench/ is a script folder; E-227: not named `bench` (it shadowed the package)
+    return benchlib
 
 
 @dataclass

@@ -224,7 +224,7 @@ def cmd_improve(
         wanted = {t.strip().upper() for t in tasks.split(",") if t.strip()}
         chosen = [t for t in bench.load_tasks() if t.split == "tune" and t.id.upper() in wanted]
         if not chosen:
-            M.console.print("[m.err]None of those are tune tasks (`python bench/bench.py list`).[/m.err]")
+            M.console.print("[m.err]None of those are tune tasks (`python bench/benchlib.py list`).[/m.err]")
             raise typer.Exit(1)
     entry = I.improve(rep, proposer=proposer_llm, builder=builder_llm, builder_name=builder_name,
                       proposer_name=proposer_name, dry_run=dry_run, tasks=chosen, bench=bench, num_ctx=num_ctx,

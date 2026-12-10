@@ -7,10 +7,10 @@ A task is `bench/tasks/<id>_<slug>/`:
 
 Start state = bench/base + breaks + visible tests. Reference solution = bench/base + visible tests.
 
-    python bench/bench.py list
-    python bench/bench.py validate [--task T01]
-    python bench/bench.py prepare T01 <dest>
-    python bench/bench.py grade T01 <workspace>
+    python bench/benchlib.py list
+    python bench/benchlib.py validate [--task T01]
+    python bench/benchlib.py prepare T01 <dest>
+    python bench/benchlib.py grade T01 <workspace>
 """
 
 from __future__ import annotations

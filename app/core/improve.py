@@ -4,7 +4,7 @@ run records; the benchmark's tune half decides whether it stays.
     propose  -> the proposer model (local, default the 9B) gets the top patterns + the current harness and answers with
                 one change as JSON: a rule, a tool text, or a limit
     evaluate -> the builder model solves every tune task with the current harness and with the candidate; grading
-                uses the hidden tests (bench/bench.py grade)
+                uses the hidden tests (bench/benchlib.py grade)
     decide   -> keep only if more tasks pass and the prompt tokens grow at most 20%; every attempt is logged in
                 ~/.codemitra/harness/attempts.jsonl, a kept change becomes the next harness version (revertable)
 
@@ -214,9 +214,9 @@ def machine_problems(models: list[str], *, sizes: dict[str, float], loaded: list
 
 
 def load_bench():
-    spec = importlib.util.spec_from_file_location("mitra_bench", CODEMITRA_ROOT / "bench" / "bench.py")
+    spec = importlib.util.spec_from_file_location("mitra_bench", CODEMITRA_ROOT / "bench" / "benchlib.py")
     mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod  # dataclasses in bench.py look their module up here
+    sys.modules[spec.name] = mod  # dataclasses in benchlib.py look their module up here
     spec.loader.exec_module(mod)
     return mod
 
