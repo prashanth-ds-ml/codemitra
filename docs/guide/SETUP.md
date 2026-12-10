@@ -63,7 +63,7 @@ On the first run your `~/.mitra` moves to `~/.codemitra` (nothing is lost), and 
 | `codemitra: command not found` after setup | Open a **new** terminal (the PATH changed); or run `uv tool update-shell` once |
 | Ollama "installed but not running" | Start the Ollama app (Windows: from the Start menu), or run `ollama serve` in another terminal, then `codemitra setup` again |
 | The model download stopped | `ollama pull qwen3.5:4b` again: it resumes |
-| The header shows ⚠ / ✗ memory | Not enough free RAM: type `/free` in CodeMitra (it lists the biggest programs and closes the ones you tick), `/context 64k`, or use Kaggle |
+| The header shows ⚠ / ✗ memory | Not enough free RAM: type `/free` in CodeMitra (it lists the biggest programs and closes the ones you tick), `/context 128k`, or use Kaggle |
 | Very slow answers | No GPU or a small one: use the free Kaggle GPU (`codemitra kaggle setup`, then `/kaggle start`) |
 | Kaggle shows 0 GPU hours | Verify your phone: kaggle.com → Settings → Phone verification |
 | `codemitra share --push` cannot push | You are not on the logs repo yet: send Prashanth your GitHub username, accept the invite, then `gh auth login` and `gh auth setup-git` |

@@ -51,7 +51,7 @@ or Kaggle) and a memory check (**✓** fine; **⚠ / ✗** not enough free memor
 | Command | What it does |
 |---|---|
 | `/help` | all commands and keys |
-| `/model use <name>` · `/context 64k\|128k\|auto` | switch model or context size, live (until you pick one, each start takes the largest context that fits the free memory and says so) |
+| `/model use <name>` · `/context 128k\|256k\|auto` | switch model or context size, live (until you pick one, each start takes the largest context that fits the free memory and says so) |
 | `/free` | close programs to make RAM room for the model (you tick which) |
 | `/undo` · `/undo all` | undo CodeMitra's last changes (all: every change this session) |
 | `/test [cmd]` · `/diff` · `/review` | run the tests (the project you work on) · show the changes · a review of the diff |

@@ -16,6 +16,15 @@ machine or your judgment. Updated every release.
 
 ## Still to check (2026-12-08)
 
+### The audit of 2026-12-10: terminal and Kaggle (after the next ship)
+- [ ] Start `codemitra` in a new Git Bash window: the header appears within a few seconds (E-241, E-242); the folder line ends with the project's name; the tips line is the last line above the prompt.
+- [ ] `/kaggle start`, then ctrl+c while it waits: "following the run in the background"; keep chatting; when it is ready the chat says so and switches to Kaggle (E-236). If Kaggle says "queued" for more than 2 hours, the next start pushes a new run (E-225).
+- [ ] Type `kaggle status` (no slash): `/kaggle status` is put in the input box; Enter runs it (E-246).
+- [ ] After an answer, type `-v makes it verbose` and Enter: it is sent whole (E-239); `-` then Enter alone rates the answer.
+- [ ] Type `/k` and pick `/kaggle` from the menu: only `/kaggle ` is inserted (E-240).
+- [ ] Esc on "Apply this edit?": a plain no, no "why?" (E-243).
+- [ ] Ask "what is the status of <a project you finished earlier>": a claim from the earlier session shows a faint ↺ line, not "Unverified" (E-226).
+
 ### D-104 C: the chat's notes come with the message (new, 2026-12-08)
 - [ ] In a new chat ask "what can you do?": it lists real features (Kaggle, tests, plans, MCP, skills, mails) and claims nothing from "Not built yet" (charts).
 - [ ] Ask "draft a mail to <someone> about <something>": a Subject line, your signature from me.md, plain text, [placeholders] for missing facts.

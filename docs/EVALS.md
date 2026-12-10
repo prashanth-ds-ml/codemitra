@@ -1,7 +1,7 @@
 # Evals
 
 Method and every result, whatever it shows. Raw results live in `results/` and are rerun with one command
-(`codemitra bench`, from M2). Each result section names the git commit, models, agent configs and machine state.
+(`codemitra score` and `bench/run.py`). Each result section names the git commit, models, agent configs and machine state.
 
 **Baseline (D-091, 2026-11-30):** the LangChain / LangGraph engine with qwen3.5:latest for every role is the only
 baseline. Every result below dated before 2026-11-30 ran on the classic loop (and, for roles, the D-051 models): kept

@@ -1,7 +1,7 @@
 # CodeMitra on a Kaggle GPU (D-060)
 
 Kaggle gives about 30 GPU hours a week (2x T4 16 GB, or a P100), up to 12 hours per session. This notebook runs Ollama
-there so CodeMitra on your laptop uses that GPU at full context: mimo-v2.6:9b at its 256K maximum fits on the T4s, where
+there so CodeMitra on your laptop uses that GPU at full context: qwen3.5:latest (9B) at its 256K maximum fits on the T4s, where
 the laptop's 8 GB GPU needs RAM and 128K.
 
 **Easiest: you do not need this notebook by hand.** `codemitra kaggle setup` (once) and `codemitra kaggle start` do
