@@ -173,14 +173,20 @@ def update_context(workspace: str, new_topic: str) -> None:
         marker = "## Recent topics"
         if marker in text:
             idx = text.index(marker) + len(marker)
+            # audit B3 #10: only this section's bullets are topics; "## Notes" and after stay as they are
+            nxt = text.find("\n## ", idx)
+            end = nxt + 1 if nxt >= 0 else len(text)
+            after = text[end:]
+            text = text[:end]
             bullet = f"\n- `{now}` {topic}"
             # Keep only the last 20 topic lines to avoid unbounded growth
             lines = text[idx:].splitlines()
             topic_lines = [l for l in lines if l.startswith("- `")]
             topic_lines = topic_lines[:19]  # keep 19 existing + 1 new
-            rest_lines  = [l for l in lines if not l.startswith("- `")]
+            rest_lines  = [l for l in lines if not l.startswith("- `") and l.strip()]
             new_topics  = bullet + "\n" + "\n".join(topic_lines)
-            text = text[:idx] + new_topics + "\n" + "\n".join(rest_lines)
+            text = (text[:idx] + new_topics + "".join("\n" + l for l in rest_lines) + "\n"
+                    + ("\n" + after if after else ""))
         path.write_text(text, encoding="utf-8")
     else:
         content = _CONTEXT_TEMPLATE.format(

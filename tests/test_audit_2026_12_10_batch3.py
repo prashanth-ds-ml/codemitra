@@ -168,3 +168,37 @@ def test_resume_brief_keeps_the_first_uncommitted_file_name(tmp_path, monkeypatc
     assert resume.subprocess is subprocess
     text = resume.brief(tmp_path)
     assert "2 file(s): foo.py, bar.py" in text, text
+
+
+# ── #9: `improve --chat` judge runs are not imported as your sessions ──────────────────────────────────────────────
+
+def test_improve_chat_judge_runs_are_not_stored_as_sessions():
+    """Item 9 (store.py): the judge's case records under harness/runs/<stamp>-chat/ were mirrored into the store."""
+    from app.core import harness as H
+    from app.core import store
+
+    judge = H.home() / "harness" / "runs" / "20261210-101010-chat" / "base" / "behaviour-1.jsonl"
+    judge.parent.mkdir(parents=True, exist_ok=True)
+    judge.write_text('{"kind": "session"}\n', encoding="utf-8")
+    assert store.mirror_path(judge) is None
+    assert store.import_all([]) == {"files": 0, "lines": 0}
+    assert not any("-chat" in str(p) for p in store.stored_files())
+
+
+# ── #10: a Notes bullet that starts with "- `" stays in Notes ──────────────────────────────────────────────────────
+
+def test_update_context_keeps_code_bullets_in_notes(tmp_path):
+    """Item 10 (memory.py `update_context`): "- `pytest -q` runs the tests" in ## Notes moved into Recent topics."""
+    from app import memory
+
+    memory.update_context(str(tmp_path), "first topic")
+    path = next(tmp_path.rglob("*.md"))
+    text = path.read_text(encoding="utf-8").replace(
+        "## Notes\n", "## Notes\n- `pytest -q` runs the tests\n- keep it simple\n")
+    path.write_text(text, encoding="utf-8")
+    for i in range(25):
+        memory.update_context(str(tmp_path), f"topic {i}")
+    text = path.read_text(encoding="utf-8")
+    topics, notes = text.split("## Recent topics", 1)[1].split("## Notes", 1)
+    assert "- `pytest -q` runs the tests\n- keep it simple" in notes
+    assert "pytest" not in topics and "topic 24" in topics and topics.count("\n- `") == 20
