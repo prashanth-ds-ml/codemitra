@@ -131,9 +131,16 @@ class TestCompleter:
 
     def test_slash_menu_lists_commands_with_descriptions(self, tmp_path):
         items = _completions(self._make(tmp_path), "/m")
-        names = [c.text for c in items]
+        names = [c.text.strip() for c in items]
         assert "/mcp" in names and "/model" in names and "/help" not in names
         assert all(c.display_meta_text for c in items)
+
+    def test_slash_menu_inserts_the_command_word_not_its_syntax(self, tmp_path):
+        """E-240: picking `/kaggle [start|stop|…]` typed the brackets into the prompt."""
+        texts = [c.text for c in _completions(self._make(tmp_path), "/k")]
+        assert texts == ["/kaggle "]
+        texts = [c.text for c in _completions(self._make(tmp_path), "/p")]
+        assert "/push" in texts and "/pull" in texts and not any("·" in t for t in texts)
 
     def test_at_finds_workspace_files_by_name(self, tmp_path):
         (tmp_path / "snake").mkdir()

@@ -151,9 +151,15 @@ class CodeMitraCompleter(Completer):
     def get_completions(self, document, complete_event):
         text = document.text_before_cursor
         if text.startswith("/") and " " not in text and "\n" not in text:
+            seen = set()
             for name, desc in self.commands:
-                if name.startswith(text):
-                    yield Completion(name, start_position=-len(text), display=name, display_meta=desc)
+                # E-240: insert the command word only; "/kaggle [start|stop|…]" or "/role [name]" went in literally
+                for word in re.findall(r"/[\w-]+", name):
+                    if word.startswith(text) and word not in seen:
+                        seen.add(word)
+                        takes_args = bool(re.match(re.escape(word) + r" +[\[<\w]", name))  # "/role [name]"
+                        yield Completion(word + (" " if takes_args else ""), start_position=-len(text),
+                                         display=name if " · " not in name else word, display_meta=desc)
             return
         m = re.search(r"(?:^|\s)@([^\s@]*)$", text)
         if m and self.files is not None:
@@ -289,22 +295,17 @@ def make_key_bindings(state: UiState, *, print_folded: Callable[[], None] | None
     def _(event):
         event.current_buffer.insert_text(fold_paste(state, event.data))
 
-    # D-079: one key rates the last answer, only on an empty prompt right after it; anything else types as usual
-    from prompt_toolkit.filters import Condition
-
-    rate_now = Condition(lambda: state.can_rate and not get_app().current_buffer.text)
-
-    @kb.add("+", filter=rate_now)
-    def _(event):
-        state.can_rate = False
-        event.app.exit(result=RATE_GOOD)
-
-    @kb.add("-", filter=rate_now)
-    def _(event):
-        state.can_rate = False
-        event.app.exit(result=RATE_BAD)
-
+    # D-079: `+` / `-` rates the last answer. E-239: it is a rating only as the whole message (`-` then Enter, see
+    # `rating`); one key used to exit at once, so a message starting with "-" or "+" lost its first key
     return kb
+
+
+def rating(state: UiState, text: str) -> str:
+    """RATE_GOOD / RATE_BAD when `text` is just `+` / `-` right after an answer; else `text` as typed."""
+    if state.can_rate and text.strip() in ("+", "-"):
+        state.can_rate = False
+        return RATE_GOOD if text.strip() == "+" else RATE_BAD
+    return text
 
 
 class InputBox:
@@ -352,7 +353,9 @@ class InputBox:
 
     def prompt(self, default: str = "") -> str:
         """The next message, with folded pastes expanded. Raises EOFError when the user quits."""
-        text = self.session.prompt(default=default)
+        text = rating(self.state, self.session.prompt(default=default))
+        if text in (RATE_GOOD, RATE_BAD):
+            return text
         out = expand_pastes(self.state, text)
         self.state.pastes.clear()
         return out

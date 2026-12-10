@@ -108,11 +108,19 @@ def test_unhappy_is_evidence_for_the_learning_round(tmp_path):
 
 # ── + / - on the empty prompt ────────────────────────────────────────────────────────────────────────────────────
 
-def test_plus_and_minus_rate_with_one_key_right_after_an_answer(tmp_path):
-    text, state = run_prompt("+", tmp_path, state=uin.UiState(can_rate=True))
+def test_plus_and_minus_then_enter_rate_right_after_an_answer(tmp_path):
+    text, state = run_prompt("+\r", tmp_path, state=uin.UiState(can_rate=True))
     assert text == uin.RATE_GOOD and not state.can_rate
-    text, _ = run_prompt("-", tmp_path, state=uin.UiState(can_rate=True))
+    text, _ = run_prompt("-\r", tmp_path, state=uin.UiState(can_rate=True))
     assert text == uin.RATE_BAD
+
+
+def test_a_message_starting_with_minus_keeps_its_first_key(tmp_path):
+    """E-239: `-` as the first key exited the prompt as a rating; "-v makes it verbose" lost its "-"."""
+    text, state = run_prompt("-v makes it verbose\r", tmp_path, state=uin.UiState(can_rate=True))
+    assert text == "-v makes it verbose"
+    text, _ = run_prompt("+1 from me\r", tmp_path, state=uin.UiState(can_rate=True))
+    assert text == "+1 from me"
 
 
 def test_plus_and_minus_type_normally_otherwise(tmp_path):

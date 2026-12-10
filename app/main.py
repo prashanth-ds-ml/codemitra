@@ -2748,7 +2748,7 @@ def _chat():
                 ui_state.can_rate = True
                 if turn.journal and chat.turn_no - _rate_hint["last"] >= RATE_HINT_EVERY:
                     _rate_hint["last"] = chat.turn_no
-                    console.print(Text("  worked?  + yes  ·  − no   (or just keep typing)", style="m.faint"))
+                    console.print(Text("  worked?  + yes  ·  - no  (then enter; or just keep typing)", style="m.faint"))
             last_test_summary = turn.last_test_summary or last_test_summary
             if turn.remote_gone:  # D-062 B3: the remote stopped in the middle of the turn
                 if health.check().state == "offline":  # must-have 13: the internet went, not Kaggle
