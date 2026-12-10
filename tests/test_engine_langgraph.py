@@ -136,7 +136,7 @@ def test_a_failed_model_call_is_retried_once_by_model_retry_middleware(tmp_path)
 
 def test_two_failed_model_calls_end_with_an_error(tmp_path):
     ws = _ws(tmp_path)
-    m = Chat(script=[RuntimeError("down"), RuntimeError("down")], seen=[])
+    m = Chat(script=[ConnectionError("down"), ConnectionError("down")], seen=[])  # audit B3 #12: Ollama only then
     res = L.solve("x", ws, m)
     assert res.status == "error" and "Ollama" in res.summary
 

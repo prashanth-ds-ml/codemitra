@@ -16,6 +16,7 @@ class ReviewResponse:
     summary: str
     tokens_in: int = 0
     tokens_out: int = 0
+    ok: bool = True  # False: the reviewer gave no answer (audit B3 #2)
 
 
 def run(llm, request: str, review_input: str, *, source: str = "current changes") -> ReviewResponse:
@@ -30,11 +31,15 @@ def run(llm, request: str, review_input: str, *, source: str = "current changes"
         ),
     ])
     meta = getattr(response, "usage_metadata", None) or {}
-    summary = (response.content or "").strip() or "No material issues found."
+    summary = (response.content or "").strip()
+    ok = bool(summary)
+    if not ok:  # audit B3 #2: an empty reply is an error, never a pass
+        summary = "✗ The reviewer gave no answer (an empty model reply). This is not a review: run /review again."
     return ReviewResponse(
         request=request,
         source=source,
         summary=summary,
+        ok=ok,
         tokens_in=meta.get("input_tokens", 0),
         tokens_out=meta.get("output_tokens", 0),
     )

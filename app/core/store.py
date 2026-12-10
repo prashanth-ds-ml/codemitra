@@ -66,7 +66,10 @@ def mirror_path(record: Path) -> Path | None:
         # would show up as a project and feed the coach (deep dive 2026-11-11: 8 such folders were found)
         return None
     if _within(record, home):
-        return store / HOME_SLUG / record.relative_to(home)
+        rel = record.relative_to(home)
+        if rel.parts[:2] == ("harness", "runs") and len(rel.parts) > 3 and rel.parts[2].endswith("-chat"):
+            return None  # audit B3 #9: `improve --chat` judge cases (improve_chat.py), not your sessions
+        return store / HOME_SLUG / rel
     parts = record.parts
     if ".codemitra" in parts[1:]:
         i = len(parts) - 1 - parts[::-1].index(".codemitra")  # the innermost .codemitra

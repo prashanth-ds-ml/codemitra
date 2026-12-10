@@ -24,6 +24,7 @@ from typing import Callable
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from app.core import cancel
 from app.core import harness as H
 from app.core import improve as I
 from app.core import score as S
@@ -195,7 +196,7 @@ def propose_rule(evidence: str, h: H.Harness, llm, instructions: str, tries: int
     messages = [SystemMessage(content=PROPOSER_PROMPT), HumanMessage(content=user)]
     why = "no answer"
     for _ in range(tries):
-        reply = llm.invoke(messages)
+        reply = cancel.call(llm.invoke, messages, timeout=I.PROPOSE_TIMEOUT_S, what="the proposer")  # audit B3 #11
         change, why = I.parse_change(str(reply.content), h, tool_names=set())
         if change and change.kind != "rule":
             change, why = None, "only a rule can be proposed here"

@@ -25,6 +25,7 @@ from pathlib import Path
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.core import analyze as A
+from app.core import cancel
 from app.core import harness as H
 from app.core import tools as T
 from app.core.loop import solve
@@ -179,7 +180,7 @@ def propose(rep: A.Report, h: H.Harness, llm, tool_names: set[str], tries: int =
     messages = [SystemMessage(content=PROPOSER_PROMPT), HumanMessage(content=user)]
     why = "no answer"
     for _ in range(tries):
-        reply = llm.invoke(messages)
+        reply = cancel.call(llm.invoke, messages, timeout=PROPOSE_TIMEOUT_S, what="the proposer")  # audit B3 #11
         change, why = parse_change(str(reply.content), h, tool_names)
         if change:
             return change, ""

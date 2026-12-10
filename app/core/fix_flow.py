@@ -425,7 +425,7 @@ class _Fix(SF.FlowRun):
         where = ", ".join(f"{s.file}:{s.qual}" if s.name else s.file for s in self.spots)
         return self.finish("passed", f"Fixed in {where}. Verified: {run.summary} (the test that failed first: "
                                      f"{', '.join(self.first_failing[:3])}). Changed: "
-                                     f"{', '.join(sorted(self.ws.changed))}.")
+                                     f"{', '.join(self.really_changed())}.")  # audit B3 #7: not taken-back ones
 
     def stuck(self, state: FixState) -> L.RunResult:
         self.honest(self.base)  # the code on disk: the original, or the attempts that helped
@@ -437,7 +437,7 @@ class _Fix(SF.FlowRun):
         last = state.get("problem") or (T.capsule(run.raw).splitlines() or [run.summary])[0]
         return self.finish("stuck", f"Stuck: {state.get('fixes', 0)} fix attempts did not pass. Last: {last[:300]}. "
                                     f"Tests now: {run.summary}. Kept only changes that made fewer tests fail: "
-                                    f"{', '.join(sorted(self.ws.changed)) or 'nothing'}.")
+                                    f"{', '.join(self.really_changed()) or 'nothing'}.")
 
 
 def progress(before: T.TestRun, after: T.TestRun) -> bool:

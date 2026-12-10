@@ -75,7 +75,7 @@ class ChatStep(AgentMiddleware):
     @hook_config(can_jump_to=["end"])
     def before_model(self, state, runtime) -> dict | None:
         t, s, res = self.t, self.t.s, self.t.res
-        if t.step >= t.max_steps:
+        if t.step >= t.max_steps + (1 if s.deciding and t.empty_nudged else 0):  # audit B3 #1: the nudge's call
             t.wrap_reason = f"step limit ({t.max_steps} model calls)"
             return {"jump_to": "end"}
         if s.cancelled:
@@ -165,7 +165,7 @@ class ChatStep(AgentMiddleware):
                 return self._done(out)
             reply = C.AIMessage(content=reply.content or streamed.text or "")
         if not reply.tool_calls and not (streamed.text or "").strip() and not t.empty_nudged \
-                and step < t.max_steps and not last:
+                and (step < t.max_steps or s.deciding) and not last:
             t.empty_nudged = True  # an empty answer is never accepted (non-negotiable): ask once for one
             s.rec.write("empty_answer", turn=s.turn_no, step=step)
             out.append(C.HumanMessage(content=C.EMPTY_ANSWER_NOTE))
@@ -179,6 +179,7 @@ class ChatStep(AgentMiddleware):
         out.append(reply)
         if not reply.tool_calls:
             res.text = streamed.text
+            res.empty = not (streamed.text or "").strip()  # audit B3 #1: an empty answer is an error, never a pass
             return self._done(out)
         if s.deciding:  # the model chose a phase: record it, answer the switch, and hand back
             tc = reply.tool_calls[0]
@@ -296,6 +297,7 @@ class ChatStep(AgentMiddleware):
             if refused and guard.last:  # Stage 2.5: a turned-off tool or a re-reading loop
                 s.rec.write("loop_guard", turn=s.turn_no, step=step, check=guard.last, tool=name)
             s._last_tool_s = 0.0
+            ran = False  # audit B3 #6: a refused run_tests never ran, so it is no (failed) test run
             if name in C.PHASE_NEXT.get(s.last_phase or "", ()) and s.path == "phased" and not refused:
                 switch_to = name  # E-114: a phase switch called inside a phase
                 out, ok = f"ok: switching to the {name.replace('_', ' ')} phase; its tools come next.", True
@@ -311,13 +313,15 @@ class ChatStep(AgentMiddleware):
                 # D-078 #2: nothing changed since the tests ran after the last change: the same result, at once
                 out, ok = s._last_auto[0] + "\n(The same run as after your last change: nothing changed since.)", \
                     s._last_auto[1]
+                ran = True
             else:
                 if name == "run_tests" and s.focus and "folder" not in args:
                     args = {**args, "folder": s.focus}  # E-126: this project's tests, not every project's
                 out, ok = s._run(name, args, s._run_plan)
+                ran = not out.startswith(f"✗ {name} is not ")  # not refused by the mode, role or phase
                 if ok:
                     s._touch_project(name, args)
-            if name == "run_tests":
+            if name == "run_tests" and ran:
                 res.tests_run += 1
                 res.last_test_ok = ok
                 res.last_test_summary = (out.strip().splitlines() or [""])[0][:200]

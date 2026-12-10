@@ -10,6 +10,10 @@ from pathlib import Path
 
 from langchain_core.messages import AIMessage
 
+from app.core import cancel
+
+REPLAY_TIMEOUT_S = 600  # audit B3 #11: every model call has a wall-clock timeout (one long first call)
+
 
 class ReplayModel:
     def __init__(self, path: str | Path):
@@ -136,7 +140,7 @@ def replay_first(record: str | Path, turn, llm) -> dict:
         return {"ok": False, "error": "this turn's first call is not in the trace"}
     messages = [to_message(m) for m in call["messages"]]
     bound = llm.bind_tools(call["tools"]) if call.get("tools") else llm
-    reply = bound.invoke(messages)
+    reply = cancel.call(bound.invoke, messages, timeout=REPLAY_TIMEOUT_S, what="the replayed call")
     was, now = first_tool_call(call.get("reply") or {}), first_tool_call(reply)
     return {"ok": True, "recorded": was, "replayed": now, "same": was == now,
             "same_tool": was.split("(")[0] == now.split("(")[0], "model": call.get("model"),
