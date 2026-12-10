@@ -170,22 +170,18 @@ def _run_init() -> None:
 
     if created:
         console.print(f"[m.ok]✓ Created:[/m.ok] {', '.join(created)}")
-        console.print("[dim]Edit CODEMITRA.md to add your project rules.[/dim]")
+        console.print("[m.dim]Edit CODEMITRA.md to add your project rules.[/m.dim]")
     else:
-        console.print("[dim]Nothing to create — already initialised.[/dim]")
+        console.print("[m.dim]Nothing to create — already initialised.[/m.dim]")
 
     # Always scaffold the Obsidian memory vault (skips existing files)
     vault_files = memory.init_memory(str(cwd))
     if vault_files:
         console.print(f"\n[m.ok]✓ Memory vault:[/m.ok] .codemitra/")
         for f in vault_files:
-            console.print(f"  [dim cyan]  {f}[/dim cyan]")
-        console.print(
-            "\n[dim]Tip: Open [bold].codemitra/[/bold] as an Obsidian vault for "
-            "graph view, search, and history.[/dim]"
-        )
+            console.print(f"    [m.info]{f}[/m.info]")
     else:
-        console.print("[dim]Memory vault already exists — skipped.[/dim]")
+        console.print("[m.dim]Memory vault already exists — skipped.[/m.dim]")
 
 
 def _resolve_phase0_workspace(cwd: str | None = None) -> pathlib.Path:
@@ -2867,7 +2863,7 @@ def _chat():
 def _cmd_run(command: str, workspace: str | None = None, *, folded=None) -> None:
     """`! <command>`: run a command the user typed, in their shell, inside the workspace."""
     if not command:
-        console.print("[dim]Usage: [m.info]! <command>[/m.info]  e.g. ! pytest -q[/dim]")
+        console.print("[m.dim]Usage: [m.info]! <command>[/m.info]  e.g. ! pytest -q[/m.dim]")
         return
     global _LAST_SHELL_COMMAND
     _LAST_SHELL_COMMAND = command
@@ -2938,7 +2934,7 @@ def _compact(
     # Only summarise if there is history beyond the system prompt
     history = [m for m in messages if not isinstance(m, SystemMessage)]
     if not history:
-        console.print("[dim]Nothing to compact.[/dim]")
+        console.print("[m.dim]Nothing to compact.[/m.dim]")
         return messages
 
     turns_text = []

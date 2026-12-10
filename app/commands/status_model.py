@@ -78,7 +78,7 @@ def _build_reasoning_reply(show_reasoning: bool) -> str:
     return (
         "## Reasoning display\n\n"
         f"- **Current setting:** `{state}`\n"
-        "- **Behavior:** raw `<think>` output stays hidden by default; short task and plan panels remain visible."
+        "- **Behavior:** raw `<think>` output stays hidden by default; a one-line 'thought for N s' shows instead."
     )
 
 
@@ -484,7 +484,7 @@ def _pick_model(cfg: dict) -> str:
         incompatible = len(config.get_local_model_inventory(include_incompatible=True)) - len(inventory)
         if incompatible > 0:
             M.console.print(M.Text(
-                f"  {incompatible} other installed models hidden: CodeMitra runs on qwen3.5 4B and 9B, 128K context. "
+                f"  {incompatible} other installed models hidden: CodeMitra runs on qwen3.5 4B (128K context) and 9B (256K). "
                 "`codemitra models --all` lists them",
                 style="m.faint",
             ))

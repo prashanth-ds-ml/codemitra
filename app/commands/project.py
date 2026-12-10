@@ -90,7 +90,7 @@ def _print_phase0_models(cwd: str | None = None, show_all: bool = False) -> None
     if not show_all:
         hidden = len(config.get_local_model_inventory(include_incompatible=True)) - len(inventory)
         if hidden:
-            M.console.print(f"[dim]{hidden} more installed model(s) cannot run CodeMitra; `codemitra models --all` shows why.[/dim]")
+            M.console.print(f"[m.dim]{hidden} more installed model(s) cannot run CodeMitra; `codemitra models --all` shows why.[/m.dim]")
 
 
 def cmd_status(cwd: str | None = typer.Option(None, "--cwd", help="Start path for project root detection."),

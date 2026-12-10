@@ -219,7 +219,7 @@ def _cmd_commit(workspace: str, llm, message: str | None = None, *, staged: bool
         if choice == "yes":
             message = suggested
         elif choice == "edit":
-            message = M.console.input("[dim]Enter custom message: [/dim]").strip()
+            message = M.console.input("[m.dim]Enter custom message: [/m.dim]").strip()
             if not message:
                 return "Commit cancelled: empty message."
         else:
