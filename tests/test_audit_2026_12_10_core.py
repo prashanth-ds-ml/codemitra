@@ -47,3 +47,22 @@ def test_plan_restores_the_chat_test_command_after_a_crash(tmp_path, monkeypatch
     with pytest.raises(KeyboardInterrupt):
         P.run_plan(PLAN_ONE, ws, object(), full_test_command="python -m pytest -q tests", git=False)
     assert ws.test_command == "python -m pytest -q"
+
+
+# ── #5: the one-call reply keeps its answer in the history also when the claim note is added ──────────────────────
+
+def test_reply_keeps_the_answer_when_the_claim_note_follows(tmp_path):
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+
+    from app.core import chat as C
+    from tests.test_chat_core import Model, fake_hooks
+
+    s = C.ChatSession(workspace=tmp_path, llm=Model(), hooks=fake_hooks()[0])
+    messages = [SystemMessage(content="sys"), HumanMessage(content="what is LoRA?")]
+    s.reply(messages, "general", Model(AIMessage(content="I fixed the bug in utils.py.")))
+    kinds = [type(m).__name__ for m in messages]
+    assert kinds[:3] == ["SystemMessage", "HumanMessage", "AIMessage"]
+    assert messages[2].content == "I fixed the bug in utils.py."
+    assert kinds == ["SystemMessage", "HumanMessage", "AIMessage", "HumanMessage"]  # E-126: the note after it
+    assert messages[3].content.startswith("[CodeMitra: your last answer said")
+    assert all(not (isinstance(m, SystemMessage) and m.content != "sys") for m in messages)  # no instruction kept

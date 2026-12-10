@@ -1273,8 +1273,12 @@ class ChatSession:
             res = self.turn(call, max_steps=1)
         finally:
             self.llm, self.allowed_tools, self.request_kind, self.path, self.thinking = saved
-        if len(call) > len(messages) + 1 and isinstance(call[-1], AIMessage):
-            messages.append(call[-1])  # the history keeps your message and the answer, not the instruction
+        tail = call[len(messages) + 1:]  # after your message: the answer, then maybe the claim note (E-126)
+        answers = [i for i, m in enumerate(tail) if isinstance(m, AIMessage)]
+        if answers:  # the history keeps your message and the answer, not the instruction (audit #5: also with a note)
+            messages.append(tail[answers[-1]])
+            messages.extend(m for m in tail[answers[-1] + 1:]
+                            if isinstance(m, HumanMessage) and m.content.startswith(CLAIM_NOTE[:30]))
         return res
 
     def phased(self, messages: list, notes: str = "", talk_llm=None, talk_ctx: int = 0) -> TurnResult:
