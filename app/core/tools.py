@@ -168,14 +168,16 @@ def write_exact(path: Path, text: str) -> None:
 def _commit(ws: Workspace, full: Path, new_text: str) -> None:
     """Write a file after the approval hook, recording an undo entry."""
     rel = ws.rel(full)
-    old = read_exact(full) if full.exists() else None  # E-254: the line endings as they are, for /undo
+    raw = read_exact(full) if full.exists() else None  # E-254: the line endings as they are, for /undo
+    old = raw.replace("\r\n", "\n") if raw is not None else None  # the text diffs and evidence compare
     if callable(ws.before_write):
         ws.before_write(rel, old, new_text)
     full.parent.mkdir(parents=True, exist_ok=True)
     full.write_text(new_text, encoding="utf-8")
     if ws.journal is not None:
         ws.journal.append({"kind": "create_file", "path": str(full), "existed": old is not None,
-                           "before": old, "after": new_text})
+                           "before": old, "after": new_text,
+                           **({"before_raw": raw} if raw is not None and raw != old else {})})
     ws.seen[rel] = full.stat().st_mtime
     ws.changed.add(rel)
 
@@ -757,7 +759,7 @@ def rollback(entries: list[dict]) -> int:
             if shell_backup.restore(e):  # D-104 B4: a command's change: the exact old bytes
                 pass
             elif e.get("existed"):
-                write_exact(p, e.get("before") or "")
+                write_exact(p, e.get("before_raw") or e.get("before") or "")
             elif p.exists():
                 p.unlink()
             n += 1

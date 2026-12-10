@@ -3,13 +3,14 @@
 Current state only; the history of this file is at the end of [PROGRESS_LOG.md](PROGRESS_LOG.md). The plan is
 [ROADMAP.md](ROADMAP.md), "Final plan (D-104)"; the release list is [RELEASE.md](RELEASE.md).
 
-**2026-12-10: the full audit ([AUDIT_2026-12-10.md](AUDIT_2026-12-10.md)), batches 1-5 in progress.** Batch 1
-(broken + security: E-227..E-235, CI green again after E-227), Batch 2 (terminal: E-236..E-247 and polish), Batch 4
-(docs: this file, the archive, CLAUDE.md) are committed on main; Batch 3 (records) and Batch 5 (dead code) follow.
-E-225 (a Kaggle run stuck in the queue blocked every start) is fixed and shipped.
-**Not pushed, not shipped:** everything after 9bdafa1 (codemitra-stable is at 9bdafa1). Push on the user's word;
-ship with CodeMitra closed.
-**Next:** finish batches 3 and 5, the full suite in batches, then the release check (RELEASE.md).
+**2026-12-10: the full audit is done ([AUDIT_2026-12-10.md](archive/AUDIT_2026-12-10.md)), all five batches.**
+42 fixes with tests (E-226..E-267): CI green again (E-227), secrets never printed or passed on, a faster start
+(no `ollama list` subprocess, Kaggle check 8 s at most), Kaggle in the chat follows a run after ctrl+c, keys and menus
+fixed, one claim rule set, empty replies are errors, ~1,300 lines of dead code removed, docs archived and trimmed.
+Full suite in batches: 1,948 tests, all pass after the last three fixes (the saved notebook, the start check's error,
+the undo journal's raw text). One helper agent did Batch 3's core items.
+**Next:** your live checks (USER_TESTS, "The audit of 2026-12-10"); the items the audit left on purpose are listed at
+the top of the archived audit.
 
 ## Open
 - E-226 part 2: a recalled claim is now "recalled" (shown faint, not false); watch live use.

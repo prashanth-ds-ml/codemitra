@@ -28,6 +28,10 @@ ones are [STATUS](../STATUS.md), [ROADMAP](../ROADMAP.md) and the repo's CLAUDE.
 - [TASK_CATALOG.md](TASK_CATALOG.md)
 - [EXPERIMENTS.md](EXPERIMENTS.md)
 
+## Audits
+
+- [AUDIT_2026-12-10.md](AUDIT_2026-12-10.md)
+
 ## Research notes
 
 - [HARNESS_RESEARCH.md](HARNESS_RESEARCH.md)

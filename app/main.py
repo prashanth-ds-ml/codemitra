@@ -1512,10 +1512,17 @@ def _chat():
         # E-242: two Kaggle API calls (60 s timeout each) held the first prompt up to 2 minutes; wait a few seconds
         import threading as _th
         _box: dict = {}
-        _check = _th.Thread(target=lambda: _box.update(r=kaggle_mod.readiness()), daemon=True,
-                            name="codemitra-kaggle-check")
+
+        def _readiness() -> None:
+            try:
+                _box["r"] = kaggle_mod.readiness()
+            except Exception as exc:  # noqa: BLE001 - raised below, on this thread (E-211 handles it)
+                _box["error"] = exc
+        _check = _th.Thread(target=_readiness, daemon=True, name="codemitra-kaggle-check")
         _check.start()
         _check.join(KAGGLE_START_CHECK_S)
+        if "error" in _box:
+            raise _box["error"]
         if "r" not in _box:
             if use == "now":
                 _start_kaggle_background()  # the start checks again and says what is wrong

@@ -23,6 +23,12 @@ materially. Details live in [PROGRESS_LOG.md](PROGRESS_LOG.md) and [EVALS.md](EV
 
 ## Sprint log
 
+### 2026-12-10 · a full audit, then all five batches (E-226..E-267)
+- **Trigger:** "do a proper audit across all the docs and code, each and every file; I think we can polish the terminal", then "plan and complete all the batches with proper tests and use 1 helper agent".
+- **What worked:** five read-only reviewers split the repo; their ~230 findings were checked against the code before anything changed, and grouped by risk (broken and security first, then the terminal, the records, the docs, dead code). Each fix got a test that fails without it. One helper agent took the self-contained `app/core` items (13 fixes, 8 commits) in its own worktree while I did the terminal and the docs, and its branch merged with no conflict.
+- **What did not:** CI had been red since the 8 Dec pushes and nobody looked (now a rule: check CI after every push). The first helper stopped on a rate limit with work uncommitted. Unifying the claim rules changed a turn's flow, not only a verdict (the finish gate now also catches "Fixed" after failing tests); one test had to be rewritten to the new, stricter behaviour. A test command without file names ran the whole suite on this low-RAM machine and looked like a hang.
+- **Built:** 42 fixes with tests, about 1,300 lines of dead code removed, STATUS from 559 lines to 38, 15 finished or parked docs archived with their links fixed.
+
 ### 2026-12-09 · main.py split by a script, and the reference items recounted (D-104 D2, D-105)
 - **Trigger:** "go ahead with D2 and the two small fixes", "check the implementation of ideas we adopted from references", then "plan to complete the Qwen Code partly built ones if they are useful".
 - **What worked:** a small AST script moved each command group out of `main.py` and wrote every name `main` still owns as `M.name`, so the tests' patches on `app.main` kept working; only 24 patches had to point at the new modules. Four steps, each checked by the 614 tests that touch `main`, none failed. A read-only audit recounted the 54 reference items: 43 built, up from 21.

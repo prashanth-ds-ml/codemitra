@@ -234,7 +234,7 @@ def undo_last_change_set(workspace: str) -> str:
                     pass
                 elif entry.get("existed"):
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    write_exact(target, entry.get("before") or "")
+                    write_exact(target, entry.get("before_raw") or entry.get("before") or "")
                 elif target.exists():
                     target.unlink()
             elif kind == "delete_file":
