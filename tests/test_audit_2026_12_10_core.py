@@ -90,3 +90,14 @@ def test_share_uses_the_scrub_list():
     clean = share.scrubber(user="nobody", home="/no/such/home")
     for k in KEYS:
         assert k not in clean(f"x {k} y"), k
+
+
+# ── #8: the Kaggle URL (token in its path) never reaches a command the model runs ───────────────────────────────
+
+def test_child_env_drops_an_ollama_host_with_a_token_path():
+    from app.core import scrub
+
+    env = scrub.child_env({"OLLAMA_HOST": "https://x.trycloudflare.com/s3cr3tT0ken", "PATH": "p"})
+    assert "OLLAMA_HOST" not in env and env["PATH"] == "p"
+    for plain in ("http://127.0.0.1:11434", "127.0.0.1:11434", "http://localhost:11434/"):
+        assert scrub.child_env({"OLLAMA_HOST": plain})["OLLAMA_HOST"] == plain
