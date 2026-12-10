@@ -51,6 +51,19 @@ _START_NOTES: list[str] = []  # notes from before the chat's screen is drawn (mi
 KAGGLE_START_CHECK_S = 8.0  # E-242: the start's Kaggle check waits this long, then the chat opens
 
 
+def _edit_answer(choice: str | None, ask_why) -> str:
+    """The write approval's answer: "yes", "all" or "no: <why>". E-243: Esc (None) is a plain no; only the
+    "No, and tell CodeMitra why" option asks why."""
+    if choice in ("yes", "all"):
+        return choice
+    if choice != "no":
+        return "no: "
+    try:
+        return f"no: {str(ask_why()).strip()}"
+    except (EOFError, KeyboardInterrupt):
+        return "no: "
+
+
 def _say(markdown_text: str) -> None:
     """CodeMitra's reply to a command: plain markdown in the Phosphor theme, no box (D-031)."""
     console.print()
@@ -1115,13 +1128,7 @@ def _chat():
         verb = "Create this file" if old is None else "Apply this edit"
         choice = ui.menu.choose(console, f"{verb}?", [("yes", "Yes"), ("all", "Yes to all for this request"),
                                                      ("no", "No, and tell CodeMitra why")], default="yes")
-        if choice in ("yes", "all"):
-            return choice
-        try:
-            reason = console.input("[m.accent]  why? [/m.accent]").strip()
-        except (EOFError, KeyboardInterrupt):
-            reason = ""
-        return f"no: {reason}"
+        return _edit_answer(choice, lambda: console.input("[m.accent]  why? [/m.accent]"))
 
     def _chat_working(label):
         return console.status(f"[m.dim]{label}…[/m.dim]", spinner="dots", spinner_style="m.accent")
@@ -2067,7 +2074,9 @@ def _chat():
 
             if cmd in ("/clear", "clear", "/reset"):
                 messages = [SystemMessage(content=system_prompt)]
-                console.print("[dim]Session reset.[/dim]")
+                sess_in = sess_out = 0  # E-245: the status line kept "ctx 85%" after /clear
+                ctx_used = 0
+                console.print(Text("  Conversation cleared (saved files are kept).", style="m.dim"))
                 continue
 
             if cmd in ("/init", "codemitra init"):
@@ -2304,9 +2313,11 @@ def _chat():
 
             if cmd.startswith("/commit"):
                 rest = user_input.strip()[7:].strip()
-                generate = "--generate" in rest or "-g" in rest
+                # E-244: whole words only; "/commit fix log-gen" turned on --generate (it contains "-g")
+                words = rest.split()
+                generate = any(w in ("--generate", "-g") for w in words)
                 if generate:
-                    rest = rest.replace("--generate", "").replace("-g", "").strip()
+                    rest = " ".join(w for w in words if w not in ("--generate", "-g"))
                 message = rest if rest and not generate else None
                 ai_reply = _cmd_commit(cfg["workspace"], local_llm, message=message, staged=True, generate=generate)
                 _say(ai_reply)

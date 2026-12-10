@@ -30,3 +30,14 @@ def test_ctrl_c_in_a_slash_command_keeps_the_chat(harness, monkeypatch, capsys):
     Inputs.script = ["/free", "exit"]
     main._chat()
     assert calls and "Interrupted." in " ".join(capsys.readouterr().out.split())
+
+
+def test_esc_on_the_write_approval_is_a_plain_no():
+    """E-243: Esc on "Apply this edit?" asked "why?" as if the user had picked "No, and tell why"."""
+    from app import main
+
+    def never():
+        raise AssertionError("asked why")
+    assert main._edit_answer(None, never) == "no: "
+    assert main._edit_answer("no", lambda: " use a dataclass ") == "no: use a dataclass"
+    assert main._edit_answer("all", never) == "all"

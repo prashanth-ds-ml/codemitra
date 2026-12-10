@@ -87,3 +87,19 @@ def test_a_slow_kaggle_check_does_not_hold_the_first_prompt(harness, monkeypatch
     gate.set()
     assert time.monotonic() - t0 < 15
     assert "did not answer in 0 s" in " ".join(capsys.readouterr().out.split())
+
+
+def test_commit_flag_is_a_whole_word(harness, monkeypatch):  # noqa: F811
+    """E-244: "/commit fix log-gen" turned on --generate (substring "-g") and dropped the message."""
+    seen = []
+    monkeypatch.setattr(main, "_cmd_commit", lambda ws, llm, **kw: seen.append(kw) or "ok")
+    Inputs.script = ["/commit fix log-gen", "/commit -g", "exit"]
+    main._chat()
+    assert seen[0]["message"] == "fix log-gen" and not seen[0]["generate"]
+    assert seen[1]["generate"] and seen[1]["message"] is None
+
+
+def test_clear_says_what_it_did(harness, capsys):  # noqa: F811
+    Inputs.script = ["/clear", "exit"]
+    main._chat()
+    assert "Conversation cleared" in capsys.readouterr().out
