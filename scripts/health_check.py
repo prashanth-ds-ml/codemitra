@@ -104,11 +104,9 @@ def step_reinstall():
     uv = shutil.which("uv")
     if not uv:
         return False, "uv not found on PATH"
-    open_sessions = mitra_sessions_open()
-    if open_sessions:
-        return True, f"skipped: {open_sessions} mitra session(s) open; close them, then rerun to reinstall"
-    code, out = run([uv, "tool", "install", "--editable", str(ROOT), "--python", "3.12", "--reinstall"], timeout=600)
-    return code == 0, last_line(out) or "installed"
+    # E-233: the daily `codemitra` is the editable install of codemitra-stable; installing from this (dev) folder
+    # would point it at unshipped code. Shipping is a fast-forward merge in codemitra-stable (ROADMAP E1).
+    return True, "skipped: the daily tool is installed from codemitra-stable; ship with `git merge --ff-only` there"
 
 
 def step_lint():
@@ -202,7 +200,7 @@ def step_self_improve():
             return False, f"codemitra report --json gave no JSON (exit {code}): {last_line(out)}"
     # grading runs in the installed tool's Python, not this venv (E-035)
     code, tool_dir = run(["uv", "tool", "dir"], cwd=ROOT, timeout=60)
-    tool_root = Path(tool_dir.strip().splitlines()[-1]) / "mitra" if code == 0 else None
+    tool_root = Path(tool_dir.strip().splitlines()[-1]) / "codemitra" if code == 0 else None  # E-233: renamed
     tool_py = next((p for p in (tool_root / "Scripts" / "python.exe", tool_root / "bin" / "python")
                     if tool_root and p.is_file()), None)
     if not tool_py:

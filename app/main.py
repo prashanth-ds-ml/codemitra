@@ -182,7 +182,8 @@ def _print_phase0_status(cwd: str | None = None) -> None:
     table.add_row("Rules file", "present" if paths["rules"].exists() else "missing")
     table.add_row("Active model", active_model)
     table.add_row("Ollama", ollama_message if ollama_ok else f"[m.err]{ollama_message}[/m.err]")
-    table.add_row("Local endpoint", cfg.get("ollama_local_base_url", "http://localhost:11434"))
+    from app import remote as _remote  # E-228: a Kaggle remote's URL carries its token
+    table.add_row("Local endpoint", _remote.shown(cfg.get("ollama_local_base_url", "http://localhost:11434")))
     console.print(table)
 
 
@@ -1989,624 +1990,628 @@ def _chat():
         if not user_input.strip():
             continue
 
-        if _is_bang_command(user_input):
-            bang_command = _extract_bang_command(user_input)
-            _set_current_task(f"Running {bang_command}")
-            _cmd_run(bang_command, folded=ui_state.folded)
-            continue
-
-        if try_running is not None and not user_input.strip().startswith("/"):
-            from app.core import try_app as _late_mod
-            _late = _late_mod.new_traceback(try_running)
-            if _late:  # E-219: an error the running app printed after /try returned (a click in a GUI, a request)
-                console.print(Text(f"  ⚠ `{try_running.label}` printed an error since it started:", style="m.info"))
-                console.print(Text("\n".join(_late.splitlines()[-12:]), style="m.faint"))
-                if session_mode != "auto" and ui.menu.choose(
-                        console, "Fix it with the debug flow? (your message is the bug report)",
-                        [("yes", "Yes: reproduce it as a test, fix, run the tests"), ("no", "No: just answer my message")],
-                        default="yes") == "yes":
-                    _report = f"{user_input}\n\nRunning `{try_running.label}`, it printed:\n{_late}"
-                    if _debug_first(_report):
-                        continue
-                    user_input = _report  # the flow does not fit: the normal turn sees the error too
-
-        # ── Slash commands ────────────────────────────────────────────────────
-        user_input = _strip_sentence_dot(user_input)
-        _git_cmd = intent_mod.quick_command(user_input)
-        if _git_cmd:  # D-099 / D-100: "push it to github", "undo that", "run it": one command, done by code
-            console.print(Text(f"  → {_git_cmd}", style="m.faint"))
-            user_input = _git_cmd
-        cmd = user_input.strip().lower()
-        force_kind = ""  # D-065 P3: /plan <task> plans first, /do <task> skips planning
-        if cmd.startswith("/plan ") and not cmd.startswith(("/plan template", "/plan check", "/plan help")):
-            force_kind, user_input = "big", user_input.strip()[len("/plan "):].strip()
-            cmd = user_input.lower()
-        elif cmd.startswith("/do "):
-            force_kind, user_input = "small", user_input.strip()[len("/do "):].strip()
-            cmd = user_input.lower()
-
-        if cmd in ("/help", "help"):
-            _print_help()
-            continue
-
-        if cmd in ("/clear", "clear", "/reset"):
-            messages = [SystemMessage(content=system_prompt)]
-            console.print("[dim]Session reset.[/dim]")
-            continue
-
-        if cmd in ("/init", "codemitra init"):
-            _run_init()
-            continue
-
-        if cmd.startswith("/skills"):
-            ai_reply = _build_skills_reply(available_skills, user_input, workspace=cfg["workspace"])
-            if ai_reply.startswith("✓"):  # added or removed: use_skill sees it now, the short list at the next start
-                available_skills[:] = skills_registry.discover(cfg["workspace"], cfg.get("skill_dirs"))
-                ai_reply += " The short list in CodeMitra's instructions updates at the next start."
-            _say(ai_reply)
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd in ("/good", "/bad") or cmd.startswith(("/good ", "/bad ")):  # your verdict on the last turn (A4)
-            verdict = "good" if cmd.startswith("/good") else "bad"
-            note = user_input.strip()[len("/" + verdict):].strip()
-            console.print(Text("  " + chat.feedback(verdict, note), style="m.tool"))
-            continue
-
-        if cmd.startswith("/context "):  # /context 128k|256k|auto: speed vs room, kept per model (E-046)
-            if cfg.get("num_ctx"):
-                _say(f"`num_ctx = {cfg['num_ctx']}` is set in codemitra.toml; change it there (it wins over /context).")
+        try:  # E-235: Ctrl+C in `! cmd` or a slash command stops that command, not CodeMitra
+            if _is_bang_command(user_input):
+                bang_command = _extract_bang_command(user_input)
+                _set_current_task(f"Running {bang_command}")
+                _cmd_run(bang_command, folded=ui_state.folded)
                 continue
-            new_ctx, err = roles_mod.choose_context(model, user_input.strip()[len("/context "):], cfg)
-            if err:
-                _say(err)
-                continue
-            num_ctx = new_ctx
-            auto_compact_threshold = config.compact_threshold(cfg, num_ctx)
-            local_llm = get_local_llm(model, temperature, base_url=cfg.get("ollama_local_base_url"), num_ctx=num_ctx,
-                                      num_gpu=num_gpu, reasoning=thinking_setting(cfg.get("thinking")))
-            review_llm = codegen_llm = local_llm
-            chat.llm, chat.num_ctx = local_llm, num_ctx
-            console.print(Text(f"  context: {num_ctx // 1024}K for {model} (kept for next time) · compacts at "
-                               f"{auto_compact_threshold:,} tokens · Ollama reloads the model on the next message",
-                               style="m.tool"))
-            _print_memory_fit(model, num_ctx, cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434")
-            continue
 
-        if cmd == "/context":
-            ai_reply = _build_context_reply(ctx_used, auto_compact_threshold, num_ctx)
-            _say(ai_reply)
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd == "/status":
-            ai_reply = _build_status_reply(
-                cfg["workspace"],
-                model,
-                codegen_model,
-                cloud_codegen_enabled=bool(cloud_api_key),
-                session_mode=session_mode,
-                show_reasoning=show_reasoning,
-                total_tokens=ctx_used,
-                auto_compact_threshold=auto_compact_threshold,
-                num_ctx=num_ctx,
-            )
-            _say(ai_reply)
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd == "/mcp" or cmd.startswith("/mcp "):
-            ai_reply = _build_mcp_reply(cfg["workspace"], cfg, user_input.strip()[len("/mcp"):].strip())
-            _say(ai_reply)
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd.startswith("/test"):
-            target = user_input.strip()[5:].strip() or (  # D-100: in a folder of projects, the one you work on
-                f"python -m pytest -q {chat.focus}" if chat.focus and chat._projects() else "pytest")
-            ai_reply = _cmd_test(target, cfg["workspace"])
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd.startswith("/logs"):
-            ai_reply = _cmd_logs(user_input, cfg["workspace"])
-            _say(ai_reply)
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd == "/mode" or cmd.startswith("/mode "):  # not /model (E-047)
-            requested = user_input.strip()[5:].strip()
-            if not requested:
-                ai_reply = _build_mode_reply(session_mode)
-            else:
-                normalized = _normalize_session_mode(requested)
-                if not _is_known_mode(requested):
-                    ai_reply = f"Unknown mode: `{requested}`. Modes: `ask`, `auto-edit`, `plan` (shift+tab cycles them)."
-                else:
-                    session_mode = normalized
-                    _apply_session_mode(cfg, session_mode)
-                    ai_reply = _build_mode_reply(session_mode)
-            _say(ai_reply)
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd == "/think" or cmd.startswith("/think "):
-            requested = user_input.strip()[len("/think"):].strip().lower()
-            if not requested:
-                ai_reply = _build_reasoning_reply(show_reasoning)
-            elif requested in {"on", "show", "true"}:
-                show_reasoning = True
-                ai_reply = _build_reasoning_reply(show_reasoning)
-            elif requested in {"off", "hide", "false"}:
-                show_reasoning = False
-                ai_reply = _build_reasoning_reply(show_reasoning)
-            else:
-                ai_reply = "Usage: `/think on` or `/think off`."
-            _say(ai_reply)
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd == "/role" or cmd == "/model roles":  # which model and tools each role uses
-            lines = ["| role | model | context | from | tools | thinking |", "|---|---|---|---|---|---|"]
-            have = roles_mod.installed()
-            for rn in roles_mod.ROLES:
-                r = roles_mod.route(rn, cfg, have)
-                mark = " ◀ now" if rn == chat.role else ""
-                lines.append(f"| {rn}{mark} | `{r['model']}` | {r['num_ctx'] // 1024}K | {r['source']} | "
-                             f"{'all' if r['tools'] is None else len(r['tools'])} | "
-                             f"{r['thinking'] or 'as set'} |")
-            lines.append("\n`/role <name>` switches role (model, tools, thinking at once) · `/model role <role> <model|default>` "
-                         "sets a role's model · `/model use <model>` switches the chat model now")
-            _say("\n".join(lines))
-            continue
-
-        if cmd.startswith("/role "):
-            role_name = cmd.split(maxsplit=1)[1].strip()
-            if role_name not in roles_mod.ROLES:
-                _say(f"Unknown role `{role_name}`. Roles: {', '.join(roles_mod.ROLES)}.")
-                continue
-            _apply_role(role_name)
-            continue
-
-        if cmd.startswith("/model role "):
-            parts = user_input.strip().split()
-            if len(parts) < 4 or parts[2].lower() not in roles_mod.ROLES:
-                _say(f"Usage: `/model role <role> <model|default>`. Roles: {', '.join(roles_mod.ROLES)}.")
-                continue
-            role_name, target = parts[2].lower(), parts[3]
-            if target != "default" and target not in roles_mod.installed():
-                _say(f"`{target}` is not one of CodeMitra's installed models. `/model list` shows them.")
-                continue
-            roles_mod.save_choice(role_name, target)
-            console.print(Text(f"  {role_name} → {target} (kept for next time)", style="m.tool"))
-            if role_name == chat.role:
-                _apply_role(role_name)
-            continue
-
-        if cmd.startswith(("/model use ", "/model switch ", "/model set ")):  # live, no restart (was: restart)
-            target = user_input.strip().split(maxsplit=2)[2].strip()
-            if target not in roles_mod.installed():
-                _say(f"`{target}` is not one of CodeMitra's installed models. `/model list` shows them.")
-                continue
-            roles_mod.use_for_chat(target)  # beats codemitra.toml local_model and an older chat choice (E-054)
-            toml_chat = (cfg.get("roles") or {}).get("chat") if isinstance(cfg.get("roles"), dict) else None
-            if toml_chat and toml_chat != target:
-                _say(f"codemitra.toml sets `[roles] chat = \"{toml_chat}\"`, which wins over `/model use`: change it there.")
-            _apply_role("chat")
-            continue
-
-        if cmd.startswith("/model"):
-            ai_reply = _handle_model_command(
-                user_input,
-                model,
-                codegen_model,
-                cloud_codegen_enabled=bool(cloud_api_key),
-            )
-            _say(ai_reply)
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd == "/resume":
-            _set_current_task("Resuming session")
-            _print_progress_message("Resuming the current session", "Loading the saved session summary, plan, and recent activity.")
-            ai_reply = _cmd_resume(cfg["workspace"])
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd == "/diff":
-            ai_reply = _build_diff_reply(cfg["workspace"])
-            _say(ai_reply)
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd.startswith("/review"):
-            review_target = _parse_review_target(user_input)
-            detail = "Checking the staged git diff and status." if review_target == "staged" else "Checking the current git diff or last CodeMitra change set."
-            _print_progress_message("Reviewing current changes", detail)
-            ai_reply = _cmd_review(cfg["workspace"], review_llm, target=review_target)
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd == "/copy":  # D-068 step 1: the last answer (a drafted mail) to the clipboard
-            from app.ui import clipboard
-            if not last_answer:
-                _say("Nothing to copy yet.")
-            elif clipboard.copy(last_answer):
-                chat.signal("copy")
-                console.print(Text(f"  ✓ copied the last answer ({len(last_answer.splitlines())} lines)",
-                                   style="m.tool"))
-            else:
-                _say("Could not reach the clipboard on this system.")
-            continue
-
-        if cmd in ("/undo", "/undo all"):
-            if cmd == "/undo all":
-                entries = [e for journal in session_changes for e in journal]
-                if entries:
-                    memory.record_last_change_set(cfg["workspace"], {"entries": entries})
-                session_changes.clear()
-            elif session_changes:
-                session_changes.pop()
-            chat.signal("undo", all=cmd == "/undo all")  # D-068: you took CodeMitra's change back
-            ai_reply = filesystem.undo_last_change_set(cfg["workspace"])
-            _say(ai_reply)
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd.startswith("/commit"):
-            rest = user_input.strip()[7:].strip()
-            generate = "--generate" in rest or "-g" in rest
-            if generate:
-                rest = rest.replace("--generate", "").replace("-g", "").strip()
-            message = rest if rest and not generate else None
-            ai_reply = _cmd_commit(cfg["workspace"], local_llm, message=message, staged=True, generate=generate)
-            _say(ai_reply)
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd == "/try":  # D-100: start the app, watch it, say what happened; an error can go to the debug flow
-            from langchain_core.messages import AIMessage as _AIMessage
-
-            from app.core import try_app as try_mod
-            _root = pathlib.Path(cfg["workspace"])
-            _focus = chat.focus if chat.focus and chat._projects() else ""
-            _starts = try_mod.entries(_root / _focus)
-            if not _starts:
-                _say("I can't tell how this project starts (no main.py, app.py, a script with a `__main__` block, "
-                     "package.json script or index.html" + (f" in `{_focus}`" if _focus else "") + "). Run it "
-                     "yourself with `! <command>`, e.g. `! python my_app.py`.")
-                continue
-            _start = _starts[0]
-            _key = str(_root / _focus)
-            if _key in try_choice:  # E-218: the way you picked last time in this session
-                _start = next((s for s in _starts if s.label == try_choice[_key]), _start)
-            elif len(_starts) > 1 and session_mode != "auto":
-                _pick = ui.menu.choose(console, "This project starts more than one way. Which one?",
-                                       [(s.label, s.label) for s in _starts[:6]], default=_starts[0].label)
-                _start = next((s for s in _starts if s.label == _pick), _start)
-                try_choice[_key] = _start.label
-            console.print(Text(f"  ▶ {_start.label}" + (f"  (in {_focus})" if _focus else ""), style="m.tool"))
-            _w = try_mod.watch(_start, _root / _focus,
-                               _root / ".codemitra" / "runs" / f"app-{time.strftime('%Y%m%d-%H%M%S')}.log")
-            ai_reply = _w.text + (f"\n```\n{_w.output}\n```" if _w.output else "")
-            try_running = try_mod.follow(_w, _start.label)
-            _page = None
-            if _w.url and not _w.traceback:  # E-220: a web page: what a person would see go wrong
-                from app.core import page_check as page_mod
-                console.print(Text(f"  ◌ checking the page in a headless browser: {_w.url}", style="m.faint"))
-                _page = page_mod.run(_w.url, _root / ".codemitra" / "runs" / f"page-{time.strftime('%Y%m%d-%H%M%S')}.png")
-                ai_reply += "\n\n" + _page.text()
-                if try_running is not None:  # loading the page can make the server fail (a 500 with a traceback)
-                    _w.traceback = try_mod.new_traceback(try_running)
-                    if _w.traceback:
-                        ai_reply += "\n\nThe server printed an error while the page loaded:\n```\n" + \
-                            "\n".join(_w.traceback.splitlines()[-12:]) + "\n```"
-            _say(ai_reply)
-            chat.note_request(user_input, "run", "try_app", _w.state,
-                              **({"page_ok": _page.ok, "page_errors": len(_page.errors) + len(_page.failed)}
-                                 if _page and not _page.skipped else {}))
-            messages.append(HumanMessage(content=user_input))
-            messages.append(_AIMessage(content=ai_reply))
-            if _w.traceback and session_mode != "auto" and ui.menu.choose(
-                    console, "It printed an error. Fix it with the debug flow?",
-                    [("yes", "Yes: reproduce it as a test, fix, run the tests"), ("no", "No")],
-                    default="yes") == "yes":
-                if not _debug_first(f"Running `{_start.label}` fails:\n{_w.traceback}"):
-                    _say("The debug flow does not fit this project: describe the error and I'll work on it.")
-            continue
-
-        if cmd in ("/push", "/pull") or cmd == "/github" or cmd.startswith("/github "):
-            ai_reply = _cmd_github(cfg["workspace"], user_input.strip(),
-                                   ask=lambda q: ui.menu.choose(console, q, [("yes", "Yes"), ("no", "No")],
-                                                                default="no") == "yes")
-            _say(ai_reply)
-            chat.note_request(user_input, "git", cmd.split()[0].lstrip("/"), "answered")
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            continue
-
-        if cmd.startswith("/fix"):
-            fix_command =_extract_fix_command(user_input, last_command=_LAST_SHELL_COMMAND)
-            ai_reply = _cmd_fix(fix_command or "", cfg["workspace"], codegen_llm)
-            _say(ai_reply)
-            memory.append_activity(cfg["workspace"], user_input, ai_reply)
-            memory.update_context(cfg["workspace"], user_input)
-            continue
-
-        if cmd == "/compact":
-            messages = _compact(
-                local_llm,
-                messages,
-                system_prompt,
-                workspace=cfg["workspace"],
-                reason="manual",
-                total_tokens=ctx_used,
-                rec=chat.rec,
-            )
-            sess_in = sess_out = 0
-            ctx_used = 0
-            continue
-
-        if cmd == "/report":
-            import webbrowser
-
-            from app.core import server as dash_server
-            if dash_server.running():  # the live page (codemitra dashboard) rebuilds itself on Refresh
-                console.print(Text(f"  dashboard: {dash_server.URL}", style="m.faint"))
-                webbrowser.open(dash_server.URL)
-                continue
-            out = _rebuild_dashboard()
-            if out:
-                webbrowser.open(out.as_uri())
-                console.print(Text("  tip: `codemitra dashboard` in another terminal serves it on localhost", style="m.faint"))
-            continue
-
-        if cmd == "/doctor":
-            from app.doctor import ollama_report
-            ollama_url = cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434"
-            from app import fit as fit_mod
-            ai_reply = "\n\n".join([
-                _build_resources_reply(),
-                "## Memory fit\n\n" + fit_mod.markdown(fit_mod.check(model, num_ctx, base_url=ollama_url)),
-                "## Run data\n\n- **Central store (never deleted, back it up yourself):** " + _store.size_text(),
-                "## Ollama\n\n" + ollama_report(model, num_ctx, base_url=ollama_url),
-                _build_permissions_reply(cfg, session_mode),
-                "## MCP\n\n" + mcp_registry.summarize(mcp_registry.discover(cfg["workspace"])),
-            ])
-            _say(ai_reply)
-            continue
-
-        if cmd == "/kaggle" or cmd.startswith("/kaggle "):  # Kaggle GPU from the chat, switched live (D-061)
-            from app import kaggle as kaggle_mod
-            from app import remote as remote_mod
-            sub = (user_input.strip().split() + ["status"])[1].lower()
-
-            def _walk() -> bool:  # I-34: the setup checklist, the first open step guided
-                import webbrowser
-                return kaggle_mod.guide(echo=lambda s: console.print(Text("  " + str(s), style="m.tool")),
-                                        ask=lambda q: console.input(f"[m.accent]{q}[/m.accent]"),
-                                        open_url=webbrowser.open)
-            try:
-                if sub == "start":
-                    console.print(Text("  starting a Kaggle GPU (4-8 min) · ctrl+c stops waiting, not the run",
-                                       style="m.dim"))
-                    try:
-                        kaggle_mod.start(model, 262_144,
-                                         echo=lambda s: console.print(Text(str(s), style="m.tool")))
-                    except kaggle_mod.NoInternet as exc:  # I-34: walk through the fix, then start again
-                        console.print(Text(f"  ✗ {exc}", style="m.err"))
-                        if not _walk():
+            if try_running is not None and not user_input.strip().startswith("/"):
+                from app.core import try_app as _late_mod
+                _late = _late_mod.new_traceback(try_running)
+                if _late:  # E-219: an error the running app printed after /try returned (a click in a GUI, a request)
+                    console.print(Text(f"  ⚠ `{try_running.label}` printed an error since it started:", style="m.info"))
+                    console.print(Text("\n".join(_late.splitlines()[-12:]), style="m.faint"))
+                    if session_mode != "auto" and ui.menu.choose(
+                            console, "Fix it with the debug flow? (your message is the bug report)",
+                            [("yes", "Yes: reproduce it as a test, fix, run the tests"), ("no", "No: just answer my message")],
+                            default="yes") == "yes":
+                        _report = f"{user_input}\n\nRunning `{try_running.label}`, it printed:\n{_late}"
+                        if _debug_first(_report):
                             continue
-                        kaggle_mod.start(model, 262_144,
-                                         echo=lambda s: console.print(Text(str(s), style="m.tool")))
-                    health.check()
-                    _want = backend_mod.route(session_mode, chat.role)
-                    if _want == backend_mod.REMOTE:
-                        _to_remote("Kaggle is ready")  # this chat now talks to Kaggle at its context
+                        user_input = _report  # the flow does not fit: the normal turn sees the error too
+
+            # ── Slash commands ────────────────────────────────────────────────────
+            user_input = _strip_sentence_dot(user_input)
+            _git_cmd = intent_mod.quick_command(user_input)
+            if _git_cmd:  # D-099 / D-100: "push it to github", "undo that", "run it": one command, done by code
+                console.print(Text(f"  → {_git_cmd}", style="m.faint"))
+                user_input = _git_cmd
+            cmd = user_input.strip().lower()
+            force_kind = ""  # D-065 P3: /plan <task> plans first, /do <task> skips planning
+            if cmd.startswith("/plan ") and not cmd.startswith(("/plan template", "/plan check", "/plan help")):
+                force_kind, user_input = "big", user_input.strip()[len("/plan "):].strip()
+                cmd = user_input.lower()
+            elif cmd.startswith("/do "):
+                force_kind, user_input = "small", user_input.strip()[len("/do "):].strip()
+                cmd = user_input.lower()
+
+            if cmd in ("/help", "help"):
+                _print_help()
+                continue
+
+            if cmd in ("/clear", "clear", "/reset"):
+                messages = [SystemMessage(content=system_prompt)]
+                console.print("[dim]Session reset.[/dim]")
+                continue
+
+            if cmd in ("/init", "codemitra init"):
+                _run_init()
+                continue
+
+            if cmd.startswith("/skills"):
+                ai_reply = _build_skills_reply(available_skills, user_input, workspace=cfg["workspace"])
+                if ai_reply.startswith("✓"):  # added or removed: use_skill sees it now, the short list at the next start
+                    available_skills[:] = skills_registry.discover(cfg["workspace"], cfg.get("skill_dirs"))
+                    ai_reply += " The short list in CodeMitra's instructions updates at the next start."
+                _say(ai_reply)
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd in ("/good", "/bad") or cmd.startswith(("/good ", "/bad ")):  # your verdict on the last turn (A4)
+                verdict = "good" if cmd.startswith("/good") else "bad"
+                note = user_input.strip()[len("/" + verdict):].strip()
+                console.print(Text("  " + chat.feedback(verdict, note), style="m.tool"))
+                continue
+
+            if cmd.startswith("/context "):  # /context 128k|256k|auto: speed vs room, kept per model (E-046)
+                if cfg.get("num_ctx"):
+                    _say(f"`num_ctx = {cfg['num_ctx']}` is set in codemitra.toml; change it there (it wins over /context).")
+                    continue
+                new_ctx, err = roles_mod.choose_context(model, user_input.strip()[len("/context "):], cfg)
+                if err:
+                    _say(err)
+                    continue
+                num_ctx = new_ctx
+                auto_compact_threshold = config.compact_threshold(cfg, num_ctx)
+                local_llm = get_local_llm(model, temperature, base_url=cfg.get("ollama_local_base_url"), num_ctx=num_ctx,
+                                          num_gpu=num_gpu, reasoning=thinking_setting(cfg.get("thinking")))
+                review_llm = codegen_llm = local_llm
+                chat.llm, chat.num_ctx = local_llm, num_ctx
+                console.print(Text(f"  context: {num_ctx // 1024}K for {model} (kept for next time) · compacts at "
+                                   f"{auto_compact_threshold:,} tokens · Ollama reloads the model on the next message",
+                                   style="m.tool"))
+                _print_memory_fit(model, num_ctx, cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434")
+                continue
+
+            if cmd == "/context":
+                ai_reply = _build_context_reply(ctx_used, auto_compact_threshold, num_ctx)
+                _say(ai_reply)
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd == "/status":
+                ai_reply = _build_status_reply(
+                    cfg["workspace"],
+                    model,
+                    codegen_model,
+                    cloud_codegen_enabled=bool(cloud_api_key),
+                    session_mode=session_mode,
+                    show_reasoning=show_reasoning,
+                    total_tokens=ctx_used,
+                    auto_compact_threshold=auto_compact_threshold,
+                    num_ctx=num_ctx,
+                )
+                _say(ai_reply)
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd == "/mcp" or cmd.startswith("/mcp "):
+                ai_reply = _build_mcp_reply(cfg["workspace"], cfg, user_input.strip()[len("/mcp"):].strip())
+                _say(ai_reply)
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd.startswith("/test"):
+                target = user_input.strip()[5:].strip() or (  # D-100: in a folder of projects, the one you work on
+                    f"python -m pytest -q {chat.focus}" if chat.focus and chat._projects() else "pytest")
+                ai_reply = _cmd_test(target, cfg["workspace"])
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd.startswith("/logs"):
+                ai_reply = _cmd_logs(user_input, cfg["workspace"])
+                _say(ai_reply)
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd == "/mode" or cmd.startswith("/mode "):  # not /model (E-047)
+                requested = user_input.strip()[5:].strip()
+                if not requested:
+                    ai_reply = _build_mode_reply(session_mode)
+                else:
+                    normalized = _normalize_session_mode(requested)
+                    if not _is_known_mode(requested):
+                        ai_reply = f"Unknown mode: `{requested}`. Modes: `ask`, `auto-edit`, `plan` (shift+tab cycles them)."
                     else:
-                        console.print(Text(f"  ☁ Kaggle is ready; {backend_mod.why(_want, session_mode, chat.role)}"
-                                           " until you leave it", style="m.tool"))
-                elif sub == "stop":
-                    kaggle_mod.stop(echo=lambda s: console.print(Text(str(s), style="m.tool")))
-                    health.check()
-                    if bsession.kind == backend_mod.REMOTE:
-                        _to_laptop("Kaggle stopped")  # back on this machine
-                elif sub == "use":  # D-064: when CodeMitra uses Kaggle
-                    value = (user_input.strip().split() + ["", "", ""])[2].lower()
-                    if value not in backend_mod.USE_VALUES:
-                        _say("`/kaggle use now` (start at every CodeMitra start) · `/kaggle use when-needed` (on your "
-                             "first write work) · `/kaggle use never` (this machine only)")
-                    else:
-                        backend_mod.save_prefs(kaggle_use=value, onboarded=True)
-                        console.print(Text(f"  ☁ Kaggle {backend_mod.USE_TEXT[value]}", style="m.tool"))
-                        if value == "now" and health.s.state not in ("up", "starting") and _has_kaggle_key():
-                            _start_kaggle_background()
-                elif sub == "setup":
-                    if _guide_setup():
+                        session_mode = normalized
+                        _apply_session_mode(cfg, session_mode)
+                        ai_reply = _build_mode_reply(session_mode)
+                _say(ai_reply)
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd == "/think" or cmd.startswith("/think "):
+                requested = user_input.strip()[len("/think"):].strip().lower()
+                if not requested:
+                    ai_reply = _build_reasoning_reply(show_reasoning)
+                elif requested in {"on", "show", "true"}:
+                    show_reasoning = True
+                    ai_reply = _build_reasoning_reply(show_reasoning)
+                elif requested in {"off", "hide", "false"}:
+                    show_reasoning = False
+                    ai_reply = _build_reasoning_reply(show_reasoning)
+                else:
+                    ai_reply = "Usage: `/think on` or `/think off`."
+                _say(ai_reply)
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd == "/role" or cmd == "/model roles":  # which model and tools each role uses
+                lines = ["| role | model | context | from | tools | thinking |", "|---|---|---|---|---|---|"]
+                have = roles_mod.installed()
+                for rn in roles_mod.ROLES:
+                    r = roles_mod.route(rn, cfg, have)
+                    mark = " ◀ now" if rn == chat.role else ""
+                    lines.append(f"| {rn}{mark} | `{r['model']}` | {r['num_ctx'] // 1024}K | {r['source']} | "
+                                 f"{'all' if r['tools'] is None else len(r['tools'])} | "
+                                 f"{r['thinking'] or 'as set'} |")
+                lines.append("\n`/role <name>` switches role (model, tools, thinking at once) · `/model role <role> <model|default>` "
+                             "sets a role's model · `/model use <model>` switches the chat model now")
+                _say("\n".join(lines))
+                continue
+
+            if cmd.startswith("/role "):
+                role_name = cmd.split(maxsplit=1)[1].strip()
+                if role_name not in roles_mod.ROLES:
+                    _say(f"Unknown role `{role_name}`. Roles: {', '.join(roles_mod.ROLES)}.")
+                    continue
+                _apply_role(role_name)
+                continue
+
+            if cmd.startswith("/model role "):
+                parts = user_input.strip().split()
+                if len(parts) < 4 or parts[2].lower() not in roles_mod.ROLES:
+                    _say(f"Usage: `/model role <role> <model|default>`. Roles: {', '.join(roles_mod.ROLES)}.")
+                    continue
+                role_name, target = parts[2].lower(), parts[3]
+                if target != "default" and target not in roles_mod.installed():
+                    _say(f"`{target}` is not one of CodeMitra's installed models. `/model list` shows them.")
+                    continue
+                roles_mod.save_choice(role_name, target)
+                console.print(Text(f"  {role_name} → {target} (kept for next time)", style="m.tool"))
+                if role_name == chat.role:
+                    _apply_role(role_name)
+                continue
+
+            if cmd.startswith(("/model use ", "/model switch ", "/model set ")):  # live, no restart (was: restart)
+                target = user_input.strip().split(maxsplit=2)[2].strip()
+                if target not in roles_mod.installed():
+                    _say(f"`{target}` is not one of CodeMitra's installed models. `/model list` shows them.")
+                    continue
+                roles_mod.use_for_chat(target)  # beats codemitra.toml local_model and an older chat choice (E-054)
+                toml_chat = (cfg.get("roles") or {}).get("chat") if isinstance(cfg.get("roles"), dict) else None
+                if toml_chat and toml_chat != target:
+                    _say(f"codemitra.toml sets `[roles] chat = \"{toml_chat}\"`, which wins over `/model use`: change it there.")
+                _apply_role("chat")
+                continue
+
+            if cmd.startswith("/model"):
+                ai_reply = _handle_model_command(
+                    user_input,
+                    model,
+                    codegen_model,
+                    cloud_codegen_enabled=bool(cloud_api_key),
+                )
+                _say(ai_reply)
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd == "/resume":
+                _set_current_task("Resuming session")
+                _print_progress_message("Resuming the current session", "Loading the saved session summary, plan, and recent activity.")
+                ai_reply = _cmd_resume(cfg["workspace"])
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd == "/diff":
+                ai_reply = _build_diff_reply(cfg["workspace"])
+                _say(ai_reply)
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd.startswith("/review"):
+                review_target = _parse_review_target(user_input)
+                detail = "Checking the staged git diff and status." if review_target == "staged" else "Checking the current git diff or last CodeMitra change set."
+                _print_progress_message("Reviewing current changes", detail)
+                ai_reply = _cmd_review(cfg["workspace"], review_llm, target=review_target)
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd == "/copy":  # D-068 step 1: the last answer (a drafted mail) to the clipboard
+                from app.ui import clipboard
+                if not last_answer:
+                    _say("Nothing to copy yet.")
+                elif clipboard.copy(last_answer):
+                    chat.signal("copy")
+                    console.print(Text(f"  ✓ copied the last answer ({len(last_answer.splitlines())} lines)",
+                                       style="m.tool"))
+                else:
+                    _say("Could not reach the clipboard on this system.")
+                continue
+
+            if cmd in ("/undo", "/undo all"):
+                if cmd == "/undo all":
+                    entries = [e for journal in session_changes for e in journal]
+                    if entries:
+                        memory.record_last_change_set(cfg["workspace"], {"entries": entries})
+                    session_changes.clear()
+                elif session_changes:
+                    session_changes.pop()
+                chat.signal("undo", all=cmd == "/undo all")  # D-068: you took CodeMitra's change back
+                ai_reply = filesystem.undo_last_change_set(cfg["workspace"])
+                _say(ai_reply)
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd.startswith("/commit"):
+                rest = user_input.strip()[7:].strip()
+                generate = "--generate" in rest or "-g" in rest
+                if generate:
+                    rest = rest.replace("--generate", "").replace("-g", "").strip()
+                message = rest if rest and not generate else None
+                ai_reply = _cmd_commit(cfg["workspace"], local_llm, message=message, staged=True, generate=generate)
+                _say(ai_reply)
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd == "/try":  # D-100: start the app, watch it, say what happened; an error can go to the debug flow
+                from langchain_core.messages import AIMessage as _AIMessage
+
+                from app.core import try_app as try_mod
+                _root = pathlib.Path(cfg["workspace"])
+                _focus = chat.focus if chat.focus and chat._projects() else ""
+                _starts = try_mod.entries(_root / _focus)
+                if not _starts:
+                    _say("I can't tell how this project starts (no main.py, app.py, a script with a `__main__` block, "
+                         "package.json script or index.html" + (f" in `{_focus}`" if _focus else "") + "). Run it "
+                         "yourself with `! <command>`, e.g. `! python my_app.py`.")
+                    continue
+                _start = _starts[0]
+                _key = str(_root / _focus)
+                if _key in try_choice:  # E-218: the way you picked last time in this session
+                    _start = next((s for s in _starts if s.label == try_choice[_key]), _start)
+                elif len(_starts) > 1 and session_mode != "auto":
+                    _pick = ui.menu.choose(console, "This project starts more than one way. Which one?",
+                                           [(s.label, s.label) for s in _starts[:6]], default=_starts[0].label)
+                    _start = next((s for s in _starts if s.label == _pick), _start)
+                    try_choice[_key] = _start.label
+                console.print(Text(f"  ▶ {_start.label}" + (f"  (in {_focus})" if _focus else ""), style="m.tool"))
+                _w = try_mod.watch(_start, _root / _focus,
+                                   _root / ".codemitra" / "runs" / f"app-{time.strftime('%Y%m%d-%H%M%S')}.log")
+                ai_reply = _w.text + (f"\n```\n{_w.output}\n```" if _w.output else "")
+                try_running = try_mod.follow(_w, _start.label)
+                _page = None
+                if _w.url and not _w.traceback:  # E-220: a web page: what a person would see go wrong
+                    from app.core import page_check as page_mod
+                    console.print(Text(f"  ◌ checking the page in a headless browser: {_w.url}", style="m.faint"))
+                    _page = page_mod.run(_w.url, _root / ".codemitra" / "runs" / f"page-{time.strftime('%Y%m%d-%H%M%S')}.png")
+                    ai_reply += "\n\n" + _page.text()
+                    if try_running is not None:  # loading the page can make the server fail (a 500 with a traceback)
+                        _w.traceback = try_mod.new_traceback(try_running)
+                        if _w.traceback:
+                            ai_reply += "\n\nThe server printed an error while the page loaded:\n```\n" + \
+                                "\n".join(_w.traceback.splitlines()[-12:]) + "\n```"
+                _say(ai_reply)
+                chat.note_request(user_input, "run", "try_app", _w.state,
+                                  **({"page_ok": _page.ok, "page_errors": len(_page.errors) + len(_page.failed)}
+                                     if _page and not _page.skipped else {}))
+                messages.append(HumanMessage(content=user_input))
+                messages.append(_AIMessage(content=ai_reply))
+                if _w.traceback and session_mode != "auto" and ui.menu.choose(
+                        console, "It printed an error. Fix it with the debug flow?",
+                        [("yes", "Yes: reproduce it as a test, fix, run the tests"), ("no", "No")],
+                        default="yes") == "yes":
+                    if not _debug_first(f"Running `{_start.label}` fails:\n{_w.traceback}"):
+                        _say("The debug flow does not fit this project: describe the error and I'll work on it.")
+                continue
+
+            if cmd in ("/push", "/pull") or cmd == "/github" or cmd.startswith("/github "):
+                ai_reply = _cmd_github(cfg["workspace"], user_input.strip(),
+                                       ask=lambda q: ui.menu.choose(console, q, [("yes", "Yes"), ("no", "No")],
+                                                                    default="no") == "yes")
+                _say(ai_reply)
+                chat.note_request(user_input, "git", cmd.split()[0].lstrip("/"), "answered")
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                continue
+
+            if cmd.startswith("/fix"):
+                fix_command =_extract_fix_command(user_input, last_command=_LAST_SHELL_COMMAND)
+                ai_reply = _cmd_fix(fix_command or "", cfg["workspace"], codegen_llm)
+                _say(ai_reply)
+                memory.append_activity(cfg["workspace"], user_input, ai_reply)
+                memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd == "/compact":
+                messages = _compact(
+                    local_llm,
+                    messages,
+                    system_prompt,
+                    workspace=cfg["workspace"],
+                    reason="manual",
+                    total_tokens=ctx_used,
+                    rec=chat.rec,
+                )
+                sess_in = sess_out = 0
+                ctx_used = 0
+                continue
+
+            if cmd == "/report":
+                import webbrowser
+
+                from app.core import server as dash_server
+                if dash_server.running():  # the live page (codemitra dashboard) rebuilds itself on Refresh
+                    console.print(Text(f"  dashboard: {dash_server.URL}", style="m.faint"))
+                    webbrowser.open(dash_server.URL)
+                    continue
+                out = _rebuild_dashboard()
+                if out:
+                    webbrowser.open(out.as_uri())
+                    console.print(Text("  tip: `codemitra dashboard` in another terminal serves it on localhost", style="m.faint"))
+                continue
+
+            if cmd == "/doctor":
+                from app.doctor import ollama_report
+                ollama_url = cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434"
+                from app import fit as fit_mod
+                ai_reply = "\n\n".join([
+                    _build_resources_reply(),
+                    "## Memory fit\n\n" + fit_mod.markdown(fit_mod.check(model, num_ctx, base_url=ollama_url)),
+                    "## Run data\n\n- **Central store (never deleted, back it up yourself):** " + _store.size_text(),
+                    "## Ollama\n\n" + ollama_report(model, num_ctx, base_url=ollama_url),
+                    _build_permissions_reply(cfg, session_mode),
+                    "## MCP\n\n" + mcp_registry.summarize(mcp_registry.discover(cfg["workspace"])),
+                ])
+                _say(ai_reply)
+                continue
+
+            if cmd == "/kaggle" or cmd.startswith("/kaggle "):  # Kaggle GPU from the chat, switched live (D-061)
+                from app import kaggle as kaggle_mod
+                from app import remote as remote_mod
+                sub = (user_input.strip().split() + ["status"])[1].lower()
+
+                def _walk() -> bool:  # I-34: the setup checklist, the first open step guided
+                    import webbrowser
+                    return kaggle_mod.guide(echo=lambda s: console.print(Text("  " + str(s), style="m.tool")),
+                                            ask=lambda q: console.input(f"[m.accent]{q}[/m.accent]"),
+                                            open_url=webbrowser.open)
+                try:
+                    if sub == "start":
+                        console.print(Text("  starting a Kaggle GPU (4-8 min) · ctrl+c stops waiting, not the run",
+                                           style="m.dim"))
+                        try:
+                            kaggle_mod.start(model, 262_144,
+                                             echo=lambda s: console.print(Text(str(s), style="m.tool")))
+                        except kaggle_mod.NoInternet as exc:  # I-34: walk through the fix, then start again
+                            console.print(Text(f"  ✗ {exc}", style="m.err"))
+                            if not _walk():
+                                continue
+                            kaggle_mod.start(model, 262_144,
+                                             echo=lambda s: console.print(Text(str(s), style="m.tool")))
+                        health.check()
+                        _want = backend_mod.route(session_mode, chat.role)
+                        if _want == backend_mod.REMOTE:
+                            _to_remote("Kaggle is ready")  # this chat now talks to Kaggle at its context
+                        else:
+                            console.print(Text(f"  ☁ Kaggle is ready; {backend_mod.why(_want, session_mode, chat.role)}"
+                                               " until you leave it", style="m.tool"))
+                    elif sub == "stop":
+                        kaggle_mod.stop(echo=lambda s: console.print(Text(str(s), style="m.tool")))
+                        health.check()
+                        if bsession.kind == backend_mod.REMOTE:
+                            _to_laptop("Kaggle stopped")  # back on this machine
+                    elif sub == "use":  # D-064: when CodeMitra uses Kaggle
+                        value = (user_input.strip().split() + ["", "", ""])[2].lower()
+                        if value not in backend_mod.USE_VALUES:
+                            _say("`/kaggle use now` (start at every CodeMitra start) · `/kaggle use when-needed` (on your "
+                                 "first write work) · `/kaggle use never` (this machine only)")
+                        else:
+                            backend_mod.save_prefs(kaggle_use=value, onboarded=True)
+                            console.print(Text(f"  ☁ Kaggle {backend_mod.USE_TEXT[value]}", style="m.tool"))
+                            if value == "now" and health.s.state not in ("up", "starting") and _has_kaggle_key():
+                                _start_kaggle_background()
+                    elif sub == "setup":
+                        if _guide_setup():
+                            _walk()
+                    elif sub == "check":
                         _walk()
+                    else:
+                        use = backend_mod.kaggle_use()
+                        console.print(Text(f"  setting: {use or 'not decided yet'} · "
+                                           f"{backend_mod.USE_TEXT.get(use, 'asked at the next start')} · "
+                                           "`/kaggle use now|when-needed|never`", style="m.tool"))
+                        kaggle_mod.status(echo=lambda s: console.print(Text("  " + str(s), style="m.tool")))
+                except kaggle_mod.KaggleError as exc:
+                    console.print(Text(f"  ✗ {exc}", style="m.err"))
+                except KeyboardInterrupt:
+                    console.print(Text("  stopped waiting; the Kaggle run goes on: `/kaggle status`", style="m.info"))
+                continue
+
+            if cmd == "/free":  # make RAM room for the model: tick programs, CodeMitra closes them (I-21)
+                _cmd_free(model, num_ctx, cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434")
+                continue
+
+            if cmd == "/run" or cmd.startswith("/run "):
+                parts = user_input.strip().split()
+                plan_file = parts[1] if len(parts) > 1 else "plan.md"
+                hours = parts[2] if len(parts) > 2 else "4"
+                plan_path = (pathlib.Path(cfg["workspace"]) / plan_file.strip('"')).resolve()  # absolute paths work too
+                if not plan_path.is_file():
+                    _say(f"No plan file `{plan_file}` here. Usage: `/run [plan.md] [hours]` (a plan with 'Done when' tests).")
+                    continue
+                try:
+                    float(hours)
+                except ValueError:
+                    _say("Usage: `/run [plan.md] [hours]`, e.g. `/run plan.md 4`.")
+                    continue
+                project = plan_path.parent  # the project is the plan's folder, so /run works from any folder
+                from app.core import night as night_mod
+                n_tasks, problem = night_mod.check_plan(plan_path)
+                if problem:
+                    _say(f"The plan cannot run: {problem}\n\n`/plan template` writes a runnable example; "
+                         "`/plan check` checks a plan.")
+                    continue
+                try:  # a branch + one commit per task needs a repo with at least one commit
+                    has_commit = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=str(project),
+                                                capture_output=True, timeout=15).returncode == 0
+                except (OSError, subprocess.TimeoutExpired):
+                    has_commit = False
+                if not has_commit:
+                    console.print(Text("  note: this folder's git has no commit yet (or no git): tasks will not get their own "
+                                       "commits. First run e.g. `! git init` then `! git add -A` and `! git commit -m start`.",
+                                       style="m.info"))
+                info = night_mod.launch(plan_path, project, float(hours), model)
+                chat.night_started(plan_path, info["started"])  # /good /bad judge it; its edits are not yours (E-052, E-057)
+                console.print(Text(f"  ⏾ night run started: {plan_path.name} ({n_tasks} tasks) in {project} · {model} · "
+                                   f"up to {hours} h", style="m.tool"))
+                import time as _t
+                _t.sleep(6)  # an error in the first seconds is shown here, not lost in a closing window
+                if info["proc"].poll() is not None:
+                    st = night_mod.status(n=40)
+                    if st and st["report"]:  # it ran, just fast (e.g. every task skipped): show what happened, not an error
+                        console.print(Text("  ⏾ the night run finished within seconds:", style="m.info"))
+                        console.print(Text(st["tail"] or "", style="m.dim"))
+                        console.print(Markdown(st["report"]))
+                    else:
+                        console.print(Text("  ✗ the night run stopped right away:", style="m.err"))
+                        console.print(Text(night_mod.tail(pathlib.Path(info["console_log"]), 25) or "(no output)",
+                                           style="m.dim"))
+                else:
+                    console.print(Text("    showing it live here · ctrl+c stops watching (the night keeps going, also if you "
+                                       "close CodeMitra) · `/night` shows it again · don't chat meanwhile", style="m.faint"))
+                    _follow_night()
+                continue
+
+            if cmd == "/spec" or cmd.startswith("/spec "):  # Stage 2.2: the project's feature specs
+                from app.core import specs as specs_mod
+                root = pathlib.Path(cfg["workspace"])
+                rows = specs_mod.listing(root)
+                want = user_input.strip().split()[1].upper() if len(user_input.strip().split()) > 1 else ""
+                if not rows:
+                    _say("No feature specs here yet. Ask for a bigger change (a feature, an app) and CodeMitra writes "
+                         "one in `specs/` for you to approve before any code.")
+                elif want:
+                    hit = next((name for name, _, _ in rows if name.upper().startswith(want)), "")
+                    if hit:
+                        console.print(Markdown((specs_mod.spec_dir(root) / hit).read_text(encoding="utf-8")))
+                    else:
+                        _say(f"No spec {want} in `specs/` ({', '.join(n.split('-', 2)[0] + '-' + n.split('-', 2)[1] for n, _, _ in rows)}).")
+                else:
+                    _say("\n".join(["Feature specs (`/spec F-001` shows one):"]
+                                    + [f"- `{name}` {title} · {status}" for name, title, status in rows]))
+                continue
+
+            if cmd in ("/plan", "/plan help") or cmd.startswith(("/plan template", "/plan check")):  # runnable plans (D-055)
+                from app.core import plans as plans_mod
+                parts = user_input.strip().split()
+                sub = parts[1].lower() if len(parts) > 1 else "help"
+                target = pathlib.Path(cfg["workspace"]) / (parts[2] if len(parts) > 2 else "plan.md")
+                if sub == "template":
+                    if target.exists():
+                        _say(f"`{target.name}` already exists here; `/plan check` checks it.")
+                    else:
+                        target.write_text(plans_mod.TEMPLATE, encoding="utf-8")
+                        _say(f"Wrote the plan template to `{target}`. Fill it in (or ask CodeMitra: \"fill plan.md for <idea>\"), "
+                             "then `/plan check` and `/run plan.md`.")
                 elif sub == "check":
-                    _walk()
+                    if not target.is_file():
+                        _say(f"No `{target.name}` here. `/plan template` writes one.")
+                    else:
+                        n, problem = plans_mod.check_text(target.read_text(encoding="utf-8"), target.resolve().parent.name)
+                        _say(f"✗ `{target.name}` cannot run: {problem}" if problem
+                             else f"✓ `{target.name}` is runnable with `/run {target.name}` ({n} tasks).")
                 else:
-                    use = backend_mod.kaggle_use()
-                    console.print(Text(f"  setting: {use or 'not decided yet'} · "
-                                       f"{backend_mod.USE_TEXT.get(use, 'asked at the next start')} · "
-                                       "`/kaggle use now|when-needed|never`", style="m.tool"))
-                    kaggle_mod.status(echo=lambda s: console.print(Text("  " + str(s), style="m.tool")))
-            except kaggle_mod.KaggleError as exc:
-                console.print(Text(f"  ✗ {exc}", style="m.err"))
-            except KeyboardInterrupt:
-                console.print(Text("  stopped waiting; the Kaggle run goes on: `/kaggle status`", style="m.info"))
-            continue
-
-        if cmd == "/free":  # make RAM room for the model: tick programs, CodeMitra closes them (I-21)
-            _cmd_free(model, num_ctx, cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434")
-            continue
-
-        if cmd == "/run" or cmd.startswith("/run "):
-            parts = user_input.strip().split()
-            plan_file = parts[1] if len(parts) > 1 else "plan.md"
-            hours = parts[2] if len(parts) > 2 else "4"
-            plan_path = (pathlib.Path(cfg["workspace"]) / plan_file.strip('"')).resolve()  # absolute paths work too
-            if not plan_path.is_file():
-                _say(f"No plan file `{plan_file}` here. Usage: `/run [plan.md] [hours]` (a plan with 'Done when' tests).")
+                    _say("`/plan template` writes a runnable plan template here · `/plan check [file]` checks a plan · "
+                         "`/run [plan] [hours]` builds it (CodeMitra writing whole plans itself comes with the planner).")
                 continue
-            try:
-                float(hours)
-            except ValueError:
-                _say("Usage: `/run [plan.md] [hours]`, e.g. `/run plan.md 4`.")
+
+            if cmd == "/night":  # the latest night run: live while it runs, then the report
+                from app.core import night as night_mod
+                st = night_mod.status()
+                if st and st["running"]:
+                    console.print(Text(f"  ⏾ night running · {st['elapsed_min']} min of up to {st['hours']} h · "
+                                       "live below · ctrl+c stops watching", style="m.tool"))
+                    _follow_night()
+                    continue
+                if not st:
+                    _say("No night run yet. Start one with `/run <plan.md> [hours]`.")
+                    continue
+                state = "running" if st["running"] else "finished"
+                lines = [f"**Night:** {state} · {pathlib.Path(st['plan']).name} in `{st['project']}` · {st['model']} · "
+                         f"{st['elapsed_min']} min of up to {st['hours']} h"]
+                if st["tail"]:
+                    lines += ["", "Latest lines:", "```", st["tail"], "```"]
+                if st["report"] and not st["running"]:
+                    lines += ["", st["report"]]
+                elif not st["running"] and not st["report"]:
+                    lines += ["", f"No report was written: see `{st['console_log']}`."]
+                _say("\n".join(lines))
                 continue
-            project = plan_path.parent  # the project is the plan's folder, so /run works from any folder
-            from app.core import night as night_mod
-            n_tasks, problem = night_mod.check_plan(plan_path)
-            if problem:
-                _say(f"The plan cannot run: {problem}\n\n`/plan template` writes a runnable example; "
-                     "`/plan check` checks a plan.")
+
+            if user_input.strip().startswith("/"):
+                unknown = user_input.strip().split()[0]
+                _rest = user_input.strip()[len(unknown):].strip()
+                if unknown.lower() in ("/codemitra", "/mitra") and _rest:  # live 2026-11-14: "/codemitra kaggle start"
+                    _first = "/" + _rest.split()[0].lower()
+                    if any(c[0].split()[0] == _first for c in _COMMAND_HELP):
+                        typed_ahead = "/" + _rest  # the chat's own command, ready in the input box: press Enter
+                        _say(f"In the chat that is `/{_rest}`: it is in the input box, press Enter.")
+                    else:
+                        _say(f"`codemitra {_rest}` is a terminal command: run it in another terminal (this chat can stay "
+                             "open).")
+                    continue
+                _say(f"Unknown command `{unknown}`. Type `/help` for the list.")
                 continue
-            try:  # a branch + one commit per task needs a repo with at least one commit
-                has_commit = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=str(project),
-                                            capture_output=True, timeout=15).returncode == 0
-            except (OSError, subprocess.TimeoutExpired):
-                has_commit = False
-            if not has_commit:
-                console.print(Text("  note: this folder's git has no commit yet (or no git): tasks will not get their own "
-                                   "commits. First run e.g. `! git init` then `! git add -A` and `! git commit -m start`.",
-                                   style="m.info"))
-            info = night_mod.launch(plan_path, project, float(hours), model)
-            chat.night_started(plan_path, info["started"])  # /good /bad judge it; its edits are not yours (E-052, E-057)
-            console.print(Text(f"  ⏾ night run started: {plan_path.name} ({n_tasks} tasks) in {project} · {model} · "
-                               f"up to {hours} h", style="m.tool"))
-            import time as _t
-            _t.sleep(6)  # an error in the first seconds is shown here, not lost in a closing window
-            if info["proc"].poll() is not None:
-                st = night_mod.status(n=40)
-                if st and st["report"]:  # it ran, just fast (e.g. every task skipped): show what happened, not an error
-                    console.print(Text("  ⏾ the night run finished within seconds:", style="m.info"))
-                    console.print(Text(st["tail"] or "", style="m.dim"))
-                    console.print(Markdown(st["report"]))
-                else:
-                    console.print(Text("  ✗ the night run stopped right away:", style="m.err"))
-                    console.print(Text(night_mod.tail(pathlib.Path(info["console_log"]), 25) or "(no output)",
-                                       style="m.dim"))
-            else:
-                console.print(Text("    showing it live here · ctrl+c stops watching (the night keeps going, also if you "
-                                   "close CodeMitra) · `/night` shows it again · don't chat meanwhile", style="m.faint"))
-                _follow_night()
-            continue
 
-        if cmd == "/spec" or cmd.startswith("/spec "):  # Stage 2.2: the project's feature specs
-            from app.core import specs as specs_mod
-            root = pathlib.Path(cfg["workspace"])
-            rows = specs_mod.listing(root)
-            want = user_input.strip().split()[1].upper() if len(user_input.strip().split()) > 1 else ""
-            if not rows:
-                _say("No feature specs here yet. Ask for a bigger change (a feature, an app) and CodeMitra writes "
-                     "one in `specs/` for you to approve before any code.")
-            elif want:
-                hit = next((name for name, _, _ in rows if name.upper().startswith(want)), "")
-                if hit:
-                    console.print(Markdown((specs_mod.spec_dir(root) / hit).read_text(encoding="utf-8")))
-                else:
-                    _say(f"No spec {want} in `specs/` ({', '.join(n.split('-', 2)[0] + '-' + n.split('-', 2)[1] for n, _, _ in rows)}).")
-            else:
-                _say("\n".join(["Feature specs (`/spec F-001` shows one):"]
-                                + [f"- `{name}` {title} · {status}" for name, title, status in rows]))
-            continue
-
-        if cmd in ("/plan", "/plan help") or cmd.startswith(("/plan template", "/plan check")):  # runnable plans (D-055)
-            from app.core import plans as plans_mod
-            parts = user_input.strip().split()
-            sub = parts[1].lower() if len(parts) > 1 else "help"
-            target = pathlib.Path(cfg["workspace"]) / (parts[2] if len(parts) > 2 else "plan.md")
-            if sub == "template":
-                if target.exists():
-                    _say(f"`{target.name}` already exists here; `/plan check` checks it.")
-                else:
-                    target.write_text(plans_mod.TEMPLATE, encoding="utf-8")
-                    _say(f"Wrote the plan template to `{target}`. Fill it in (or ask CodeMitra: \"fill plan.md for <idea>\"), "
-                         "then `/plan check` and `/run plan.md`.")
-            elif sub == "check":
-                if not target.is_file():
-                    _say(f"No `{target.name}` here. `/plan template` writes one.")
-                else:
-                    n, problem = plans_mod.check_text(target.read_text(encoding="utf-8"), target.resolve().parent.name)
-                    _say(f"✗ `{target.name}` cannot run: {problem}" if problem
-                         else f"✓ `{target.name}` is runnable with `/run {target.name}` ({n} tasks).")
-            else:
-                _say("`/plan template` writes a runnable plan template here · `/plan check [file]` checks a plan · "
-                     "`/run [plan] [hours]` builds it (CodeMitra writing whole plans itself comes with the planner).")
-            continue
-
-        if cmd == "/night":  # the latest night run: live while it runs, then the report
-            from app.core import night as night_mod
-            st = night_mod.status()
-            if st and st["running"]:
-                console.print(Text(f"  ⏾ night running · {st['elapsed_min']} min of up to {st['hours']} h · "
-                                   "live below · ctrl+c stops watching", style="m.tool"))
-                _follow_night()
+            _cli = intent_mod.terminal_command(user_input)
+            if _cli:  # live 2026-11-11: "codemitra score" typed in the chat was explained as a question about the project
+                chat.note_request(user_input, "terminal_command", "cli_hint", "answered")
+                _say(f"`{_cli}` is a terminal command, not a chat message. Run it in **another terminal** "
+                     f"(this chat can stay open)" + (": `codemitra score --remote` uses the Kaggle GPU, `codemitra score` the "
+                                                      "laptop; it takes a while, don't chat on the same GPU meanwhile."
+                                                      if _cli.startswith("codemitra score") else "."))
                 continue
-            if not st:
-                _say("No night run yet. Start one with `/run <plan.md> [hours]`.")
+
+            # ── What kind of request (D-065 P3) ───────────────────────────────────
+            request_kind = force_kind or intent_mod.classify(user_input, previous=last_kind, project_words=project_words)
+            # "ok lets build it" after a discussion; an explicit `/plan <task>` is its own task
+            talked_first = not force_kind and last_kind in ("general", "question")
+            last_kind = request_kind
+            if request_kind == "resume":  # from CodeMitra's records: instant, no model call, no searching
+                _brief = resume_mod.brief(pathlib.Path(cfg["workspace"]))
+                chat.note_request(user_input, "resume", "resume_brief", "answered" if _brief else "nothing_recorded")
+                console.print(Markdown(_brief or "Nothing recorded for this project yet."))
+                console.print(Text("  (from CodeMitra's records, no model call) · ask for the next step, or "
+                                   "`/plan <task>` to plan a bigger change", style="m.faint"))
                 continue
-            state = "running" if st["running"] else "finished"
-            lines = [f"**Night:** {state} · {pathlib.Path(st['plan']).name} in `{st['project']}` · {st['model']} · "
-                     f"{st['elapsed_min']} min of up to {st['hours']} h"]
-            if st["tail"]:
-                lines += ["", "Latest lines:", "```", st["tail"], "```"]
-            if st["report"] and not st["running"]:
-                lines += ["", st["report"]]
-            elif not st["running"] and not st["report"]:
-                lines += ["", f"No report was written: see `{st['console_log']}`."]
-            _say("\n".join(lines))
-            continue
-
-        if user_input.strip().startswith("/"):
-            unknown = user_input.strip().split()[0]
-            _rest = user_input.strip()[len(unknown):].strip()
-            if unknown.lower() in ("/codemitra", "/mitra") and _rest:  # live 2026-11-14: "/codemitra kaggle start"
-                _first = "/" + _rest.split()[0].lower()
-                if any(c[0].split()[0] == _first for c in _COMMAND_HELP):
-                    typed_ahead = "/" + _rest  # the chat's own command, ready in the input box: press Enter
-                    _say(f"In the chat that is `/{_rest}`: it is in the input box, press Enter.")
-                else:
-                    _say(f"`codemitra {_rest}` is a terminal command: run it in another terminal (this chat can stay "
-                         "open).")
-                continue
-            _say(f"Unknown command `{unknown}`. Type `/help` for the list.")
-            continue
-
-        _cli = intent_mod.terminal_command(user_input)
-        if _cli:  # live 2026-11-11: "codemitra score" typed in the chat was explained as a question about the project
-            chat.note_request(user_input, "terminal_command", "cli_hint", "answered")
-            _say(f"`{_cli}` is a terminal command, not a chat message. Run it in **another terminal** "
-                 f"(this chat can stay open)" + (": `codemitra score --remote` uses the Kaggle GPU, `codemitra score` the "
-                                                  "laptop; it takes a while, don't chat on the same GPU meanwhile."
-                                                  if _cli.startswith("codemitra score") else "."))
-            continue
-
-        # ── What kind of request (D-065 P3) ───────────────────────────────────
-        request_kind = force_kind or intent_mod.classify(user_input, previous=last_kind, project_words=project_words)
-        # "ok lets build it" after a discussion; an explicit `/plan <task>` is its own task
-        talked_first = not force_kind and last_kind in ("general", "question")
-        last_kind = request_kind
-        if request_kind == "resume":  # from CodeMitra's records: instant, no model call, no searching
-            _brief = resume_mod.brief(pathlib.Path(cfg["workspace"]))
-            chat.note_request(user_input, "resume", "resume_brief", "answered" if _brief else "nothing_recorded")
-            console.print(Markdown(_brief or "Nothing recorded for this project yet."))
-            console.print(Text("  (from CodeMitra's records, no model call) · ask for the next step, or "
-                               "`/plan <task>` to plan a bigger change", style="m.faint"))
+        except KeyboardInterrupt:
+            console.print(Text("  Interrupted.", style="m.dim"))
             continue
 
         # ── Where this turn runs: laptop or Kaggle (D-062) ─────────────────────────

@@ -12,6 +12,9 @@ def _isolated_harness(tmp_path, monkeypatch):
     monkeypatch.setenv("CODEMITRA_NO_UPDATE_CHECK", "1")  # D-084: nor ask GitHub for releases
     for old in ("MITRA_HOME", "MITRA_HARNESS"):
         monkeypatch.delenv(old, raising=False)
+    # E-234: nor the user's own ~/.config/codemitra/codemitra.toml (config.load merges it as layer 1)
+    from app import config
+    monkeypatch.setattr(config, "_USER_CONFIG_FILE", tmp_path / "no-user-config.toml")
     # the plan runner's RAM guard (PLAN 16) reads this machine's real free RAM; tests run with it off, and its own
     # test turns it on with a fake reading
     try:
