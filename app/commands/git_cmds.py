@@ -465,6 +465,10 @@ def _cmd_review(workspace: str, llm, target: str = "working") -> str:
         review_input,
         source=source,
     )
+    if not response.ok:  # audit B3 #2: no answer is an error, never a completed review
+        workflow.block("empty_review", response.summary[:300])
+        M.console.print(reviewer_agent.render(response))
+        return response.summary
     response.summary = _append_review_risk_summary(response.summary, risk_signals)
     workflow.finish_step(step_label, detail=response.summary[:300])
     workflow.complete(response.summary[:300])

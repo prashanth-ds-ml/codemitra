@@ -75,7 +75,7 @@ class ChatStep(AgentMiddleware):
     @hook_config(can_jump_to=["end"])
     def before_model(self, state, runtime) -> dict | None:
         t, s, res = self.t, self.t.s, self.t.res
-        if t.step >= t.max_steps:
+        if t.step >= t.max_steps + (1 if s.deciding and t.empty_nudged else 0):  # audit B3 #1: the nudge's call
             t.wrap_reason = f"step limit ({t.max_steps} model calls)"
             return {"jump_to": "end"}
         if s.cancelled:
@@ -165,7 +165,7 @@ class ChatStep(AgentMiddleware):
                 return self._done(out)
             reply = C.AIMessage(content=reply.content or streamed.text or "")
         if not reply.tool_calls and not (streamed.text or "").strip() and not t.empty_nudged \
-                and step < t.max_steps and not last:
+                and (step < t.max_steps or s.deciding) and not last:
             t.empty_nudged = True  # an empty answer is never accepted (non-negotiable): ask once for one
             s.rec.write("empty_answer", turn=s.turn_no, step=step)
             out.append(C.HumanMessage(content=C.EMPTY_ANSWER_NOTE))
@@ -179,6 +179,7 @@ class ChatStep(AgentMiddleware):
         out.append(reply)
         if not reply.tool_calls:
             res.text = streamed.text
+            res.empty = not (streamed.text or "").strip()  # audit B3 #1: an empty answer is an error, never a pass
             return self._done(out)
         if s.deciding:  # the model chose a phase: record it, answer the switch, and hand back
             tc = reply.tool_calls[0]

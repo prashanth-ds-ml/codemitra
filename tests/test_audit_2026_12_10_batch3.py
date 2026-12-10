@@ -1,0 +1,92 @@
+"""Audit 2026-12-10, batch 3: one regression test per item."""
+import json
+
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+
+from app.core import chat as C
+from tests.test_chat_core import Model, fake_hooks, tc
+
+
+def _rows(s):
+    return [json.loads(x) for x in s.rec.path.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def _phased_msgs(text):
+    return [SystemMessage(content=C.PHASED_PROMPT), HumanMessage(content=text)]
+
+
+# ── #1: an empty decide reply is nudged once; a second empty reply is an error, not "answered" ─────────────────────
+
+def test_empty_decide_reply_is_nudged_then_recorded_empty(tmp_path):
+    """Item 1 (chat_lc.py): the decide call (one step) never nudged an empty reply and recorded it "answered"."""
+    m = Model(AIMessage(content=""), AIMessage(content=""))
+    s = C.ChatSession(workspace=tmp_path, llm=m, hooks=fake_hooks()[0])
+    s.phased(_phased_msgs("hello there"))
+    rows = _rows(s)
+    assert m.calls == 2 and any(r["kind"] == "empty_answer" for r in rows)
+    assert [r["outcome"] for r in rows if r["kind"] == "turn_end"] == ["empty"]
+
+    m2 = Model(AIMessage(content=""), AIMessage(content="Hi, what shall we work on?"))
+    (tmp_path / "two").mkdir()
+    s2 = C.ChatSession(workspace=tmp_path / "two", llm=m2, hooks=fake_hooks()[0])
+    res = s2.phased(_phased_msgs("hello there"))
+    assert res.text == "Hi, what shall we work on?"
+    assert [r["outcome"] for r in _rows(s2) if r["kind"] == "turn_end"] == ["answered"]
+
+
+# ── #2: an empty reviewer reply is an error, never "No material issues found." ─────────────────────────────────────
+
+def test_empty_reviewer_reply_is_not_a_pass():
+    """Item 2 (reviewer.py): an empty reply became "No material issues found." (a pass)."""
+    from types import SimpleNamespace
+
+    from app.agents import reviewer
+
+    class Empty:
+        def invoke(self, messages):
+            return SimpleNamespace(content="   ")
+
+    r = reviewer.run(Empty(), "Review", "diff --git a/x b/x")
+    assert "no material issues" not in r.summary.lower()
+    assert "no answer" in r.summary.lower() and r.ok is False
+
+
+# ── #3: a phased turn counts the decide call's tokens and time to first word ──────────────────────────────────────
+
+def _usage(i, o):
+    return {"input_tokens": i, "output_tokens": o, "total_tokens": i + o}
+
+
+def test_phased_turn_keeps_the_decide_calls_tokens_and_first_s(tmp_path):
+    """Item 3 (chat.py phased paths): the decide call's tokens_in/out and first_s were dropped."""
+    from types import SimpleNamespace
+
+    hooks = fake_hooks()[0]
+    firsts = [1.5, 9.0, 9.0, 9.0]
+
+    def stream(chunks):
+        msg = None
+        for c in chunks:
+            msg = c
+        return SimpleNamespace(message=msg, text=(msg.content if msg else ""), stopped=False, printed=True,
+                               first_s=firsts.pop(0))
+    hooks.stream = stream
+    (tmp_path / "game.py").write_text("def step(s):\n    return s + 1\n", encoding="utf-8")
+    m = Model(AIMessage(content="", tool_calls=[tc("look_at_code", 1, what="step")], usage_metadata=_usage(100, 5)),
+              AIMessage(content="It adds one (game.py:2).", usage_metadata=_usage(200, 7)))
+    s = C.ChatSession(workspace=tmp_path, llm=m, hooks=hooks)
+    res = s.phased(_phased_msgs("how does step work?"))
+    assert res.text.startswith("It adds one")
+    assert (res.tokens_in, res.tokens_out, res.first_s, res.steps) == (300, 12, 1.5, 2)
+
+    # the decide call asked again (the same answer as before): both decide calls count
+    m2 = Model(AIMessage(content="Hello! What shall we do?", usage_metadata=_usage(50, 4)),
+               AIMessage(content="Fine, tomorrow then.", usage_metadata=_usage(60, 3)))
+    firsts[:] = [2.0, 8.0]
+    (tmp_path / "two").mkdir()
+    s2 = C.ChatSession(workspace=tmp_path / "two", llm=m2, hooks=hooks)
+    msgs = [SystemMessage(content=C.PHASED_PROMPT), HumanMessage(content="hi"),
+            AIMessage(content="Hello! What shall we do?"), HumanMessage(content="maybe tomorrow")]
+    res2 = s2.phased(msgs)
+    assert res2.text == "Fine, tomorrow then." and m2.calls == 2
+    assert (res2.tokens_in, res2.tokens_out, res2.first_s, res2.steps) == (110, 7, 2.0, 2)

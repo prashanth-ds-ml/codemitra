@@ -597,6 +597,8 @@ def turn_outcome(res) -> str:
         return "to_planner"  # Stage 2.1: the planner's own turn records what happened next
     if res.stopped:
         return "stopped_by_user" if "esc" in (res.stop_reason or "") else "stopped"
+    if getattr(res, "empty", False):
+        return "empty"  # audit B3 #1: a failed or empty model reply is an error, never a pass
     if res.tests_run:
         if res.last_test_ok and getattr(res, "uncovered", None):
             return "untested"  # E-186: the tests passed, but none of them covers a changed file
@@ -765,6 +767,7 @@ class TurnResult:
     switch_to: str = ""  # E-114: the phase a phase handed over to (look -> change / plan)
     plan_goal: str = ""  # Stage 2.1: the request goes to the real planner and step runner (main runs it)
     uncovered: list = field(default_factory=list)  # E-186: changed code files no test names (passed = unchecked)
+    empty: bool = False  # audit B3 #1: the turn ended on an empty model reply (after the one nudge)
 
 
 def _merged(first: TurnResult, then: TurnResult) -> TurnResult:
@@ -1434,8 +1437,7 @@ class ChatSession:
         self.answer_on_last_step, self.last_step_note = True, ONE_LAST_STEP_NOTE
         budget = self.harness.limit(budget_name) if budget_name else 1
         self.look_budget = budget
-        acted = self._turn(messages, TurnResult(journal=res.journal), budget)
-        acted.steps += res.steps  # the decide call counts
+        acted = _merged(res, self._turn(messages, TurnResult(journal=res.journal), budget))  # the decide call counts
         hops = 0
         while acted.switch_to and hops < MAX_PHASE_SWITCHES:  # E-114: looked first, now changes (or plans)
             hops += 1
@@ -1576,9 +1578,7 @@ class ChatSession:
             self.rec.write("talk_route", turn=self.turn_no, backend="laptop", num_ctx=talk[1], work=work[2])
         try:
             if retry:
-                more = self._turn(messages, TurnResult(journal=res.journal), 1)
-                more.steps += res.steps
-                res = more
+                res = _merged(res, self._turn(messages, TurnResult(journal=res.journal), 1))  # audit B3 #3
             else:
                 res = self._turn(messages, res, 1)
         finally:
