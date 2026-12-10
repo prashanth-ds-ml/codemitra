@@ -33,3 +33,21 @@ def test_tests_never_read_the_users_own_config_file():
     from app import config
     real = Path.home() / ".config" / "codemitra" / "codemitra.toml"
     assert Path(config._USER_CONFIG_FILE) != real
+
+
+from app.config import _local_tag_rows as REAL_TAG_ROWS  # noqa: E402 - before conftest patches it
+
+
+def test_the_model_list_comes_from_the_api_not_a_subprocess(monkeypatch):
+    """E-241: `ollama list` subprocesses before the banner could hang the start on Windows."""
+    import subprocess
+
+    from app import config, remote
+    monkeypatch.setattr(config, "_local_tag_rows", REAL_TAG_ROWS)  # conftest fakes it
+    monkeypatch.setattr(remote, "probe", lambda url, timeout=20: ([{"name": "qwen3.5:9b", "size": 6.6e9}], ""))
+    monkeypatch.setattr(remote, "active", lambda: None)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("subprocess")))
+    monkeypatch.setattr(config, "get_gpu_vram_gib", lambda: 8.0)
+    monkeypatch.setattr(config, "get_model_facts", lambda name: {
+        "family": "qwen35", "capabilities": ("completion", "tools"), "parameters": 9_650_000_000, "context": 262_144})
+    assert [m.name for m in config.get_local_model_inventory()] == ["qwen3.5:9b"]

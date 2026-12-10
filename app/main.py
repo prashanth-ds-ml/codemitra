@@ -47,6 +47,10 @@ console = ui.apply(Console())
 
 
 
+_START_NOTES: list[str] = []  # notes from before the chat's screen is drawn (migration), shown after the header
+KAGGLE_START_CHECK_S = 8.0  # E-242: the start's Kaggle check waits this long, then the chat opens
+
+
 def _say(markdown_text: str) -> None:
     """CodeMitra's reply to a command: plain markdown in the Phosphor theme, no box (D-031)."""
     console.print()
@@ -239,12 +243,14 @@ def main(
     """CodeMitra: a local coding assistant on Ollama. Run `codemitra` in a project folder to start the chat."""
     if not os.environ.get("CODEMITRA_NO_MIGRATE"):  # D-080: Mitra's folders move to CodeMitra's names, once
         from app import migrate
-        for _note in migrate.run():
-            console.print(Text(f"  ✻ CodeMitra (was Mitra): {_note}", style="m.faint"))
+        _START_NOTES.extend(f"✻ CodeMitra (was Mitra): {n}" for n in migrate.run())  # shown after the header
     if show_version:
         console.print(f"codemitra {_version()}")
         raise typer.Exit(0)
-    if ctx.invoked_subcommand is not None:
+    if ctx.invoked_subcommand is not None:  # no chat screen: the notes now
+        for _note in _START_NOTES:
+            console.print(Text("  " + _note, style="m.faint"))
+        _START_NOTES.clear()
         return
     try:
         _chat()
@@ -1515,7 +1521,21 @@ def _chat():
                 _say_line("☁ Kaggle: no key on this machine any more · `/kaggle setup <token>`", "m.info")
             return
         console.print(Text("  checking Kaggle …", style="m.faint"))
-        r = kaggle_mod.readiness()
+        # E-242: two Kaggle API calls (60 s timeout each) held the first prompt up to 2 minutes; wait a few seconds
+        import threading as _th
+        _box: dict = {}
+        _check = _th.Thread(target=lambda: _box.update(r=kaggle_mod.readiness()), daemon=True,
+                            name="codemitra-kaggle-check")
+        _check.start()
+        _check.join(KAGGLE_START_CHECK_S)
+        if "r" not in _box:
+            if use == "now":
+                _start_kaggle_background()  # the start checks again and says what is wrong
+            else:
+                _say_line(f"☁ Kaggle did not answer in {KAGGLE_START_CHECK_S:.0f} s: working on this machine · "
+                          "`/kaggle status` checks again", "m.faint")
+            return
+        r = _box["r"]
         if r["problem"]:                                             # case 4: something to fix, with the fix
             if use is not None or not backend_mod.asked_later_today():
                 _say_line("☁ " + r["problem"], "m.info")
@@ -1912,6 +1932,9 @@ def _chat():
     except Exception as _exc:  # noqa: BLE001 - E-211: CodeMitra is local-first; an optional check never stops the start
         _say_line(f"☁ Kaggle check failed ({type(_exc).__name__}); working on this machine", "m.faint")
     _learning_notices(harness)
+    for _note in _START_NOTES:  # audit: printed before the screen was cleared, so never seen
+        console.print(Text("  " + _note, style="m.faint"))
+    _START_NOTES.clear()
 
     while True:
         _set_current_task("Ready")

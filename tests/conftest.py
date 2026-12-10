@@ -15,6 +15,8 @@ def _isolated_harness(tmp_path, monkeypatch):
     # E-234: nor the user's own ~/.config/codemitra/codemitra.toml (config.load merges it as layer 1)
     from app import config
     monkeypatch.setattr(config, "_USER_CONFIG_FILE", tmp_path / "no-user-config.toml")
+    # E-241: the model list comes from Ollama's HTTP API; tests never ask this machine's Ollama (they fake the CLI)
+    monkeypatch.setattr(config, "_local_tag_rows", lambda: None)
     # the plan runner's RAM guard (PLAN 16) reads this machine's real free RAM; tests run with it off, and its own
     # test turns it on with a fake reading
     try:

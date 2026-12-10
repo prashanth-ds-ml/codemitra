@@ -70,3 +70,20 @@ def test_first_ready_survives_a_new_push(monkeypatch):
         kaggle.start("m", echo=lambda s: None, api=api, sleep=lambda s: None, wait_min=0.01)
     state = kaggle.load_state()
     assert "started" not in state and state["first_ready"] == 1_796_000_000.0  # step 5 reads it (checklist)
+
+
+def test_a_slow_kaggle_check_does_not_hold_the_first_prompt(harness, monkeypatch, tmp_path, capsys):  # noqa: F811
+    """E-242: the start's Kaggle check (two 60 s API calls) held the first prompt; now it waits a few seconds."""
+    from app import backend
+    from tests.test_backend_chat import _key_ready
+    backend.save_prefs(kaggle_use="when-needed")
+    _key_ready(monkeypatch, tmp_path)
+    gate = threading.Event()
+    monkeypatch.setattr(kaggle, "readiness", lambda **k: gate.wait(20) or {})
+    monkeypatch.setattr(main, "KAGGLE_START_CHECK_S", 0.2)
+    Inputs.script = ["exit"]
+    t0 = time.monotonic()
+    main._chat()
+    gate.set()
+    assert time.monotonic() - t0 < 15
+    assert "did not answer in 0 s" in " ".join(capsys.readouterr().out.split())

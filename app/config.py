@@ -741,6 +741,15 @@ def is_compatible_model(facts: dict | None, name: str | None = None) -> bool:
     return compatibility_problem(facts, name) is None
 
 
+def _local_tag_rows() -> list[tuple[str, str, str]] | None:
+    """The local models from Ollama's /api/tags, as `ollama list` rows; None when it does not answer.
+    E-241: three `ollama list` subprocesses ran before the banner; on Windows a timed-out child that left a pipe
+    open can block the start (the blank screen of 2026-12-10). One HTTP call has a real timeout."""
+    from app import remote
+    models, error = remote.probe(_ollama_base_url(), timeout=5)
+    return None if error else remote.tag_rows(models)
+
+
 def get_local_model_inventory(*, include_incompatible: bool = False) -> list[LocalModelInfo]:
     """Return local Ollama models with parsed sizes and hardware guidance.
 
@@ -754,9 +763,11 @@ def get_local_model_inventory(*, include_incompatible: bool = False) -> list[Loc
             models_json, _ = remote.probe(on_remote["url"], timeout=15)
             rows = remote.tag_rows(models_json)
         else:
+            rows = _local_tag_rows()
+        if rows is None:  # Ollama's API did not answer: ask the CLI (it says what is wrong, quickly)
             result = subprocess.run(
                 ["ollama", "list"],
-                capture_output=True, text=True, timeout=10,
+                capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL,
             )
             rows = []
             for line in result.stdout.strip().splitlines()[1:]:  # skip header
