@@ -4,11 +4,12 @@ Current state only; the history of this file is at the end of [PROGRESS_LOG.md](
 [ROADMAP.md](ROADMAP.md), "Final plan (D-104)"; the release list is [RELEASE.md](RELEASE.md).
 
 **2026-12-10: the full audit is done ([AUDIT_2026-12-10.md](archive/AUDIT_2026-12-10.md)), all five batches.**
-42 fixes with tests (E-226..E-267): CI green again (E-227), secrets never printed or passed on, a faster start
+42 fixes with tests (E-226..E-270): CI green again (E-227), secrets never printed or passed on, a faster start
 (no `ollama list` subprocess, Kaggle check 8 s at most), Kaggle in the chat follows a run after ctrl+c, keys and menus
 fixed, one claim rule set, empty replies are errors, ~1,300 lines of dead code removed, docs archived and trimmed.
-Full suite in batches: 1,948 tests, all pass after the last three fixes (the saved notebook, the start check's error,
-the undo journal's raw text). One helper agent did Batch 3's core items.
+Full suite in batches: 1,948 tests pass (the full run found E-268/E-269 that per-fix runs missed). CI: the first
+run failed on E-270 (no `uv` on CI), the second is green on Linux and Windows (d799d84). One helper agent did Batch 3's
+core items. Pushed d799d84; shipping waits for CodeMitra to be closed.
 **Next:** your live checks (USER_TESTS, "The audit of 2026-12-10"); the items the audit left on purpose are listed at
 the top of the archived audit.
 

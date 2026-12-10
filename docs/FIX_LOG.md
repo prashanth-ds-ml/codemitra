@@ -8,6 +8,9 @@ again.
 
 | ID | Date | Fixes | Title | Files | Regression test | Result |
 |---|---|---|---|---|---|---|
+| F-265 | 2026-12-10 | E-270 | The skipped step no longer checks for `uv` | scripts/health_check.py | tests/test_e233_dev_tooling.py::test_health_check_never_reinstalls_the_tool_from_the_dev_folder | fixed |
+| F-264 | 2026-12-10 | E-269 | `before` stays normalized for diffs; a separate `before_raw` is used only by /undo and rollback | app/core/tools.py, app/agents/filesystem.py | tests/test_s26_evidence.py, tests/test_session_tools.py, test_undo_keeps_the_line_endings | fixed |
+| F-263 | 2026-12-10 | E-268 | The thread keeps its error and the start re-raises it, so E-211's message shows | app/main.py | tests/test_e211_offline.py::test_an_unexpected_error_in_the_kaggle_check_never_stops_the_start | fixed |
 | F-262 | 2026-12-10 | E-267 | A plain error message | app/mcp.py | tests/test_audit_2026_12_10_batch3.py::test_mcp_call_with_non_object_json_is_a_plain_error | fixed |
 | F-261 | 2026-12-10 | E-266 | Only connection and timeout errors ask about Ollama; others are named and a crash row is written | app/core/engine_lc.py, tests/test_engine_langgraph.py | tests/test_audit_2026_12_10_batch3.py::test_engine_names_its_own_bugs_instead_of_blaming_ollama | fixed |
 | F-260 | 2026-12-10 | E-265 | All go through cancel.call with a timeout | app/core/improve.py, improve_chat.py, signals.py, threads.py, replay.py | tests/test_audit_2026_12_10_batch3.py::test_offline_model_calls_go_through_cancel_call | fixed |

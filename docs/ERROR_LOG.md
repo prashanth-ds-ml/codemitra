@@ -8,6 +8,9 @@ that fails without it. Before fixing anything, search this file and [LESSONS.md]
 
 | ID | Date | Milestone | Severity | Found by | Title | Status | Fix |
 |---|---|---|---|---|---|---|---|
+| E-270 | 2026-12-10 | D-090 | Low | CI run 48511790780 | the skipped reinstall step of scripts/health_check.py still asked for `uv` first, so the test failed on CI (no `uv` there) | fixed | F-265 |
+| E-269 | 2026-12-10 | D-090 | Medium | the full suite after the audit | E-254 journaled the raw text as `before`, so on Windows diffs and evidence saw every line of a CRLF file as changed | fixed | F-264 |
+| E-268 | 2026-12-10 | D-090 | Low | the full suite after the audit | an error inside the start's Kaggle check (now on a thread) was reported as "did not answer in 8 s" | fixed | F-263 |
 | E-267 | 2026-12-10 | D-090 | Low | the audit of 2026-12-10 | `/mcp call x [1]` (JSON that is not an object) crashed the chat | fixed | F-262 |
 | E-266 | 2026-12-10 | D-086 | Medium | the audit of 2026-12-10 | Every engine exception said "The model call failed twice … Is Ollama running?", also CodeMitra's own bugs | fixed | F-261 |
 | E-265 | 2026-12-10 | D-098 | Medium | the audit of 2026-12-10 | Five offline model calls (proposer, chat improve, labeller at exit, thread summary, replay) had only the 300 s stall limit, no wall clock | fixed | F-260 |

@@ -3,7 +3,7 @@
 All notable changes, newest first. Versions follow the plan in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## [Unreleased]
-- **The audit of 2026-12-10, five batches (E-226..E-267):** every file was read against the code; the findings and their fixes are in `docs/archive/AUDIT_2026-12-10.md`.
+- **The audit of 2026-12-10, five batches (E-226..E-270):** every file was read against the code; the findings and their fixes are in `docs/archive/AUDIT_2026-12-10.md`.
 - **CI is green again (E-227):** `bench/bench.py` shadowed the `bench` package; it is `bench/benchlib.py` now.
 - **Secrets stay secret (E-228..E-232, E-251, E-252):** doctor, `/status` and the config view never print the Kaggle token; `cat` refuses `.env` and key files; `python -m X` asks when X was written this turn; MCP servers imported from a project's own files stay untrusted; the scrubber knows Kaggle, Slack, Hugging Face, Google and more GitHub key formats; a token in OLLAMA_HOST never reaches child processes; the automatic Kaggle notebook no longer prints its token into the Kaggle log.
 - **A faster, calmer start (E-241, E-242):** the model list comes from Ollama's API (no `ollama list` subprocess, the likely cause of a blank start); the Kaggle check waits 8 s at most; the header keeps the folder's name, shows roles only when they differ and the dashboard only when it runs; the tips line is last; migration notes show after the header.
