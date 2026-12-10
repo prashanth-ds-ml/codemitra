@@ -63,3 +63,15 @@ def test_every_cli_command_is_registered():
                  "trace", "update", "setup", "skills", "mcp", "models", "config", "init", "logs", "dashboard",
                  "harness", "report", "test", "cases"):
         assert name in names, name
+
+
+def test_a_broken_config_file_is_named_and_skipped(tmp_path, capsys):
+    """Audit 2026-12-10: a malformed codemitra.toml (or a non-UTF-8 .env) crashed every command."""
+    from app import config
+    bad = tmp_path / "codemitra.toml"
+    bad.write_text("model = \n[oops", encoding="utf-8")
+    assert config._load_config_layer(bad) == {}
+    assert "codemitra.toml" in capsys.readouterr().err
+    env = tmp_path / ".env"
+    env.write_bytes(b"OLLAMA_API_KEY=\xff\xfe\n")
+    assert "OLLAMA_API_KEY" in config._load_dotenv(env)

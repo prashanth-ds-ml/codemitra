@@ -7,6 +7,7 @@ import os
 import pathlib
 import re
 import subprocess
+import sys
 from dataclasses import dataclass
 
 try:
@@ -135,7 +136,11 @@ def _load_dotenv(path: pathlib.Path) -> dict[str, str]:
         return {}
 
     values: dict[str, str] = {}
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")  # audit: a non-UTF-8 .env crashed the start
+    except OSError:
+        return {}
+    for raw_line in text.splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
@@ -858,8 +863,12 @@ def _deep_merge(base: dict, override: dict) -> dict:
 def _load_config_layer(path: pathlib.Path) -> dict:
     """Load a single TOML config layer if it exists."""
     if path.exists():
-        with open(path, "rb") as f:
-            return tomllib.load(f)
+        try:
+            with open(path, "rb") as f:
+                return tomllib.load(f)
+        except (tomllib.TOMLDecodeError, UnicodeDecodeError, OSError) as exc:
+            # audit 2026-12-10: one bad file crashed every command; say which file and why, and go on without it
+            print(f"codemitra: {path} could not be read ({exc}); ignored until it is fixed", file=sys.stderr)
     return {}
 
 
