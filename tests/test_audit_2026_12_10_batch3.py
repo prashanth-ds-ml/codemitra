@@ -202,3 +202,44 @@ def test_update_context_keeps_code_bullets_in_notes(tmp_path):
     topics, notes = text.split("## Recent topics", 1)[1].split("## Notes", 1)
     assert "- `pytest -q` runs the tests\n- keep it simple" in notes
     assert "pytest" not in topics and "topic 24" in topics and topics.count("\n- `") == 20
+
+
+# ── #11: every model call has a wall-clock timeout (cancel.call), not only the stall limit ──────────────────────────
+
+def test_offline_model_calls_go_through_cancel_call(tmp_path, monkeypatch):
+    """Item 11 (improve.py, improve_chat.py, signals.py, threads.py, replay.py): llm.invoke with no timeout."""
+    from types import SimpleNamespace
+
+    from app.core import analyze as A
+    from app.core import cancel
+    from app.core import harness as H
+    from app.core import improve, improve_chat, replay, signals, threads
+
+    timeouts = []
+
+    def spy(fn, *args, timeout, what="the model"):
+        timeouts.append(timeout)
+        return fn(*args)
+    monkeypatch.setattr(cancel, "call", spy)
+
+    class Fake:
+        def invoke(self, messages):
+            return AIMessage(content="[]")
+
+        def bind_tools(self, tools):
+            return self
+
+    record = tmp_path / "r.jsonl"
+    record.write_text("", encoding="utf-8")
+    rep = A.Report()
+    rep.pattern("loop").count = 3
+    improve.propose(rep, H.Harness(), Fake(), set(), tries=1)
+    improve_chat.propose_rule("evidence", H.Harness(), Fake(), "instructions", tries=1)
+    monkeypatch.setattr(signals, "unlabelled_pairs", lambda rec: [{"turn": 1, "answer": "a", "next": "b"}])
+    signals.model_labels(Fake(), record)
+    monkeypatch.setattr(threads, "pending_turns", lambda rec, root=None: [{"t": 1.0, "user": "u", "answer": "a"}])
+    threads.summarize(Fake(), record, "p", root=tmp_path / "threads")
+    monkeypatch.setattr(replay, "first_call", lambda rec, turn: {"messages": [], "tools": [{"name": "x"}],
+                                                                  "reply": {}})
+    replay.replay_first(record, SimpleNamespace(calls=[]), Fake())
+    assert len(timeouts) == 5 and all(isinstance(t, (int, float)) and t > 0 for t in timeouts), timeouts

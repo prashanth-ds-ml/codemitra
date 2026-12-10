@@ -104,6 +104,7 @@ def implicit_label(previous_answer: str, now: str, did_work: bool = False) -> tu
 # ── must-have 9: the model reads the next message against a checklist (only what the rules left open) ──────────
 
 LABEL_MAX_PAIRS = 12
+LABEL_TIMEOUT_S = 300  # audit B3 #11: every model call has a wall-clock timeout
 LABEL_PROMPT = """You check how an assistant's answers went, from what the user wrote right after each one.
 For each pair below, decide with this checklist:
 - unhappy: the user says it is wrong, missing something, or not what they asked; repeats or corrects the request;
@@ -155,7 +156,10 @@ def model_labels(llm, record: Path) -> tuple[list[dict], list[int]]:
     text = "\n\n".join(f"Pair {i}:\nAssistant: {p['answer'][:600]}\nUser next: {p['next'][:300]}"
                        for i, p in enumerate(pairs, 1))
     from langchain_core.messages import HumanMessage
-    reply = str(getattr(llm.invoke([HumanMessage(content=LABEL_PROMPT.format(pairs=text))]), "content", "") or "")
+    from app.core import cancel
+    msg = [HumanMessage(content=LABEL_PROMPT.format(pairs=text))]
+    reply = str(getattr(cancel.call(llm.invoke, msg, timeout=LABEL_TIMEOUT_S, what="the labeller"),  # audit B3 #11
+                        "content", "") or "")
     m = re.search(r"\[.*\]", reply, re.S)
     try:
         data = json.loads(m.group(0)) if m else None

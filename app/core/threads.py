@@ -21,6 +21,7 @@ from app.core import harness as H
 INDEX_MAX = 10
 RELEVANT_MAX_CHARS = 1600
 CONVO_MAX_CHARS = 7000
+SUMMARIZE_TIMEOUT_S = 300  # audit B3 #11: every model call has a wall-clock timeout
 _STOP = set("""a an the and or but if then so to of in on at for with from by about into over is are was were be been
 being it its this that these those i you we he she they me my our your their what which who how why when where can
 could would should will shall do does did done have has had not no yes ok okay lets let's just like want need think
@@ -258,8 +259,9 @@ def summarize(llm, record: Path, project: str, root: Path | None = None) -> list
     existing = "\n".join(f"- {t['slug']}: {t['title']} ({t['project']}): said: {t['said'][:200]} | decided: "
                          f"{t['decided'][:120]} | open: {t['open'][:120]}" for t in near) or "(none)"
     from langchain_core.messages import HumanMessage
-    reply = llm.invoke([HumanMessage(content=SUMMARIZE_PROMPT.format(existing=existing, project=project,
-                                                                     conversation=convo))])
+    from app.core import cancel
+    msg = [HumanMessage(content=SUMMARIZE_PROMPT.format(existing=existing, project=project, conversation=convo))]
+    reply = cancel.call(llm.invoke, msg, timeout=SUMMARIZE_TIMEOUT_S, what="the thread summary")  # audit B3 #11
     written = []
     found = parse_threads(str(getattr(reply, "content", "") or ""))
     for t in found:
