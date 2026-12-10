@@ -114,7 +114,8 @@ def notice(mine: str | None = None, **kw) -> str | None:
 def _git(args: list[str], cwd: Path = SOURCE) -> tuple[int, str]:
     try:
         p = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=GIT_TIMEOUT_S,
-                           encoding="utf-8", errors="replace")
+                           encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                           env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})  # audit: never wait on a password prompt
         return p.returncode, (p.stdout + p.stderr).strip()
     except (OSError, subprocess.TimeoutExpired) as exc:
         return 1, str(exc)

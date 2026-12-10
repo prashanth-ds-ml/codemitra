@@ -220,7 +220,7 @@ rules:
 
 def load_policy(policy_path: Optional[str] = None) -> Policy:
     if policy_path:
-        with open(policy_path, "r") as f:
+        with open(policy_path, "r", encoding="utf-8") as f:  # audit: cp1252 on Windows misread UTF-8
             data = yaml.safe_load(f)
     else:
         data = yaml.safe_load(DEFAULT_POLICY_YAML)
