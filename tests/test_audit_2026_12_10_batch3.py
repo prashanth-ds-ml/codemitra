@@ -107,3 +107,31 @@ def test_bug_reports_without_action_verbs_reach_the_debug_flow():
     for text, kind in (("why does add() give the wrong result?", "question"), ("hi, how are you?", "chat"),
                        ("what is a ValueError?", "general")):
         assert I.classify(text) == kind, text
+
+
+# ── #5: a change after the passing test run in the same turn: the session's tests are not "ok" ─────────────────────
+
+def test_session_tests_ok_is_false_after_a_later_change(tmp_path):
+    """Item 5 (chat.py `_session_tests_ok`): a passing run followed by an edit in the same turn counted as ok."""
+    s = C.ChatSession(workspace=tmp_path, llm=Model(), hooks=fake_hooks()[0])
+    s.turn_tools = [("run_tests", True, "1 passed"), ("edit_file", True, "ok")]
+    s._end_facts("", [])
+    assert s._session_tests_ok is False
+    s.turn_tools = [("edit_file", True, "ok"), ("run_tests", True, "1 passed")]
+    s._end_facts("", [])
+    assert s._session_tests_ok is True
+
+
+# ── #6: a run_tests call that was refused (never ran) is not a failed test run ──────────────────────────────────────
+
+def test_refused_run_tests_is_not_a_test_run(tmp_path):
+    """Item 6 (chat_lc.py): a refused run_tests ("not part of this step", a turned-off tool) counted as a failed run."""
+    m = Model(AIMessage(content="", tool_calls=[tc("look_up", 1, what="pytest docs")]),
+              AIMessage(content="", tool_calls=[tc("run_tests", 2)]),
+              AIMessage(content="Pytest finds files named test_*.py."))
+    s = C.ChatSession(workspace=tmp_path, llm=m, hooks=fake_hooks()[0])
+    res = s.phased(_phased_msgs("how does pytest find tests? search the web"))
+    assert res.text.startswith("Pytest finds")
+    assert any(n == "run_tests" and not ok for n, ok, _ in s.turn_tools)  # it was refused
+    assert res.tests_run == 0 and res.last_test_ok is None
+    assert [r["outcome"] for r in _rows(s) if r["kind"] == "turn_end"] == ["answered"]

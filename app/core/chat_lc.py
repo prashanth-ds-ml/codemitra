@@ -297,6 +297,7 @@ class ChatStep(AgentMiddleware):
             if refused and guard.last:  # Stage 2.5: a turned-off tool or a re-reading loop
                 s.rec.write("loop_guard", turn=s.turn_no, step=step, check=guard.last, tool=name)
             s._last_tool_s = 0.0
+            ran = False  # audit B3 #6: a refused run_tests never ran, so it is no (failed) test run
             if name in C.PHASE_NEXT.get(s.last_phase or "", ()) and s.path == "phased" and not refused:
                 switch_to = name  # E-114: a phase switch called inside a phase
                 out, ok = f"ok: switching to the {name.replace('_', ' ')} phase; its tools come next.", True
@@ -312,13 +313,15 @@ class ChatStep(AgentMiddleware):
                 # D-078 #2: nothing changed since the tests ran after the last change: the same result, at once
                 out, ok = s._last_auto[0] + "\n(The same run as after your last change: nothing changed since.)", \
                     s._last_auto[1]
+                ran = True
             else:
                 if name == "run_tests" and s.focus and "folder" not in args:
                     args = {**args, "folder": s.focus}  # E-126: this project's tests, not every project's
                 out, ok = s._run(name, args, s._run_plan)
+                ran = not out.startswith(f"✗ {name} is not ")  # not refused by the mode, role or phase
                 if ok:
                     s._touch_project(name, args)
-            if name == "run_tests":
+            if name == "run_tests" and ran:
                 res.tests_run += 1
                 res.last_test_ok = ok
                 res.last_test_summary = (out.strip().splitlines() or [""])[0][:200]

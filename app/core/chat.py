@@ -955,7 +955,8 @@ class ChatSession:
             self._last_found = found
             tests_now = [ok for n, ok, _ in self.turn_tools if n == "run_tests"]
             if tests_now:  # the session's last test result, and whether anything changed after it
-                self._session_tests_ok = bool(tests_now[-1])
+                # audit B3 #5: a change after the passing run (same turn) leaves the code unchecked
+                self._session_tests_ok = bool(tests_now[-1]) and not grounding.stale_tests(self.turn_tools)
             elif rows:
                 self._session_tests_ok = False
             self._session_changed |= {r["rel"] for r in rows}
