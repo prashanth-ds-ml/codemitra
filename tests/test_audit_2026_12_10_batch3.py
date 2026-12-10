@@ -135,3 +135,36 @@ def test_refused_run_tests_is_not_a_test_run(tmp_path):
     assert any(n == "run_tests" and not ok for n, ok, _ in s.turn_tools)  # it was refused
     assert res.tests_run == 0 and res.last_test_ok is None
     assert [r["outcome"] for r in _rows(s) if r["kind"] == "turn_end"] == ["answered"]
+
+
+# ── #7: the fix flow's "Changed" list names only files that differ from before the run ─────────────────────────────
+
+def test_fix_flow_does_not_list_rolled_back_files_as_changed(tmp_path):
+    """Item 7 (fix_flow.py): attempts that were taken back were still listed as changed/kept."""
+    from app.core import fix_flow as X
+    from tests.test_fix_flow import UTILS, _fix_only, block
+    from tests.test_stream_guard import Streaming
+
+    ws = _fix_only(tmp_path, UTILS)
+    m = Streaming(script=[block(f"def balance(paid, owed):\n    return paid * {i}\n") for i in range(2, 6)], seen=[])
+    res = X.fix("fix test_balance", ws, m, record_path=tmp_path / "r.jsonl")
+    assert res.status == "stuck"
+    assert res.summary.endswith("Kept only changes that made fewer tests fail: nothing."), res.summary
+
+
+# ── #8: the resume brief keeps the first uncommitted file's name whole ──────────────────────────────────────────────
+
+def test_resume_brief_keeps_the_first_uncommitted_file_name(tmp_path, monkeypatch):
+    """Item 8 (resume.py): `.strip()` then `c[3:]` turned " M foo.py" into "oo.py" (same bug as E-213)."""
+    import subprocess
+    from types import SimpleNamespace
+
+    from app.core import resume
+
+    def fake_run(cmd, **kw):
+        out = " M foo.py\n?? bar.py\n" if "status" in cmd else ""
+        return SimpleNamespace(returncode=0, stdout=out, stderr="")
+    monkeypatch.setattr(resume.subprocess, "run", fake_run)
+    assert resume.subprocess is subprocess
+    text = resume.brief(tmp_path)
+    assert "2 file(s): foo.py, bar.py" in text, text

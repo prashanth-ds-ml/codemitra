@@ -21,7 +21,8 @@ def _git(root: Path, *args: str) -> str:
     try:
         p = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, timeout=15,
                            encoding="utf-8", errors="replace")
-        return p.stdout.strip() if p.returncode == 0 else ""
+        # rstrip: `status --short` lines start with a space (" M foo.py"); strip() ate "f" (audit B3 #8, as E-213)
+        return p.stdout.rstrip() if p.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""
 

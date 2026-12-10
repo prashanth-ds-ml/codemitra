@@ -319,16 +319,20 @@ class FlowRun:
         self.rec.write("write", path=rel, chars=len(content), by="flow")
         self.emit(L.Event("tool", {"name": "write_file", "args": {"path": rel}}))
 
+    def really_changed(self) -> list[str]:
+        """The files whose content now differs from before the run (an attempt taken back is no change)."""
+        def now(rel: str) -> str | None:
+            full = self.ws.path(rel)
+            return full.read_text(encoding="utf-8", errors="replace") if full.is_file() else None
+        return sorted(rel for rel, before in self.originals.items() if now(rel) != before)
+
     def honest(self, run: T.TestRun | None) -> None:
         """D-104 B2: Verified / Not verified for the end report, from the records. `run` must match the code on disk
         (None: no test checked it). A file counts as changed only if it differs from before the run: the fix flow
         takes back attempts that did not help, so those are no change."""
         from app.core import grounding
 
-        def now(rel: str) -> str | None:
-            full = self.ws.path(rel)
-            return full.read_text(encoding="utf-8", errors="replace") if full.is_file() else None
-        changed = sorted(rel for rel, before in self.originals.items() if now(rel) != before)
+        changed = self.really_changed()
         last = None if run is None else (run.passed, run.summary, False)
         self.result.verified, self.result.not_verified = grounding.honest_report(
             last, [] if run is not None and run.passed else changed)
