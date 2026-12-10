@@ -74,6 +74,7 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
     header, tasks = L.parse_plan(plan_text)
     if ws.journal is None:
         ws.journal = []
+    chat_test_command = ws.test_command  # audit #4: put back after a pause, Ctrl+C or crash (the finally below)
 
     def start(state: PlanState) -> dict:
         branch = ""
@@ -204,4 +205,5 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
                     "tokens_in": 0, "tokens_out": 0, "engine": "langgraph", "resumed": bool(resume),
                     "paused": str(exc)}
     finally:
+        ws.test_command = chat_test_command
         conn.close()

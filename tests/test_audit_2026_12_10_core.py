@@ -20,3 +20,30 @@ def test_flow_write_is_undone_by_undo(tmp_path):
     filesystem.undo_last_change_set(str(tmp_path))
     assert (tmp_path / "calc.py").read_text(encoding="utf-8") == "old\n"
     assert not (tmp_path / "added.py").exists()
+
+
+# ── #4: a plan stopped mid-task must give the chat its own test command back ─────────────────────────────────────
+
+PLAN_ONE = """# Plan
+
+## Tasks
+
+### T1: add
+Write add.
+Done when: `python -m pytest -q tests/test_add.py`
+"""
+
+
+def test_plan_restores_the_chat_test_command_after_a_crash(tmp_path, monkeypatch):
+    import pytest
+    from app.core import plan_lc as P
+
+    ws = T.Workspace(tmp_path, test_command="python -m pytest -q")
+
+    def boom(*a, **k):
+        assert ws.test_command == "python -m pytest -q tests/test_add.py"
+        raise KeyboardInterrupt
+    monkeypatch.setattr(L, "solve", boom)
+    with pytest.raises(KeyboardInterrupt):
+        P.run_plan(PLAN_ONE, ws, object(), full_test_command="python -m pytest -q tests", git=False)
+    assert ws.test_command == "python -m pytest -q"
