@@ -24,7 +24,7 @@ from app.agents import session as session_agent
 from app.agents import shell as shell_agent
 from app.agents import web as web_agent
 from app import ui
-from app import config, logs as app_logs, memory, skills as skills_registry, mcp as mcp_registry, policy as policy_module, events as event_bus, workflows
+from app import config, logs as app_logs, memory, skills as skills_registry, mcp as mcp_registry, policy as policy_module, workflows
 
 cli = typer.Typer(invoke_without_command=True, add_completion=False)
 
@@ -1194,17 +1194,6 @@ def _chat():
         ),
     )
 
-    hook_ctx = event_bus.HookContext(
-        workspace=cfg["workspace"],
-        session_mode=session_mode,
-        metadata={"model": model},
-    )
-    event_bus.emit(event_bus.SessionStartEvent(
-        workspace=cfg["workspace"],
-        session_mode=session_mode,
-        model=model,
-        context=hook_ctx,
-    ))
 
     # ── Header + prompt setup ─────────────────────────────────────────────────
     try:
@@ -1967,13 +1956,6 @@ def _chat():
             _apply_session_mode(cfg, session_mode)
 
         if user_input.strip() in ["/exit", "exit", "quit", "/quit"]:  # audit: help says "exit / quit"
-            event_bus.emit(event_bus.SessionEndEvent(
-                workspace=cfg["workspace"],
-                session_mode=session_mode,
-                total_tokens=sess_in + sess_out,
-                message_count=len(messages),
-                context=hook_ctx,
-            ))
             _rebuild_dashboard(quiet=True)  # the page always shows every session so far (D-041)
             if signals_mod.unlabelled_pairs(chat.rec.path):  # must-have 9: what the rules left open, one call
                 console.print(Text("  noting how the answers went (ctrl+c skips) …", style="m.faint"))
@@ -2810,8 +2792,6 @@ def _chat():
             # ── Auto-compact ──────────────────────────────────────────────────
             if ctx_used >= auto_compact_threshold:  # E-025: compare the real context size
                 console.print(ui.tool_line("Compacting", detail="the context is 80% full; summarising older turns"))
-                tokens_before = ctx_used
-                msg_count_before = len(messages)
                 messages = _compact(
                     local_llm,
                     messages,
@@ -2821,16 +2801,6 @@ def _chat():
                     total_tokens=ctx_used,
                     rec=chat.rec,
                 )
-                tokens_after = 0
-                msg_count_after = len(messages)
-                event_bus.emit(event_bus.CompactCompleteEvent(
-                    workspace=cfg["workspace"],
-                    reason="auto",
-                    tokens_before=tokens_before,
-                    tokens_after=tokens_after,
-                    messages_removed=msg_count_before - msg_count_after,
-                    context=hook_ctx,
-                ))
                 sess_in = sess_out = 0
                 ctx_used = 0
 

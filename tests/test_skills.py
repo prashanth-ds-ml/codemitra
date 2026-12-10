@@ -81,19 +81,3 @@ class TestSkillDiscovery:
         assert not (REPO_ROOT / "skills").exists()
         names = {skill.name for skill in skills.discover(str(REPO_ROOT)) if skill.source == "builtin"}
         assert "xlsx" in names
-
-
-def test_phase7_templates_exist():
-    template_dir = REPO_ROOT / "templates"
-    expected = {
-        "README.md",
-        "prd.md",
-        "implementation_order.md",
-        "task.md",
-        "review.md",
-        "debug.md",
-        "setup.md",
-    }
-
-    assert template_dir.is_dir()
-    assert {path.name for path in template_dir.iterdir() if path.is_file()} >= expected

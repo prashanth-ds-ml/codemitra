@@ -70,6 +70,8 @@ def test_traces_off_writes_none(tmp_path):
 def test_a_failing_trace_never_breaks_the_run(tmp_path):
     rec = L.Recorder(tmp_path / "p" / ".codemitra" / "runs" / "r.jsonl")
     rec.trace([object()], object())  # garbage in: swallowed
+    rec.write("still_works", ok=True)  # the recorder goes on after it
+    assert "still_works" in rec.path.read_text(encoding="utf-8")
 
 
 class _Model:

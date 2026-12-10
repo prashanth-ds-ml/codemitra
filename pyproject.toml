@@ -21,8 +21,8 @@ dependencies = [
     "ollama>=0.6.2,<0.7",
     "psutil>=7.2,<8",
     "Pillow>=12,<14",
-    "numpy>=2.3,<3",
     "PyYAML>=6.0,<7",
+    "httpx>=0.28,<1",  # app/llm.py: the stream timeouts (audit: used, never declared)
     "mcp>=2.3.0,<3",
     "pytest>=9,<10",  # run_tests falls back to CodeMitra's own Python for projects without a venv (E-028)
     "pyflakes>=3.2,<5",  # check_code: undefined names / unbound locals before a program runs (E4)
@@ -41,13 +41,13 @@ codemitra = "app.main:cli"
 include-package-data = true
 
 [tool.setuptools.packages.find]
-include = ["app*", "misc*"]
+include = ["app*"]
 
 [tool.setuptools.package-data]
 app = ["builtin_skills/*/*"]  # v0.9.0: the built-in skills ship with every install
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "test"]
+testpaths = ["tests"]
 
 [tool.ruff]
 # the spec benchmark's base projects are snapshots of other code, kept as they were (Stage 3)

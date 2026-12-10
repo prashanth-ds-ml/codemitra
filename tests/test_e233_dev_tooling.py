@@ -51,3 +51,15 @@ def test_the_model_list_comes_from_the_api_not_a_subprocess(monkeypatch):
     monkeypatch.setattr(config, "get_model_facts", lambda name: {
         "family": "qwen35", "capabilities": ("completion", "tools"), "parameters": 9_650_000_000, "context": 262_144})
     assert [m.name for m in config.get_local_model_inventory()] == ["qwen3.5:9b"]
+
+
+def test_every_cli_command_is_registered():
+    """Audit 2026-12-10: after the D-104 split into app/commands/ nothing checked that every command still exists."""
+    import typer.main as tm
+
+    from app import main
+    names = set(tm.get_command(main.cli).commands)
+    for name in ("solve", "score", "kaggle", "remote", "improve", "coach", "night", "practice", "share", "status",
+                 "trace", "update", "setup", "skills", "mcp", "models", "config", "init", "logs", "dashboard",
+                 "harness", "report", "test", "cases"):
+        assert name in names, name

@@ -50,7 +50,8 @@ def test_ls_and_dir_flags_are_not_paths(ws):
 
 
 def test_a_typed_command_with_a_pipe_goes_to_the_users_shell(ws):
-    assert shell._run_builtin("cat log.txt", str(ws)) is not None or True        # a builtin when it has no pipe
+    (ws / "log.txt").write_text("x\n", encoding="utf-8")
+    assert shell._run_builtin("cat log.txt", str(ws)) is not None                # a builtin when it has no pipe
     calls = []
     real = shell._run_builtin
     shell._run_builtin = lambda c, d: calls.append(c) or real(c, d)

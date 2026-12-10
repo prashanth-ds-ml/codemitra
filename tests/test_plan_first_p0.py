@@ -67,7 +67,5 @@ def test_python_warning_blocks_are_folded_on_screen():
 
 def test_run_command_says_its_rules_up_front():
     from app.core import chat
-    spec = next(s for s in chat.TOOL_SPECS if s["name"] == "run_command") if hasattr(chat, "TOOL_SPECS") else None
-    if spec is None:
-        spec = next(s for s in chat.tool_specs("approve") if s["name"] == "run_command")
+    spec = next(s for s in chat.tool_specs("approve") if s["name"] == "run_command")
     assert "No pipes" in spec["description"] and "python -m pytest" in spec["description"]

@@ -104,5 +104,6 @@ def test_the_split_is_fixed_and_about_thirty_percent_held_out():
     ids = [f"mbpp/{i}" for i in range(1000)]
     held = sum(P.split_of(i) == "held_out" for i in ids)
     assert 250 < held < 350
-    assert P.split_of("mbpp/12") == P.split_of("mbpp/12")
+    # fixed for good (not Python's per-process hash): these values were recorded 2026-12-10
+    assert [P.split_of(f"mbpp/{i}") for i in range(6)] == ["learn", "learn", "learn", "held_out", "held_out", "learn"]
     assert P.Task("mbpp/12", "python", "MBPP+", "Apache-2.0", "x").split == P.split_of("mbpp/12")
