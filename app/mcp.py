@@ -1001,6 +1001,8 @@ def handle_command(workspace: str | os.PathLike, argline: str = "") -> str:
             arguments = json.loads(parts[3]) if len(parts) > 3 else {}
         except json.JSONDecodeError as exc:
             return f"✗ Arguments must be a JSON object: {exc}"
+        if not isinstance(arguments, dict):  # audit B3 #13: `[1]` or `"x"` crashed the call
+            return f"✗ Arguments must be a JSON object like {{\"path\": \"a.txt\"}}, not {type(arguments).__name__}."
         # Typed by the user, so it counts as approval.
         result = call_tool(workspace, server, tool, arguments, approve=lambda *_: True)
         return result.text

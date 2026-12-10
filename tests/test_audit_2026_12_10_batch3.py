@@ -267,3 +267,19 @@ def test_engine_names_its_own_bugs_instead_of_blaming_ollama(tmp_path):
     res = L.solve("span", _project(tmp_path / "down"), FaultModel([], {1: "error", 2: "error"}),
                   record_path=tmp_path / "r2.jsonl", max_steps=4, call_timeout=30)
     assert res.status == "error" and "Is Ollama running?" in res.summary
+
+
+# ── #13: `/mcp call` with JSON that is not an object is a plain error ──────────────────────────────────────────────
+
+def test_mcp_call_with_non_object_json_is_a_plain_error(tmp_path, monkeypatch):
+    """Item 13 (app/mcp.py `handle_command`): `/mcp call srv tool [1]` crashed instead of saying what is wrong."""
+    from types import SimpleNamespace
+
+    from app import mcp
+
+    called = []
+    monkeypatch.setattr(mcp, "call_tool", lambda *a, **k: called.append(a) or SimpleNamespace(text="ran"))
+    for arg in ("[1]", '"text"', "3"):
+        out = mcp.handle_command(str(tmp_path), f"call srv tool {arg}")
+        assert out.startswith("✗") and "JSON object" in out, out
+    assert called == []
