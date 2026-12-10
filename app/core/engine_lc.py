@@ -1022,8 +1022,14 @@ def solve(task: str, ws: T.Workspace, llm, *, max_steps: int | None = None, max_
             from langgraph.errors import GraphRecursionError
             if isinstance(exc, GraphRecursionError):
                 return run.finish_with("stuck", stuck_report(run, f"the step limit ({max_steps}) was reached"))
-            return run.finish_with("error", f"The model call failed twice ({type(exc).__name__}: {exc}). "
-                                            "Is Ollama running?")
+            name = type(exc).__name__
+            if (isinstance(exc, (ConnectionError, TimeoutError)) or "connect" in name.lower()
+                    or "timeout" in name.lower() or name in ("ResponseError", "RemoteProtocolError", "ReadError")):
+                return run.finish_with("error", f"The model call failed twice ({name}: {exc}). Is Ollama running?")
+            import traceback  # audit B3 #12: anything else is a bug here, not the model server
+            run.rec.write("crash", error=f"{name}: {exc}", traceback="".join(traceback.format_exception(exc))[-4000:])
+            return run.finish_with("error", f"The run failed with {name}: {exc} (not a connection problem; the "
+                                            "traceback is in the run record).")
     if run.final is None and run.review_pending and run.result.tests is not None and run.result.tests.passed:
         return run.finish_with("passed", run.last_text or "Tests pass; the review step was not reached.")  # D-097
     if run.final is None:

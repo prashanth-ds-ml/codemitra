@@ -243,3 +243,27 @@ def test_offline_model_calls_go_through_cancel_call(tmp_path, monkeypatch):
                                                                   "reply": {}})
     replay.replay_first(record, SimpleNamespace(calls=[]), Fake())
     assert len(timeouts) == 5 and all(isinstance(t, (int, float)) and t > 0 for t in timeouts), timeouts
+
+
+# ── #12: only a connection or timeout error asks "Is Ollama running?" ───────────────────────────────────────────────
+
+def test_engine_names_its_own_bugs_instead_of_blaming_ollama(tmp_path):
+    """Item 12 (engine_lc.py): every graph exception said "The model call failed twice ... Is Ollama running?"."""
+    from app.core import loop as L
+    from app.core.replay import FaultModel
+    from tests.test_d102 import _project
+
+    class Buggy(FaultModel):
+        def invoke(self, messages):
+            self.calls += 1
+            raise KeyError("missing_key")
+
+    (tmp_path / "bug").mkdir()
+    res = L.solve("span", _project(tmp_path / "bug"), Buggy([]), record_path=tmp_path / "r.jsonl", max_steps=4,
+                  call_timeout=30)
+    assert res.status == "error" and "KeyError" in res.summary and "missing_key" in res.summary
+    assert "Ollama" not in res.summary
+    (tmp_path / "down").mkdir()
+    res = L.solve("span", _project(tmp_path / "down"), FaultModel([], {1: "error", 2: "error"}),
+                  record_path=tmp_path / "r2.jsonl", max_steps=4, call_timeout=30)
+    assert res.status == "error" and "Is Ollama running?" in res.summary
