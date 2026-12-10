@@ -131,4 +131,4 @@ def test_startup_line_prints_verdict_and_advice(monkeypatch):
     with main.console.capture() as cap:
         main._print_memory_fit("qwen3.5:latest", 262_144, "http://127.0.0.1:11434")
     out = cap.get()
-    assert "⚠" in out and "Close to free RAM: chrome 3.2 GB" in out
+    assert "⚠" in out and "Close these to free RAM: chrome 3.2 GB" in out

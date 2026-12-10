@@ -41,6 +41,7 @@ IDLE_MIN = 0  # by hand: run until you stop the session
 
 import secrets
 TOKEN = secrets.token_urlsafe(24)
+BY_HAND = True  # the line to paste on your laptop is printed with the token (only this log has it)
 """
 
 SETTINGS_AUTO = """# Settings from CodeMitra (`codemitra kaggle start`): this private notebook holds this session's token
@@ -49,6 +50,7 @@ CONTEXT = {ctx}
 PORT = 8000
 IDLE_MIN = {idle_min}  # stops itself when CodeMitra has not used it for this long (saves your GPU hours)
 TOKEN = {token!r}
+BY_HAND = False  # CodeMitra has the token: the log never shows it
 """
 
 SAY = """
@@ -250,9 +252,15 @@ tunnel = subprocess.Popen(["/kaggle/working/cloudflared", "tunnel", "--url", f"h
                            "--no-autoupdate"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 public = None
 tunnel_log = open("/kaggle/working/tunnel.log", "w")
+import queue
+tunnel_lines = queue.Queue()  # audit: a bare readline() blocks past the 90 s when cloudflared prints nothing
+threading.Thread(target=lambda: [tunnel_lines.put(l) for l in tunnel.stdout], daemon=True).start()
 t_end = time.time() + 90
 while time.time() < t_end and public is None:
-    line = tunnel.stdout.readline()
+    try:
+        line = tunnel_lines.get(timeout=max(0.1, t_end - time.time()))
+    except queue.Empty:
+        break
     tunnel_log.write(line)
     found = re.search(r"https://[a-z0-9-]+\\.trycloudflare\\.com", line)
     if found:
@@ -260,7 +268,7 @@ while time.time() < t_end and public is None:
 if not public:
     say("error", detail="no tunnel URL")
     raise SystemExit("No tunnel URL: see /kaggle/working/tunnel.log")
-threading.Thread(target=lambda: [tunnel_log.write(l) for l in tunnel.stdout], daemon=True).start()
+threading.Thread(target=lambda: [tunnel_log.write(tunnel_lines.get()) for _ in iter(int, 1)], daemon=True).start()
 URL = f"{public}/{TOKEN}"
 for _ in range(30):  # a new tunnel name takes a few seconds to resolve
     try:
@@ -275,11 +283,14 @@ else:
 open(READY_FILE, "w").close()  # E-136: the watchdog stands down; the idle stop below takes over
 say("ready", url=public, model=MODEL, context=CONTEXT)  # the token is not printed: CodeMitra already has it
 print()
-print("On your laptop, run:")
-print()
-print(f"    codemitra remote set {URL} --ctx {CONTEXT}")
-print()
-print("then start CodeMitra. Keep this tab open.")"""
+if BY_HAND:
+    print("On your laptop, run:")
+    print()
+    print(f"    codemitra remote set {URL} --ctx {CONTEXT}")
+    print()
+    print("then start CodeMitra. Keep this tab open.")
+else:  # audit 2026-12-10: the automatic run printed the token into the Kaggle log
+    print("CodeMitra connects by itself (it has the token). Keep this tab open.")"""
 
 WATCH = """# Keep the session alive and show its state every 5 minutes. Stops when CodeMitra says `codemitra kaggle stop`, or after
 # IDLE_MIN minutes without a model request (0 = never), and then shuts everything down: the Kaggle run ends.

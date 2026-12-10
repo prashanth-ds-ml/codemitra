@@ -286,9 +286,10 @@ def advice(fit: Fit) -> list[str]:
         lines.append("Ollama will unload " + ", ".join(fit.unload) + " (counted as free)")
     if fit.close:
         names = [f"{p.name}{' (' + p.hint + ')' if p.hint else ''} {p.gb:.1f} GB" for p in fit.close]
-        lines.append("Close to free RAM: " + " · ".join(names) + " · /free closes the ones you pick")
+        lines.append("Close these to free RAM: " + " · ".join(names) + " · /free closes the ones you pick")
     if fit.alternatives:
-        lines.append("Or: " + " · ".join(fit.alternatives) + " — both work right away")
+        lines.append("Or: " + " · ".join(fit.alternatives) + (" — both work right away" if len(fit.alternatives) > 1
+                                                                 else " — works right away"))
     return lines
 
 
