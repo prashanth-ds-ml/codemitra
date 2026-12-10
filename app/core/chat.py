@@ -294,6 +294,28 @@ def claims_made(text: str) -> bool:
     return bool(_CLAIMS_MADE.search(text or ""))
 
 
+_THREAD_MARKS = ("## Our earlier conversations", "[Earlier conversation(s) this message is about")
+
+
+def recalled_text(messages: list) -> str:
+    """E-226: the earlier-session thread summaries the model was given (threads.index_text in the system prompt,
+    threads.relevant_text in the turn's notes), so a claim that only repeats them is "recalled", not false."""
+    out = []
+    for m in messages:
+        if not isinstance(m, SystemMessage) or not isinstance(m.content, str):
+            continue
+        for mark in _THREAD_MARKS:
+            i = m.content.find(mark)
+            if i < 0:
+                continue
+            part = m.content[i:]
+            if mark.startswith("##"):  # the index ends where the system prompt's next section starts
+                end = part.find("\n\n## ", len(mark))
+                part = part if end < 0 else part[:end]
+            out.append(part)
+    return "\n\n".join(out)
+
+
 def promised(text: str) -> str:
     """The sentence in the last part of an answer where CodeMitra announces its own next action, or ""; never when
     the answer ends with a question to the user (that is an offer, and the user answers it)."""
@@ -738,7 +760,8 @@ class TurnResult:
     last_test_summary: str = ""
     remote_gone: bool = False  # the remote GPU stopped mid-turn (D-062 B3)
     first_s: float | None = None  # time to the first answer word or tool call of the turn (D-068)
-    unverified: list = field(default_factory=list)  # E-110: claims no tool result of the turn backs
+    unverified: list = field(default_factory=list)  # E-110: claims no tool result of the turn backs (verdict false)
+    recalled: str = ""  # E-226: one line for claims from an earlier session's summary, not checked again now
     switch_to: str = ""  # E-114: the phase a phase handed over to (look -> change / plan)
     plan_goal: str = ""  # Stage 2.1: the request goes to the real planner and step runner (main runs it)
     uncovered: list = field(default_factory=list)  # E-186: changed code files no test names (passed = unchecked)
@@ -910,10 +933,13 @@ class ChatSession:
                     engine=core_loop.ENGINE, **self.work)  # D-086: which loop ran this turn
 
     def _end_facts(self, text: str, journal: list, *, last_test_ok: bool | None = None, stop_reason: str = "",
-                   outcome: str = "") -> dict:
+                   outcome: str = "", recalled: str = "") -> dict:
         """Stage 1.4-1.8, at turn end: a `change` row per changed file (tool writes with their diff, command-made
         changes by hash), a `claim` row (what the reply claimed, the evidence, a verdict), and the turn_end fields:
-        model / tools / wait seconds, what was used, the mistake tags. Never raises: the record must not break a turn."""
+        model / tools / wait seconds, what was used, the mistake tags. Never raises: the record must not break a turn.
+        The claims found are kept in `_last_found` (the screen shows the false ones). `recalled`: the earlier-session
+        thread summaries this turn's model saw (E-226)."""
+        self._last_found = []
         try:
             rows = TF.change_rows(journal, self.ws.root, getattr(self, "_start_files", None),
                                   TF.snapshot(self.ws.root, self._snap_cache))
@@ -921,7 +947,9 @@ class ChatSession:
                 self.rec.write("change", turn=self.turn_no, **r)
             ran = [ok for n, ok, _ in self.turn_tools if n == "run_command"]
             earlier = {"changed": bool(self._session_changed), "tests_ok": self._session_tests_ok}
-            found = grounding.claims(text, self.turn_tools, changed=bool(rows), earlier=earlier) if text.strip() else []
+            found = grounding.claims(text, self.turn_tools, changed=bool(rows), earlier=earlier,
+                                     recalled=recalled) if text.strip() else []
+            self._last_found = found
             tests_now = [ok for n, ok, _ in self.turn_tools if n == "run_tests"]
             if tests_now:  # the session's last test result, and whether anything changed after it
                 self._session_tests_ok = bool(tests_now[-1])
@@ -1755,7 +1783,13 @@ class ChatSession:
             self._remember_left(res.journal)
             self._keep_memory(res, str(user), "interrupted", where=False)
             raise
-        claims = grounding.unbacked(res.text, self.turn_tools, changed=bool(res.journal)) if res.text else []
+        facts = self._end_facts(res.text or "", res.journal, last_test_ok=res.last_test_ok,
+                                stop_reason=res.stop_reason, outcome=turn_outcome(res),
+                                recalled=recalled_text(messages))
+        # audit: the screen's "Unverified" is the record's false claims (one rule set); E-226: recalled ones apart
+        found = self._last_found
+        claims = grounding.false_claims(found)
+        res.recalled = grounding.recalled_line(found)
         if claims:  # E-110: a "confirmed" / "tests pass" no tool result of this turn backs
             res.unverified = claims
             self.rec.write("grounding", turn=self.turn_no, claims=[c[:300] for c in claims],
@@ -1769,8 +1803,7 @@ class ChatSession:
                        ctx_used=res.ctx_used, seconds=round(time.monotonic() - t0, 1), outcome=turn_outcome(res),
                        changed=[e["path"] for e in res.journal], first_s=res.first_s,
                        **({**self.end_info, **self._explain_info(messages, res)} if self.end_info else {}),
-                       **self._end_facts(res.text or "", res.journal, last_test_ok=res.last_test_ok,
-                                         stop_reason=res.stop_reason, outcome=turn_outcome(res)))
+                       **facts)
         self._remember_left(res.journal)
         self._keep_memory(res, str(user), turn_outcome(res))
         self.turn_log.append({"no": self.turn_no, "user": str(user)[:300], "outcome": turn_outcome(res),

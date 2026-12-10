@@ -101,3 +101,54 @@ def test_child_env_drops_an_ollama_host_with_a_token_path():
     assert "OLLAMA_HOST" not in env and env["PATH"] == "p"
     for plain in ("http://127.0.0.1:11434", "127.0.0.1:11434", "http://localhost:11434/"):
         assert scrub.child_env({"OLLAMA_HOST": plain})["OLLAMA_HOST"] == plain
+
+
+# ── one rule set: the screen's "Unverified" is the record's claims (they disagreed) ──────────────────────────────
+
+def test_the_screen_and_the_record_agree():
+    from app.core import grounding as G
+    cases = [
+        ("The script runs successfully.", [("run_command", True, "ok"), ("run_tests", False, "1 failed")], False),
+        ("All tests pass.", [], False),
+        ("Fixed: add works now.", [("run_tests", False, "1 failed")], True),
+        ("Done! I fixed the bug.", [], True),
+        ("What's working (15 tests passing):", [("run_tests", False, "4 failed, 11 passed")], False),
+    ]
+    for text, tools, changed in cases:
+        found = G.claims(text, tools, changed=changed)
+        assert G.unbacked(text, tools, changed=changed) == G.false_claims(found), text
+
+
+# ── E-226: a claim recalled from an earlier session's summary is not "false" ─────────────────────────────────────
+
+SUMMARY = ("[Earlier conversation(s) this message is about.]\n\n## Thread: Scientific Calculator App Build (mitra-try, "
+           "2026-12-05)\nSaid: User requested a standalone HTML calculator without Flask dependencies, added bracket "
+           "buttons, implemented radians/degrees toggle. All 53 tests pass.\nDecided: - Core engine complete with "
+           "passing tests. - Standalone HTML app built without external server dependencies.")
+SAID = "The core engine and standalone HTML version are complete with all 53 tests passing."
+
+
+def test_a_claim_from_the_earlier_session_summary_is_recalled():
+    from app.core import grounding as G
+    assert [c["verdict"] for c in G.claims(SAID, [])] == ["false"]  # no summary given: as before
+    found = G.claims(SAID, [], recalled=SUMMARY)
+    assert [c["verdict"] for c in found] == ["recalled"]
+    assert G.verdict(found) == "unchecked" and G.false_claims(found) == []
+    assert "earlier session" in G.recalled_line(found)
+
+
+def test_a_recall_with_another_number_or_after_work_is_still_judged():
+    from app.core import grounding as G
+    assert G.claims("All 60 tests passing.", [], recalled=SUMMARY)[0]["verdict"] == "false"  # 60 is not in it
+    ran = [("run_tests", False, "2 failed, 51 passed")]
+    assert G.claims(SAID, ran, recalled=SUMMARY)[0]["verdict"] == "false"  # tests ran this turn: they decide
+
+
+def test_recalled_text_reads_the_injected_thread_summary():
+    from langchain_core.messages import HumanMessage, SystemMessage
+
+    from app.core import chat as C
+    msgs = [SystemMessage(content="You are CodeMitra."), SystemMessage(content=SUMMARY), HumanMessage(content="status?")]
+    assert "53 tests pass" in C.recalled_text(msgs)
+    assert C.recalled_text([SystemMessage(content="You are CodeMitra.")]) == ""
+

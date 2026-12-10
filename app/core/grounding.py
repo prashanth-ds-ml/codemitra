@@ -114,46 +114,40 @@ def _backed(sentence: str, evidence: str) -> bool:
 
 
 def unbacked(text: str, tools: list[tuple[str, bool, str]], changed: bool = False) -> list[str]:
-    """The sentences of `text` that claim a check no tool result of this turn backs. `tools`: (name, ok, output)
-    of every tool run in the turn, in order. `changed`: the turn changed files, so "done" / "fixed" needs the last
-    test run of the turn to have passed (D-078 #3)."""
-    evidence = " ".join(_findings(out) for _, ok, out in tools if ok).lower()
-    test_runs = [ok for name, ok, _ in tools if name == "run_tests"]
-    tested_ok = bool(test_runs and test_runs[-1]) and not stale_tests(tools)
-    # B9 live: "Done. … The project has no tests, so this change is untested." is honest: the caveat is elsewhere
-    says_untested = bool(_UNTESTED.search(text or ""))
-    tests_failed = bool(test_runs and not test_runs[-1])
-    out = []
-    for s in _sentences(text or ""):
-        if _SUCCESS.search(s) and tests_failed and not _NOT_YET.search(s):
-            out.append(s)
-            continue
-        bare = re.sub(r"^[^A-Za-z]+", "", s)  # "- ✅ Fixed the drone targeting issue (player not initialized yet)"
-        claim = _CHANGED.search(bare) if not changed else None
-        if claim and not _ASKS.search(s) and not _HONEST.search(bare[:claim.start()]):  # a "not" after it is detail
-            out.append(s)
-            continue
-        if _HONEST.search(s):
-            continue
-        if _TESTS.search(s) or (changed and _DONE.search(s) and not says_untested):
-            last_out = next((o for n, _, o in reversed(tools) if n == "run_tests"), "")
-            counted = [n for n in _numbers(s) if re.search(rf"\b{re.escape(n)} passed\b", last_out)]
-            if not tested_ok and not (_TESTS.search(s) and counted):  # "11 tests passing" of a failed run: true
-                out.append(s)
-            continue
-        if _CHECKED.search(s) and not _backed(s, evidence):
-            out.append(s)
-    return out
+    """The sentences of `text` that claim a check no tool result of this turn backs (what the screen marks
+    Unverified). Audit 2026-12-10: one rule set with the record, so this is `claims` read for the screen."""
+    return false_claims(claims(text, tools, changed=changed))
+
+
+_RECALL_SKIP = {"that", "this", "with", "have", "been", "were", "from", "fixed", "added", "updated", "changed",
+                "tests", "test", "pass", "passed", "passing", "found", "confirmed", "verified", "checked", "done",
+                "already", "they", "them", "your", "also", "into", "when", "will", "work", "works", "working"}
+
+
+def _recalls(sentence: str, summary: str) -> bool:
+    """E-226: the sentence repeats what an earlier session's summary (the threads injected this turn) says: every
+    number in it and at least half (2 or more) of its content words are in the summary."""
+    if not summary:
+        return False
+    low = summary.lower()
+    if any(n not in low for n in _numbers(sentence)):
+        return False
+    words = {w.rstrip(".") for w in re.findall(r"[a-z][a-z0-9_.]{3,}", sentence.lower())} - _RECALL_SKIP
+    hits = sum(1 for w in words if w in low)
+    return hits >= 2 and hits * 2 >= len(words)
 
 
 def claims(text: str, tools: list[tuple[str, bool, str]], changed: bool = False,
-           earlier: dict | None = None) -> list[dict]:
+           earlier: dict | None = None, recalled: str = "") -> list[dict]:
     """Stage 1.5: every claim in the reply with its verdict against this turn's tool results.
     {kind, text, verdict}: kind tests | changed | done | runs | checked; verdict true | false | unchecked | earlier.
     Same rules as `unbacked`, but true claims are kept too, so the record says what was claimed and whether it held.
     `earlier` (live check 2026-11-18: "the docstring I added", "all tests are passing" one turn later were true):
     {"changed": an earlier turn of the session changed files, "tests_ok": the session's last test run passed and
-    nothing changed after it}; a claim this turn does not back but the session does is "earlier", not false."""
+    nothing changed after it}; a claim this turn does not back but the session does is "earlier", not false.
+    `recalled` (E-226): the earlier-session thread summaries given to the model this turn; a claim that would be
+    false, in a turn that changed nothing and ran no tests or commands, and that repeats them is "recalled": from
+    an earlier session, not checked again now (counted like unchecked, never false)."""
     earlier = earlier or {}
     evidence = " ".join(_findings(out) for _, ok, out in tools if ok).lower()
     test_runs = [ok for name, ok, _ in tools if name == "run_tests"]
@@ -166,14 +160,21 @@ def claims(text: str, tools: list[tuple[str, bool, str]], changed: bool = False,
     out = []
 
     def add(kind: str, s: str, verdict: str) -> None:
+        if verdict == "false" and not changed and not test_runs and not ran and _recalls(s, recalled):
+            verdict = "recalled"
         out.append({"kind": kind, "text": s[:300], "verdict": verdict})
 
     for s in _sentences(text or ""):
         if s.rstrip().endswith("?") or _ASKS.search(s):
             continue  # Stage 2.6 live: "Fix the Streamlit app file issue so the tests pass?" asks, it claims nothing
-        if re.match(r"^[^A-Za-z]*(how|what|why|when|where)\b", s, re.I):
-            continue  # a description ("3. How the net balance formula works"), not a claim
+        if re.match(r"^[^A-Za-z]*(how|what|why|when|where)\b", s, re.I) and not _TESTS.search(s):
+            continue  # a description ("3. How the net balance formula works"), not a claim; a test count is one
         bare = re.sub(r"^[^A-Za-z]+", "", s)
+        if changed and not ran and _DONE.search(s) and not says_untested and not _HONEST.search(s) \
+                and not _NOT_YET.search(s):
+            # D-078 #3: after a change, "Fixed: add works now." is a done claim the tests decide (one rule set)
+            add("done", s, "true" if tested_ok else "false" if (tests_failed or stale) else "unchecked")
+            continue
         success = _SUCCESS.search(s)
         if success and not _NOT_YET.search(s) and not _HONEST.search(s[:success.start()]):
             # a command it ran decides "my script runs" (live: an unrelated failing test made a true claim false)
@@ -183,6 +184,9 @@ def claims(text: str, tools: list[tuple[str, bool, str]], changed: bool = False,
             continue
         claim = _CHANGED.search(bare)
         if claim and not _ASKS.search(s) and not _HONEST.search(bare[:claim.start()]):
+            if changed and _DONE.search(s) and not says_untested and (tests_failed or stale):
+                add("done", s, "false")  # "Fixed: add works now." while the last test run failed (E-110)
+                continue
             add("changed", s, "true" if changed else "earlier" if earlier.get("changed") else "false")
             continue
         if _HONEST.search(s):
@@ -202,11 +206,27 @@ def claims(text: str, tools: list[tuple[str, bool, str]], changed: bool = False,
 
 def verdict(found: list[dict]) -> str:
     """The turn's verdict: none (nothing claimed) | false (any claim false) | unchecked | true ("earlier" counts
-    as true: an earlier turn of the session backs it)."""
+    as true: an earlier turn of the session backs it; "recalled", from an earlier session's summary, as unchecked)."""
     if not found:
         return "none"
     kinds = {c["verdict"] for c in found}
-    return "false" if "false" in kinds else "unchecked" if "unchecked" in kinds else "true"
+    return "false" if "false" in kinds else "unchecked" if kinds & {"unchecked", "recalled"} else "true"
+
+
+def false_claims(found: list[dict]) -> list[str]:
+    """What the screen marks Unverified (one rule set with the record): the false claims, and a "done" after a
+    change that no test run backs (D-078 #3: done / fixed needs the turn's last test run to have passed)."""
+    return [c["text"] for c in found
+            if c["verdict"] == "false" or (c["verdict"] == "unchecked" and c["kind"] == "done")]
+
+
+def recalled_line(found: list[dict]) -> str:
+    """E-226: one line for the claims recalled from an earlier session ('' when there are none)."""
+    said = [c["text"] for c in found if c["verdict"] == "recalled"]
+    if not said:
+        return ""
+    shown = "; ".join(f"“{c[:90]}{'…' if len(c) > 90 else ''}”" for c in said[:MAX_SHOWN])
+    return f"from an earlier session, not checked again now: {shown}"
 
 
 def warning(claims: list[str]) -> str:
