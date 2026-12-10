@@ -748,15 +748,6 @@ def _describe_last_change(workspace: str) -> str:
     return f"{len(entries)} step{'s' if len(entries) != 1 else ''} recorded at {recorded_at}"
 
 
-def _summarize_background_tasks() -> str:
-    tasks = shell_agent.list_background_tasks()
-    if not tasks:
-        return "None"
-    running = sum(1 for task in tasks if task.status == "running")
-    finished = len(tasks) - running
-    return f"{running} running · {finished} finished"
-
-
 def _cmd_logs(raw: str, workspace: str) -> str:
     target = raw.strip()[5:].strip() if raw.strip().startswith("/logs") else raw.strip()
     return _build_logs_reply(workspace, target or "summary")
@@ -1274,7 +1265,6 @@ def _chat():
             total_tokens=ctx_used,          # E-025: what is in the context now, not the sum of all calls
             context_limit=num_ctx,
             cwd=shell_agent.get_cwd(),
-            background_tasks=shell_agent.count_background_tasks(only_running=True),
             notice=ui_state.current_notice(),
             **dict(zip(("backend", "backend_level"),
                        backend_mod.status_text(bsession.kind, model, num_ctx, health.s))),

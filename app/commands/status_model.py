@@ -130,7 +130,6 @@ def _build_status_reply(
         f"- **Session usage:** {M._format_session_usage(total_tokens, auto_compact_threshold)}\n"
         f"- **Resources:** {' · '.join(resource_parts) if resource_parts else 'Unavailable'}\n"
         f"- **Behavior:** {approval_mode}\n"
-        f"- **Background tasks:** {M._summarize_background_tasks()}\n"
         f"- **Git:** {M._build_git_summary(workspace)}\n"
         f"- **Commit readiness:** {M._build_commit_readiness(workspace)}\n"
         f"- **Last undoable change:** {M._describe_last_change(workspace)}"

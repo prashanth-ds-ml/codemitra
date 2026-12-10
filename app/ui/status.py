@@ -37,7 +37,6 @@ def status_line(
     total_tokens: int,
     context_limit: int,
     cwd: str,
-    background_tasks: int = 0,
     branch: str | None = None,
     notice: str = "",
     backend: str = "",
@@ -65,8 +64,6 @@ def status_line(
     ]
     if branch:
         parts.append(("class:status", f" ({branch})"))
-    if background_tasks:
-        parts.append(("class:status", f" · {background_tasks} running"))
     if pct >= 80:
         parts.append(("class:status.warn", "  /compact soon"))
     if notice:

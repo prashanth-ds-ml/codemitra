@@ -58,8 +58,6 @@ class ShellConfig:
     policy_path: str | None = None
 
 _config = ShellConfig()
-_background_tasks: dict[str, "BackgroundTask"] = {}
-_background_lock = threading.Lock()
 
 
 def configure(
@@ -193,43 +191,6 @@ class ShellResult:
         )
 
 
-@dataclass
-class BackgroundTask:
-    id: str
-    command: str
-    cwd: str
-    status: str
-    started_at: str
-    completed_at: str | None = None
-    exit_code: int | None = None
-    output_lines: list[str] = field(default_factory=list)
-    note: str = ""
-    proc: subprocess.Popen | None = field(default=None, repr=False)
-    watcher_thread: threading.Thread | None = field(default=None, repr=False)
-
-    @property
-    def tail(self) -> str:
-        return "\n".join(self.output_lines[-30:])
-
-
-
-
-def _task_snapshot(task: BackgroundTask) -> BackgroundTask:
-    return BackgroundTask(
-        id=task.id,
-        command=task.command,
-        cwd=task.cwd,
-        status=task.status,
-        started_at=task.started_at,
-        completed_at=task.completed_at,
-        exit_code=task.exit_code,
-        output_lines=list(task.output_lines),
-        note=task.note,
-    )
-
-
-
-
 # ─── Core runner ─────────────────────────────────────────────────────────────
 
 def _resolve_cwd(cwd: str | None) -> str:
@@ -246,8 +207,6 @@ def _resolve_cwd(cwd: str | None) -> str:
 def get_cwd() -> str:
     """Return the current shell working directory for this session."""
     return _resolve_cwd(None)
-
-
 
 
 def _check_path_in_workspace(path: pathlib.Path) -> str | None:
@@ -578,33 +537,6 @@ def _confirm_command(command: str, cwd: str) -> str | None:
     return _config.confirm_fn(command)
 
 
-
-
-
-
-
-
-def list_background_tasks() -> list[BackgroundTask]:
-    """Return tracked background tasks in creation order."""
-    with _background_lock:
-        tasks = list(_background_tasks.values())
-    tasks.sort(key=lambda task: int(task.id.split("-")[-1]))
-    return [_task_snapshot(task) for task in tasks]
-
-
-
-
-def count_background_tasks(*, only_running: bool = False) -> int:
-    """Count tracked background tasks."""
-    with _background_lock:
-        tasks = list(_background_tasks.values())
-    if only_running:
-        tasks = [task for task in tasks if task.status == "running"]
-    return len(tasks)
-
-
-
-
 def _check_executable(command: str) -> str | None:
     """Return error string if the executable is not allowed by policy, else None."""
     try:
@@ -889,14 +821,10 @@ def execute(
 # ─── LangChain tool ──────────────────────────────────────────────────────────
 
 
-
 # ─── Agent loop (for direct invocation) ──────────────────────────────────────
 
 
-
-
 # ─── Routing tool (called by the main LLM) ───────────────────────────────────
-
 
 
 # ─── Rich renderer ───────────────────────────────────────────────────────────
