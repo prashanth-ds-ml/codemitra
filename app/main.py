@@ -48,6 +48,7 @@ console = ui.apply(Console())
 
 
 _START_NOTES: list[str] = []  # notes from before the chat's screen is drawn (migration), shown after the header
+EXIT_KEY_WAIT_S = 10.0  # audit: the exit's rating and share questions waited 20 s each
 KAGGLE_START_CHECK_S = 8.0  # E-242: the start's Kaggle check waits this long, then the chat opens
 
 
@@ -803,7 +804,8 @@ def _rebuild_dashboard(quiet: bool = False):
         if not quiet:
             console.print(Text(f"  ✗ dashboard not rebuilt: {exc}", style="m.err"))
         return None
-    console.print(Text(f"  dashboard: {out}", style="m.faint"))
+    if not quiet:  # audit: every exit printed the dashboard path
+        console.print(Text(f"  dashboard: {out}", style="m.faint"))
     return out
 
 
@@ -1962,7 +1964,7 @@ def _chat():
             session_mode = ui_state.mode
             _apply_session_mode(cfg, session_mode)
 
-        if user_input.strip() in ["/exit", "exit", "quit"]:
+        if user_input.strip() in ["/exit", "exit", "quit", "/quit"]:  # audit: help says "exit / quit"
             event_bus.emit(event_bus.SessionEndEvent(
                 workspace=cfg["workspace"],
                 session_mode=session_mode,
@@ -1999,12 +2001,15 @@ def _chat():
                 _n = len(_SR.unreviewed(sorted(set(_st.stored_files()) | {chat.rec.path})))
                 if _n:
                     console.print(Text(f"  ✻ {_n} signal(s) wait for your review before CodeMitra learns from them: "
-                                       "`codemitra improve --chat --review`", style="m.faint"))
+                                       "`codemitra improve --chat --review` (in a terminal)", style="m.faint"))
             except Exception:  # noqa: BLE001 - a notice must never block leaving
                 pass
             if chat.turn_no >= SESSION_RATING_MIN_TURNS:  # D-079: one key for the whole session, never required
                 console.print(Text("  rate this session 1–5 (any other key skips)", style="m.faint"))
-                _stars = ui.keys.one_key("12345")
+                try:  # E-247: ctrl+c here was uncaught: a traceback on the way out
+                    _stars = ui.keys.one_key("12345", timeout=EXIT_KEY_WAIT_S)
+                except KeyboardInterrupt:
+                    _stars = ""
                 if _stars:
                     chat.rate_session(int(_stars))
                     console.print(Text(f"  thanks: {_stars}/5 noted", style="m.faint"))
@@ -2019,10 +2024,12 @@ def _chat():
                         console.print(Text(f"  share this session (light, scrubbed) to "
                                            f"{_SH.settings().get('repo', _SH.DEFAULT_REPO)}? y (any other key skips)",
                                            style="m.faint"))
-                        _go = bool(ui.keys.one_key("yY"))
+                        _go = bool(ui.keys.one_key("yY", timeout=EXIT_KEY_WAIT_S))
                     if _go:
                         _ok, _msg, _ = _SH.share(_todo, do_push=True)
                         console.print(Text(("  ✓ " if _ok else "  ✗ ") + _msg, style="m.faint"))
+            except KeyboardInterrupt:  # E-247
+                pass
             except Exception as _exc:  # noqa: BLE001 - sharing must never block leaving
                 console.print(Text(f"  could not share: {str(_exc)[:120]}", style="m.faint"))
             console.print(Text("  Bye.", style="m.dim"))

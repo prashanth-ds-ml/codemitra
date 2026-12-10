@@ -41,3 +41,17 @@ def test_esc_on_the_write_approval_is_a_plain_no():
     assert main._edit_answer(None, never) == "no: "
     assert main._edit_answer("no", lambda: " use a dataclass ") == "no: use a dataclass"
     assert main._edit_answer("all", never) == "all"
+
+
+def test_ctrl_c_on_the_exit_rating_leaves_cleanly(harness, monkeypatch, capsys):  # noqa: F811
+    """E-247: ctrl+c while the exit asked for a rating was uncaught (a traceback on the way out); /quit is exit."""
+    from app import main
+    from tests.test_backend_chat import Inputs
+
+    def ctrl_c(*a, **k):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(main, "SESSION_RATING_MIN_TURNS", 0)
+    monkeypatch.setattr(main.ui.keys, "one_key", ctrl_c)
+    Inputs.script = ["/quit"]
+    main._chat()
+    assert "Bye." in capsys.readouterr().out
