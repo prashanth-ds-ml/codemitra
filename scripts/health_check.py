@@ -101,9 +101,6 @@ def mitra_sessions_open() -> int:
 
 
 def step_reinstall():
-    uv = shutil.which("uv")
-    if not uv:
-        return False, "uv not found on PATH"
     # E-233: the daily `codemitra` is the editable install of codemitra-stable; installing from this (dev) folder
     # would point it at unshipped code. Shipping is a fast-forward merge in codemitra-stable (ROADMAP E1).
     return True, "skipped: the daily tool is installed from codemitra-stable; ship with `git merge --ff-only` there"
