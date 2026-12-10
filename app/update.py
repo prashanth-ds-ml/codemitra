@@ -160,7 +160,10 @@ def update(git: Callable[..., tuple[int, str]] = _git, src: Path = SOURCE) -> tu
         return False, f"the pull failed: {out[:300]}"
     new = current_of(src)
     if not newer(new, old):
-        return True, f"already the newest (v{old})"
+        # audit 2026-12-10: commits pulled without a new version number were reported as "already the newest"
+        if "Already up to date" in out or not out.strip():
+            return True, f"already the newest (v{old})"
+        return True, f"pulled the latest commits (still v{old}); the next `codemitra` you start runs them"
     msg = f"updated v{old} → v{new}; the next `codemitra` you start runs it"
     if _deps(src) != deps:
         msg += f"\nIts dependencies changed: in {src} run `{REINSTALL}` (or the setup script again)"

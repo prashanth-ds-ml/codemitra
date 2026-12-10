@@ -132,3 +132,14 @@ def test_the_command_exists():
     from app import main
     assert "update" in [c.name for c in main.cli.registered_commands]
     assert "check" in inspect.signature(main.cmd_update).parameters
+
+
+def test_commits_without_a_new_version_are_not_called_already_newest(clone):
+    """Audit 2026-12-10: a pull that brought commits but no new version number said "already the newest"."""
+    origin, friend = clone
+    (origin / "fix.py").write_text("x = 1\n", encoding="utf-8")
+    _git("add", "-A", cwd=origin)
+    _git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a fix", cwd=origin)
+    ok, msg = U.update(src=friend)
+    assert ok and "pulled the latest commits (still v0.8.2)" in msg
+    assert (friend / "fix.py").exists()
