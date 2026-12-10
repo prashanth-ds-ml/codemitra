@@ -350,7 +350,8 @@ def render(results: list[dict], rep: A.Report, history: list[tuple[str, str]], c
     tried = []
     for t in reversed((tries or [])[-20:]):
         b, c = t.get("base") or {}, t.get("candidate") or {}
-        ab = f"{b.get('passed')}/{b.get('total')} → {c.get('passed')}/{c.get('total')}" if b else ""
+        ab = (f"{b.get('passed')}/{b.get('total')} → {c.get('passed')}/{c.get('total')}"  # audit: "None/None"
+              if b.get("total") is not None and c.get("total") is not None else "")
         cls = "ok" if t.get("result") == "kept" else "dim"
         tried.append(f"<tr><td>{e(t.get('date', ''))}</td><td class='wide'>{e(t.get('change', '') or t.get('top_pattern', ''))}"
                      f"<div class='ex'>{e(t.get('reason', ''))}</div></td><td>{e(ab)}</td>"

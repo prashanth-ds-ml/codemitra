@@ -8,6 +8,20 @@ again.
 
 | ID | Date | Fixes | Title | Files | Regression test | Result |
 |---|---|---|---|---|---|---|
+| F-262 | 2026-12-10 | E-267 | A plain error message | app/mcp.py | tests/test_audit_2026_12_10_batch3.py::test_mcp_call_with_non_object_json_is_a_plain_error | fixed |
+| F-261 | 2026-12-10 | E-266 | Only connection and timeout errors ask about Ollama; others are named and a crash row is written | app/core/engine_lc.py, tests/test_engine_langgraph.py | tests/test_audit_2026_12_10_batch3.py::test_engine_names_its_own_bugs_instead_of_blaming_ollama | fixed |
+| F-260 | 2026-12-10 | E-265 | All go through cancel.call with a timeout | app/core/improve.py, improve_chat.py, signals.py, threads.py, replay.py | tests/test_audit_2026_12_10_batch3.py::test_offline_model_calls_go_through_cancel_call | fixed |
+| F-259 | 2026-12-10 | E-264 | Only Recent topics is edited | app/memory.py | tests/test_audit_2026_12_10_batch3.py::test_update_context_keeps_code_bullets_in_notes | fixed |
+| F-258 | 2026-12-10 | E-263 | store.mirror_path skips the harness/runs folder | app/core/store.py | tests/test_audit_2026_12_10_batch3.py::test_improve_chat_judge_runs_are_not_stored_as_sessions | fixed |
+| F-257 | 2026-12-10 | E-262 | rstrip, as in E-213 | app/core/resume.py | tests/test_audit_2026_12_10_batch3.py::test_resume_brief_keeps_the_first_uncommitted_file_name | fixed |
+| F-256 | 2026-12-10 | E-261 | `FlowRun.really_changed()` (files that differ from the originals) for Changed and Kept-only | app/core/solve_flow.py, app/core/fix_flow.py | tests/test_audit_2026_12_10_batch3.py::test_fix_flow_does_not_list_rolled_back_files_as_changed | fixed |
+| F-255 | 2026-12-10 | E-260 | Counted only when it ran | app/core/chat_lc.py | tests/test_audit_2026_12_10_batch3.py::test_refused_run_tests_is_not_a_test_run | fixed |
+| F-254 | 2026-12-10 | E-259 | It also requires `not stale_tests` | app/core/chat.py | tests/test_audit_2026_12_10_batch3.py::test_session_tests_ok_is_false_after_a_later_change | fixed |
+| F-253 | 2026-12-10 | E-258 | An error name, or bug words about code, is "small"; debug_flow.wants also takes an error name | app/core/intent.py, app/core/debug_flow.py | tests/test_audit_2026_12_10_batch3.py::test_bug_reports_without_action_verbs_reach_the_debug_flow | fixed |
+| F-252 | 2026-12-10 | E-257 | Both phased paths go through `_merged` | app/core/chat.py | tests/test_audit_2026_12_10_batch3.py::test_phased_turn_keeps_the_decide_calls_tokens_and_first_s | fixed |
+| F-251 | 2026-12-10 | E-256 | An error ("the reviewer gave no answer"); the review workflow is blocked, not completed | app/agents/reviewer.py, app/commands/git_cmds.py | tests/test_audit_2026_12_10_batch3.py::test_empty_reviewer_reply_is_not_a_pass | fixed |
+| F-250 | 2026-12-10 | E-255 | The decide call gets the one empty-reply nudge; a second empty reply is outcome `empty` | app/core/chat_lc.py, app/core/chat.py | tests/test_audit_2026_12_10_batch3.py::test_empty_decide_reply_is_nudged_then_recorded_empty | fixed |
+| F-249 | 2026-12-10 | E-254 | read_exact / write_exact: the exact text is journaled and restored | app/core/tools.py, app/agents/filesystem.py | tests/test_audit_2026_12_10_core.py::test_undo_keeps_the_line_endings | fixed |
 | F-248 | 2026-12-10 | E-253 | `unbacked` = the false claims of `claims()`; a done claim after a change is judged before the success rule; a test count is never skipped as a description. The finish gate now also catches "Fixed" after failing tests | app/core/grounding.py, app/core/chat.py | tests/test_audit_2026_12_10_core.py::test_the_screen_and_the_record_agree; tests/test_tests_after_change.py | fixed |
 | F-247 | 2026-12-10 | E-252 | child_env drops OLLAMA_HOST when the URL has a path | app/core/scrub.py | tests/test_audit_2026_12_10_core.py::test_child_env_drops_an_ollama_host_with_a_token_path | fixed |
 | F-246 | 2026-12-10 | E-251 | One TOKEN_PATTERNS list with every format; share uses it | app/core/scrub.py, app/core/share.py | tests/test_audit_2026_12_10_core.py::test_scrub_masks_every_known_key_format, ::test_share_uses_the_scrub_list | fixed |

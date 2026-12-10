@@ -8,6 +8,20 @@ that fails without it. Before fixing anything, search this file and [LESSONS.md]
 
 | ID | Date | Milestone | Severity | Found by | Title | Status | Fix |
 |---|---|---|---|---|---|---|---|
+| E-267 | 2026-12-10 | D-090 | Low | the audit of 2026-12-10 | `/mcp call x [1]` (JSON that is not an object) crashed the chat | fixed | F-262 |
+| E-266 | 2026-12-10 | D-086 | Medium | the audit of 2026-12-10 | Every engine exception said "The model call failed twice … Is Ollama running?", also CodeMitra's own bugs | fixed | F-261 |
+| E-265 | 2026-12-10 | D-098 | Medium | the audit of 2026-12-10 | Five offline model calls (proposer, chat improve, labeller at exit, thread summary, replay) had only the 300 s stall limit, no wall clock | fixed | F-260 |
+| E-264 | 2026-12-10 | D-041 | Low | the audit of 2026-12-10 | `memory.update_context` moved Notes bullets starting with "- `" into Recent topics, where they were dropped | fixed | F-259 |
+| E-263 | 2026-12-10 | D-098 | Medium | the audit of 2026-12-10 | `improve --chat` judge runs (~60 a round) were imported as real sessions (dashboard, analyze) | fixed | F-258 |
+| E-262 | 2026-12-10 | D-104 | Low | the audit of 2026-12-10 | The resume brief cut the first uncommitted file's first letter ("oo.py"; the E-213 bug again) | fixed | F-257 |
+| E-261 | 2026-12-10 | D-103 | Medium | the audit of 2026-12-10 | The fix flow's "Changed:" line listed files whose attempts were taken back | fixed | F-256 |
+| E-260 | 2026-12-10 | Stage 1.5 | Medium | the audit of 2026-12-10 | A run_tests call refused by the mode, role, phase or loop guard counted as a failed test run | fixed | F-255 |
+| E-259 | 2026-12-10 | D-102 | Medium | the audit of 2026-12-10 | `_session_tests_ok` ignored a change made after the passing run in the same turn | fixed | F-254 |
+| E-258 | 2026-12-10 | D-100 | Medium | the audit of 2026-12-10 | Bug reports without a change verb ("add() gives wrong result", an error name) classified as general and never reached the debug flow | fixed | F-253 |
+| E-257 | 2026-12-10 | Stage 1.5 | Medium | the audit of 2026-12-10 | Phased turns dropped the decide call's tokens and time to first word | fixed | F-252 |
+| E-256 | 2026-12-10 | D-097 | High | the audit of 2026-12-10 | An empty reviewer reply became "No material issues found." | fixed | F-251 |
+| E-255 | 2026-12-10 | Stage 1.5 | High | the audit of 2026-12-10 | An empty decide reply was never nudged and was recorded "answered"; a second empty reply too | fixed | F-250 |
+| E-254 | 2026-12-10 | D-104 | Medium | the audit of 2026-12-10 | `/undo` turned an LF file into CRLF on Windows (write_text), and the journal kept the text without its CR | fixed | F-249 |
 | E-253 | 2026-12-10 | Stage 1.5 | Medium | the audit of 2026-12-10 | The screen's "Unverified" (`grounding.unbacked`) and the claim record (`grounding.claims`) were two rule sets that disagreed (a passing run_command with failing tests; "Fixed" after a failing run) | fixed | F-248 |
 | E-252 | 2026-12-10 | D-060 | High | the audit of 2026-12-10 | `scrub.child_env` passed OLLAMA_HOST to child processes even when it was the Kaggle URL with the token in its path | fixed | F-247 |
 | E-251 | 2026-12-10 | D-081 | High | the audit of 2026-12-10 | The scrubber missed token formats (Kaggle KGAT_, Slack xox*, Hugging Face hf_, Google AIza, GitHub ghu_/ghr_) and share.py kept its own list | fixed | F-246 |
