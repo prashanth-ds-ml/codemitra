@@ -128,3 +128,14 @@ def test_no_dead_command_in_replies():
         text = pathlib.Path(f).read_text(encoding="utf-8")
         for dead in ("/resources", "/make-space", "agent init", "Use /reset", "Tab to amend"):
             assert dead not in text, (f, dead)
+
+
+def test_the_header_keeps_the_project_name_and_drops_developer_rows(harness, capsys):  # noqa: F811
+    assert main._tail_display("C:/Users/someone/projects/a/very/long/path/to/the/project/calculator_app", 30) \
+        .endswith("calculator_app")
+    Inputs.script = ["exit"]
+    main._chat()
+    out = capsys.readouterr().out
+    assert "learning" not in out and "dashboard (not running)" not in out
+    tips_at = out.rfind("rate an answer")
+    assert tips_at > out.rfind("╰")  # the tips line comes after the header box

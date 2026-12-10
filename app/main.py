@@ -809,29 +809,35 @@ def _rebuild_dashboard(quiet: bool = False):
     return out
 
 
-def _header_extras(cfg: dict, harness) -> tuple[str, str, str]:
-    """Header rows: role models at a glance, what CodeMitra has learned and records, the dashboard link."""
-    roles_line = learning = dash = ""
+def _header_extras(cfg: dict, harness, model: str = "") -> tuple[str, str, str]:
+    """Header rows (audit 2026-12-10: only what tells the user something): the role models when one differs from the
+    chat's model, CodeMitra's version (the title), the dashboard link when it runs."""
+    roles_line = version = dash = ""
     try:
         from app.core import roles as R
         have = R.installed()
         picks = [(r, R.resolve(r, cfg, have)[0]) for r in ("planner", "builder")]
-        roles_line = " · ".join(f"{r} {m}" for r, m in picks) + " · /role to switch"
+        if any(m != model for _, m in picks):
+            roles_line = " · ".join(f"{r} {m}" for r, m in picks) + " · /role to switch"
     except Exception:
         pass
     try:
         from app.core import runinfo
-        traces = "traces on" if cfg.get("save_traces", True) else "traces off"
-        learning = (f"harness v{harness.version} · {len(harness.rules)} learned rule{'s' if len(harness.rules) != 1 else ''}"
-                    f" · {traces} · CodeMitra {runinfo.code_version()}")
+        version = runinfo.code_version()
     except Exception:
         pass
     try:
         from app.core import server as dash_server
-        dash = dash_server.URL if dash_server.running() else "codemitra dashboard (not running)"
+        dash = dash_server.URL if dash_server.running() else ""
     except Exception:
         pass
-    return roles_line, learning, dash
+    return roles_line, version, dash
+
+
+def _tail_display(path: str, max_len: int = 60) -> str:
+    """A long folder keeps its end (the project's name), not its start (audit 2026-12-10)."""
+    value = (path or "").strip()
+    return value if len(value) <= max_len else "…" + value[-(max_len - 1):]
 
 
 def _learning_notices(harness) -> None:
@@ -1210,16 +1216,16 @@ def _chat():
     except Exception:
         _mcp_names = []
     console.print()
-    _roles_line, _learning_line, _dash_line = _header_extras(cfg, harness)
+    _roles_line, _version_line, _dash_line = _header_extras(cfg, harness, model)
     console.print(ui.header.header(
         model=model,
-        folder=_shorten_display(str(cfg["workspace"]), 60),
+        folder=_tail_display(str(cfg["workspace"]), 60),
         context=num_ctx,
         placement=_placement,
         mcp_servers=_mcp_names,
         loaded=loaded,
         roles=_roles_line,
-        learning=_learning_line,
+        version=_version_line,
         dashboard=_dash_line,
     ))
     if _fit_note:
@@ -1248,7 +1254,6 @@ def _chat():
             console.print(Text("    " + _new, style="m.info"))
     except Exception:
         pass
-    console.print(ui.header.tips())
     current_task = "Ready"
 
     def _set_current_task(label: str) -> None:
@@ -1944,6 +1949,7 @@ def _chat():
     for _note in _START_NOTES:  # audit: printed before the screen was cleared, so never seen
         console.print(Text("  " + _note, style="m.faint"))
     _START_NOTES.clear()
+    console.print(ui.header.tips())  # audit: last, right above the prompt
 
     while True:
         _set_current_task("Ready")
