@@ -4,6 +4,8 @@ existing MCP servers by trigger, 5 self-improvement. MongoDB (server, upload API
 
 # Status
 
+**2026-12-10: E-225 fixed (Kaggle).** A run pushed 5 Dec was still "queued" on Kaggle and never ran; every Kaggle start followed it for 2 hours. Now a run queued over 2 hours is replaced by a new one; `stop`/`status` say a queued run cannot be cancelled from here and name its page (F-220, 6 tests). Not checked live: a push while the old run sits in the queue (it costs GPU hours; the old run is best removed on its page first). Also checked: the calculator chat answer ("all 53 tests passing") was from the 5 Dec session summary; the 53 do pass now. Its record marks it `false_done` (a remembered claim is not told apart from a false one): E-226, open, fix not started.
+
 **2026-12-09 (night): D-104 is built, except D2's step 5 (parked).** D2 steps 1-4: `app/commands/` (project, runs, learn, admin, git_cmds, status_model, approvals), `main.py` 5,373 -> 3,013 lines, no behaviour change. The build flow got its Verified lines (B2); E-223 fixed (F-219). Reference recount (audit, ROADMAP D-102 section): 43 of 54 built. D-105: Qwen Q6's last useful sentence built, Q7 closed as replaced, Q9 kept, Q10 and Q18 parked. No GPU used (your training run had it).
 **Shipped and pushed 2026-12-09:** codemitra-stable and origin/main at fd0b402 (37 commits; secret scan clean). Restart `codemitra` to use it.
 **Next:** (1) your live check of C (USER_TESTS, "D-104 C"); (2) daily use with `solve` (E2). The two chat gaps from the audit stay as they are (D-106: correct by design / no failure in your 432 session files).

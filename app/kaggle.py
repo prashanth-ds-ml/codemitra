@@ -394,7 +394,11 @@ def start(model: str, ctx: int = 262_144, *, idle_min: int = 30, max_hours: floa
     state = load_state()
     if state.get("ref") == ref and state.get("token"):
         status, _ = run_status(api, ref)
-        if status in ("QUEUED", "RUNNING"):
+        if status == "QUEUED" and queued_too_long(state):
+            # E-225 (live 2026-12-09): pushed 5 Dec, still "queued" 4 days later; following it only waited 2 h
+            echo(f"  · the run pushed {_since(state['pushed'])} never left Kaggle's queue: starting a new one "
+                 f"(remove the old one on {state.get('url')})")
+        elif status in ("QUEUED", "RUNNING"):
             r = remote.active()
             if _connected(r, state):
                 echo("☁ already running: CodeMitra uses it (`codemitra kaggle stop` ends it).")
@@ -433,6 +437,20 @@ def start(model: str, ctx: int = 262_144, *, idle_min: int = 30, max_hours: floa
 READY_MAX_MIN = 45   # E-136: the notebook stops itself if it is not ready this long after it starts
 TICK_S = 60          # E-136: a long step says it is still going every minute (it looked stuck)
 QUEUE_MAX_MIN = 120  # E-135: Kaggle may hold a GPU run in its queue for over an hour; no hours are used meanwhile
+
+
+def queued_too_long(state: dict, now: float | None = None) -> bool:
+    """E-225: a run pushed more than QUEUE_MAX_MIN ago and still queued never started (`_follow` gives up then too);
+    following it again only waits. Kaggle's API cannot cancel it by name, so a new run replaces it."""
+    pushed = state.get("pushed")
+    return bool(pushed) and ((time.time() if now is None else now) - float(pushed)) > QUEUE_MAX_MIN * 60
+
+
+def _since(ts: float, now: float | None = None) -> str:
+    """'Sat 05 Dec 18:24 (4 d ago)', local time."""
+    age = (time.time() if now is None else now) - float(ts)
+    ago = f"{age / 86400:.0f} d" if age >= 86400 else f"{age / 3600:.0f} h" if age >= 3600 else f"{age / 60:.0f} min"
+    return f"{datetime.fromtimestamp(float(ts)).strftime('%a %d %b %H:%M')} ({ago} ago)"
 
 
 def _connected(r: dict | None, state: dict) -> bool:
@@ -564,8 +582,9 @@ def _follow(api, ref: str, state: dict, ctx: int, wait_min: float, echo, sleep, 
         stop.set()
         sleep(5)
     if not running:
+        # E-225: `stop` cannot cancel a queued run (it only reaches a running notebook's address)
         raise KaggleError(f"Still in Kaggle's queue after {queue_min:.0f} minutes (no GPU hours used). "
-                          "`codemitra kaggle start` follows it again; `codemitra kaggle stop` cancels it.")
+                          f"`codemitra kaggle start` starts a new run; to remove this one: {state.get('url')}")
     raise KaggleError(f"Not ready {wait_min:.0f} minutes after it started running. It stops itself if it is not ready "
                       f"{READY_MAX_MIN} minutes after it started; `codemitra kaggle stop` ends it now, `codemitra kaggle "
                       f"start` follows it again. The log: {state.get('url')}")
@@ -608,6 +627,15 @@ def stop(*, echo=print, api=None, sleep=time.sleep, wait_s: float = 90) -> None:
                 sleep(5)
             else:
                 echo(f"  ⏳ still shutting down; check with `codemitra kaggle status` ({state.get('url')})")
+        elif state.get("ref"):  # E-225: no address to ask (queued, or not ready yet): say what happens to the run
+            status, _ = run_status(api, state["ref"])
+            if status == "QUEUED":
+                echo(f"  ⚠ the Kaggle run is still in Kaggle's queue: CodeMitra cannot cancel it from here (no GPU "
+                     f"hours are used while it waits). To remove it: {state.get('url')}")
+            elif status == "RUNNING":
+                echo(f"  ⚠ the Kaggle run is starting and has no address yet: it stops itself {READY_MAX_MIN} min "
+                     f"after it started if not ready, or {state.get('idle_min', 30)} min unused. To end it now: "
+                     f"{state.get('url')}")
         echo("  " + quota_line(quota(api)))
     except KaggleError as exc:
         echo(f"  ({exc})")
@@ -627,7 +655,10 @@ def status(*, echo=print, api=None) -> None:
             run, failure = run_status(api, state["ref"])
             echo(f"Kaggle run: {run.lower()}{' · ' + failure if failure else ''} · {state.get('model', '?')} at "
                  f"{int(state.get('ctx') or 0) // 1024}K · {state.get('url', '')}")
-            if run in ("QUEUED", "RUNNING") and not _connected(r, state):
+            if run == "QUEUED" and queued_too_long(state):  # E-225
+                echo(f"  queued since {_since(state['pushed'])}: it never started; `codemitra kaggle start` starts "
+                     "a new run")
+            elif run in ("QUEUED", "RUNNING") and not _connected(r, state):
                 # E-135: a run nobody is following never gets used; say how to connect to it
                 echo("  not connected to this run yet: `codemitra kaggle start` follows it and switches CodeMitra "
                      "to it when it is ready")

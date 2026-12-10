@@ -3,6 +3,7 @@
 All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
 
 ## [Unreleased]
+- **A Kaggle run stuck in the queue no longer blocks Kaggle (E-225):** `kaggle start` (and the background start) replaces a run queued for more than 2 hours instead of waiting on it; `kaggle stop` and `kaggle status` say plainly that a queued run cannot be cancelled from CodeMitra and name its page.
 - **The build flow's end line says what was verified (D-104 B2):** like `solve` and the fix flow, from its final test run.
 - **A number in an XML tool call keeps its written form (E-223):** "1.50" passed to a text parameter stays "1.50".
 - **The prompts ask to tell checked from assumed (D-105, Qwen Code Q6).**
