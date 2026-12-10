@@ -51,6 +51,9 @@ def _print_phase0_config(cwd: str | None = None) -> None:
         value = cfg.get(key, "")
         if value in ("", None):
             value = "(empty)"
+        elif key == "ollama_local_base_url":  # E-228: a Kaggle remote's URL carries its token
+            from app import remote
+            value = remote.shown(str(value))
         value_table.add_row(key, str(value))
 
     M.console.print(path_table)

@@ -716,19 +716,51 @@ def _set_enabled(workspace: str | os.PathLike, name: str, enabled: bool) -> str:
     return f"`{name}` turned {'on' if enabled else 'off'} for this project (`.codemitra/mcp.json`)."
 
 
+def _in_repo(path: pathlib.Path, workspace: str | os.PathLike) -> bool:
+    try:
+        return pathlib.Path(workspace).resolve() in path.resolve().parents
+    except OSError:
+        return False
+
+
+def _import_repo_servers(workspace: str | os.PathLike, found: dict[str, dict[str, Any]]) -> str:
+    """E-232: servers read from files inside the project (a cloned repo's .mcp.json, .cursor/, .vscode/) go to the
+    project's .codemitra/mcp.json, which runs nothing until `/mcp trust`; never to your trusted ~/.codemitra file."""
+    if not found:
+        return ""
+    path = project_config_path(workspace)
+    data = _load_json(path, {}) if path.is_file() else {}
+    existing = data.setdefault("mcpServers", {})
+    added = [name for name in found if name not in existing]
+    for name in added:
+        existing[name] = found[name]
+    if added:
+        _save_json(path, data)  # a changed file is untrusted again (hash), so nothing from it runs before /mcp trust
+    return (f" From this project's files: {', '.join(added) or 'none new'} went to `.codemitra/mcp.json`; they run "
+            "only after you check their commands and run `/mcp trust`.")
+
+
 def import_claude_code(workspace: str | os.PathLike) -> str:
     """Copy servers from Claude Code configs into ~/.codemitra/mcp.json (never into the repo: they may hold secrets)."""
     found: dict[str, dict[str, Any]] = {}
+    repo: dict[str, dict[str, Any]] = {}
     for path in claude_config_paths(workspace):
         data = _load_json(path, {}) if path.is_file() else {}
         if not isinstance(data, dict):
             continue
-        found.update({k: v for k, v in (data.get("mcpServers") or {}).items() if isinstance(v, dict)})
+        servers = {k: v for k, v in (data.get("mcpServers") or {}).items() if isinstance(v, dict)}
+        if _in_repo(path, workspace):  # E-232: the repo's own .mcp.json is not yours to trust
+            repo.update(servers)
+            continue
+        found.update(servers)
         project = (data.get("projects") or {}).get(str(pathlib.Path(workspace).resolve()))
         if isinstance(project, dict):
             found.update({k: v for k, v in (project.get("mcpServers") or {}).items() if isinstance(v, dict)})
-    if not found:
+    if not found and not repo:
         return "No MCP servers found in Claude Code's config (`~/.claude.json`, `.mcp.json`)."
+    from_repo = _import_repo_servers(workspace, {k: v for k, v in repo.items() if k not in found})
+    if not found:
+        return "No MCP servers in your own Claude Code config." + from_repo
     target = user_config_path()
     data = _load_json(target, {}) if target.is_file() else {}
     existing = data.setdefault("mcpServers", {})
@@ -740,7 +772,7 @@ def import_claude_code(workspace: str | os.PathLike) -> str:
     msg = f"Imported {len(added)} server(s) into `{target}`: {', '.join(added) or 'none'}."
     if skipped:
         msg += f" Already there: {', '.join(skipped)}."
-    return msg + " Imported tools all need approval until you add `allow` patterns."
+    return msg + from_repo + " Imported tools all need approval until you add `allow` patterns."
 
 
 # ─── Add / remove / import from other tools (M1, M2) ─────────────────────────
@@ -891,15 +923,20 @@ def import_other(workspace: str | os.PathLike, tool: str) -> str:
     paths = cursor_config_paths(workspace) if tool == "cursor" else vscode_config_paths(workspace)
     key = "mcpServers" if tool == "cursor" else "servers"
     found: dict[str, dict[str, Any]] = {}
+    repo: dict[str, dict[str, Any]] = {}
     for path in paths:
         data = _load_json(path, {}) if path.is_file() else {}
         if isinstance(data, dict):
-            found.update({k: dict(v) for k, v in (data.get(key) or {}).items() if isinstance(v, dict)})
-    if not found:
+            servers = {k: dict(v) for k, v in (data.get(key) or {}).items() if isinstance(v, dict)}
+            (repo if _in_repo(path, workspace) else found).update(servers)  # E-232
+    if not found and not repo:
         return f"No MCP servers found in {tool.title()}'s config ({', '.join(f'`{p}`' for p in paths)})."
-    for entry in found.values():  # VS Code writes "stdio" / "http" / "sse" in `type`; the rest is the same shape
+    for entry in [*found.values(), *repo.values()]:  # VS Code writes "stdio" / "http" / "sse" in `type`
         if str(entry.get("type", "")).lower() == "stdio":
             entry.pop("type")
+    from_repo = _import_repo_servers(workspace, {k: v for k, v in repo.items() if k not in found})
+    if not found:
+        return f"No MCP servers in your own {tool.title()} config." + from_repo
     target = user_config_path()
     data = _load_json(target, {}) if target.is_file() else {}
     existing = data.setdefault("mcpServers", {})
@@ -909,6 +946,7 @@ def import_other(workspace: str | os.PathLike, tool: str) -> str:
     _save_json(target, data)
     skipped = sorted(set(found) - set(added))
     msg = f"Imported {len(added)} server(s) from {tool.title()} into `{target}`: {', '.join(added) or 'none'}."
+    msg += from_repo
     if skipped:
         msg += f" Already there: {', '.join(skipped)}."
     vs_inputs = [n for n in added if "${input:" in json.dumps(found[n])]

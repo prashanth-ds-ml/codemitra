@@ -32,15 +32,18 @@ def ollama_report(model: str, num_ctx: int, base_url: str = "http://127.0.0.1:11
     """
     get = get or _http_get_json
     url = base_url.rstrip("/") + "/api/ps"
+    from app import remote  # E-228: a Kaggle remote's URL carries its token: never print it
+    shown = base_url if len(base_url.rstrip("/").split("/")) <= 3 else remote.shown(base_url.rstrip("/"))
     try:
         data = get(url) or {}
     except Exception as exc:  # any failure here means "not reachable" to the user
         return (
-            f"- **Ollama:** not reachable at `{base_url}` ({type(exc).__name__}: {exc})\n"
+            f"- **Ollama:** not reachable at `{shown}` ({type(exc).__name__}: "
+            f"{str(exc).replace(base_url.rstrip('/'), shown)})\n"
             "- Start it with `ollama serve`, or check `ollama_local_base_url` in codemitra.toml."
         )
 
-    lines = [f"- **Ollama:** reachable at `{base_url}`"]
+    lines = [f"- **Ollama:** reachable at `{shown}`"]
     loaded = data.get("models") or []
     if not loaded:
         lines.append("- **Loaded models:** none")

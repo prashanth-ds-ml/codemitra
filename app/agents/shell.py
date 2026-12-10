@@ -345,7 +345,15 @@ def auto_mode_risk(command: str, root: str | pathlib.Path, written: list[str] | 
         touched = sorted(p.name for p in fresh if p.name.lower() in _BUILD_FILES)
         if touched:
             return f"it runs scripts from {', '.join(touched)}, which was changed in this turn"
-    if exe in ("pytest",) or (exe in ("python", "python3", "py") and args[:1] == ["-m"]):
+    if exe in ("python", "python3", "py") and args[:1] == ["-m"] and len(args) > 1:
+        # E-230: `python -m X` runs the project's own X.py or X/ when there is one: ask if it was written this turn
+        top = args[1].split(".")[0]
+        own = [root / f"{top}.py", root / top]
+        for p in fresh:
+            if any(p == o or o in p.parents for o in own):
+                return f"it runs {args[1]}, which was written in this turn"
+        return ""
+    if exe in ("pytest",):
         return ""
     if exe in _SCRIPT_RUNNERS:
         for a in args:
@@ -496,7 +504,7 @@ def allowed_commands() -> list[str]:
     policy = _config.policy or load_policy(_config.policy_path)
     names = {r.pattern.rstrip("*") for r in policy.rules
              if r.scope == Scope.COMMAND and r.action == Action.ALLOW and r.pattern.rstrip("*")}
-    return sorted(n for n in names if n in _config.allowed_commands or "*" not in n)
+    return sorted(n for n in names if n in _config.allowed_commands)  # E-231: the `or` let every policy name through
 
 
 def limits_text(root: pathlib.Path) -> str:
@@ -713,6 +721,10 @@ def _run_builtin(command: str, cwd: str) -> ShellResult | None:
             return ShellResult(command=command, cwd=cwd, exit_code=1, output_lines=[f"✗ File not found: {arg or target}"])
         if not target.is_file():
             return ShellResult(command=command, cwd=cwd, exit_code=1, output_lines=[f"✗ Not a file: {arg or target}"])
+        from app.core.tools import is_secret_path  # E-229: the same rule as read_file (E-131), not only "in the project"
+        if is_secret_path(target) and not target.name.lower().endswith((".example", ".sample", ".template")):
+            return ShellResult(command=command, cwd=cwd, exit_code=1, output_lines=[
+                f"✗ {target.name} holds secrets (keys, tokens, passwords): CodeMitra does not read it"])
         return ShellResult(command=command, cwd=str(target.parent), exit_code=0, output_lines=_read_text_file(target))
     return None
 
