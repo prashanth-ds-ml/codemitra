@@ -1,8 +1,8 @@
 # CodeMitra roadmap: a proper coding partner on small local models (2026-11-18, order revised the same day)
 
-**This is the one plan.** It replaces the "Next up" list in [PLAN.md](PLAN.md) (2026-11-07) and puts the other plans
-in order: [SPEC_DRIVEN.md](SPEC_DRIVEN.md) (I-37), [BUILD_V09.md](BUILD_V09.md) (skills, MCP, logging, dashboard,
-friends' logs), [SELF_IMPROVEMENT.md](SELF_IMPROVEMENT.md) §14-15. Nothing in them is dropped; each has its stage.
+**This is the one plan.** It replaces the "Next up" list in [PLAN.md](archive/PLAN.md) (2026-11-07) and puts the other plans
+in order: [SPEC_DRIVEN.md](archive/SPEC_DRIVEN.md) (I-37), [BUILD_V09.md](archive/BUILD_V09.md) (skills, MCP, logging, dashboard,
+friends' logs), [SELF_IMPROVEMENT.md](archive/SELF_IMPROVEMENT.md) §14-15. Nothing in them is dropped; each has its stage.
 Evidence behind it: `reports/Proper coding partner research 2026-11-18.md`, [MINGBIRD_REFERENCE.md](MINGBIRD_REFERENCE.md),
 EVALS.md (2026-11-18 skill runs).
 
@@ -151,7 +151,7 @@ History since D-104: the final plan above replaces this order. Phase 3 is parked
 ### Harness fixes before the 34-vs-34 comparison (D-094, 2026-12-03, inside phase 3)
 
 The first Polyglot run showed why CodeMitra is slow and claims false done: thinking loops (E-200), wrong own tests
-(E-201), no stop when stuck (E-202). Evidence and other harnesses: [HARNESS_RESEARCH.md](HARNESS_RESEARCH.md). Built in
+(E-201), no stop when stuck (E-202). Evidence and other harnesses: [HARNESS_RESEARCH.md](archive/HARNESS_RESEARCH.md). Built in
 this order; each step is measured on the quick set (G1) before the next. **Success:** about 10 min per exercise or
 less, false done 2/9 or less, pass rate not lower, no exercise at the 1 h cap without a stuck report.
 
@@ -277,7 +277,7 @@ engine re-runs the benchmark before it becomes the default, unless published evi
 The user asked what evidence others already have for what the loop-vs-flow run (16 tasks, ~3 h GPU) would measure,
 and chose to set the defaults from it ("record all the reasons so we can come back"). Most of the run's questions
 were already answered elsewhere; one is not (below). Sources marked *notes* were gathered on 2026-12-04 in
-[SMALL_MODEL_AGENT_BRAINSTORM.md](SMALL_MODEL_AGENT_BRAINSTORM.md); *searched* ones were looked up on 2026-12-08.
+[SMALL_MODEL_AGENT_BRAINSTORM.md](archive/SMALL_MODEL_AGENT_BRAINSTORM.md); *searched* ones were looked up on 2026-12-08.
 
 | Question the run would answer | What others found | Decision |
 |---|---|---|

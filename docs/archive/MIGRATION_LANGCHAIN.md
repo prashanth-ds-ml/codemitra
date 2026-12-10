@@ -1,3 +1,5 @@
+> **Archived 2026-12-10** (done or parked; see [ROADMAP](../ROADMAP.md) and [STATUS](../STATUS.md)).
+
 # Migration to LangChain / LangGraph components (D-086)
 
 **Goal.** Use components the community already uses and tests, wherever one does the job. CodeMitra keeps only

@@ -1,10 +1,12 @@
+> **Archived 2026-12-10** (done or parked; see [ROADMAP](../ROADMAP.md) and [STATUS](../STATUS.md)).
+
 # One agent: CodeMitra as one simple coding partner (design note, I-40)
 
 > **Current state (2026-12-06):** this is a design document; what is built today, with every flow, tool and MCP
-> server, is in [FLOWS_AND_TOOLS.md](FLOWS_AND_TOOLS.md). `mcp_find` / `mcp_call` were removed (D-101) and the
+> server, is in [FLOWS_AND_TOOLS.md](../FLOWS_AND_TOOLS.md). `mcp_find` / `mcp_call` were removed (D-101) and the
 > model gets no MCP tools.
 
-Status (2026-12-08): **design agreed (D-092); parked by the final plan at the top of [ROADMAP.md](ROADMAP.md)
+Status (2026-12-08): **design agreed (D-092); parked by the final plan at the top of [ROADMAP.md](../ROADMAP.md)
 (D-104).** Step 1 never ran. It comes back when run records show chat failures caused by the phase layer. Built:
 part 4, the coverage fix (E-186, `app/core/evidence.py`); part 6, the coding-partner prompt in both chat prompts
 (D-092); and the scenario driver `bench/chatscenario.py`. Part 5 is half done: `mcp_find` / `mcp_call` were removed

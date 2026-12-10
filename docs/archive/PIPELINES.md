@@ -32,7 +32,7 @@ improve". Ties together the phases design ([PHASES_AND_ROLES.md](PHASES_AND_ROLE
 | **fix** (`/fix`) | run command → debugger loop → verify | passes → done; N rounds → needs help |
 | **review** (`/review`, final review) | diff → reviewer (planner model) → findings | findings → back to builder (bounded) or report |
 | **improve** (`codemitra improve`, night leftovers) | analyze patterns → propose (planner) → A/B on the bench → keep / revert | more hidden tests pass at ≤120% tokens → keep; else revert |
-| **experiment** (screens, levels, nights) | setup → run → judge → registry entry ([EXPERIMENTS.md](../EXPERIMENTS.md)) | — |
+| **experiment** (screens, levels, nights) | setup → run → judge → registry entry ([EXPERIMENTS.md](EXPERIMENTS.md)) | — |
 Each node switches the role (D-052 routing: model, context, tools, MCP, thinking) on entry, so models only swap at
 node boundaries; the recorder and traces stay the same (one history per task, rows say which node / role).
 

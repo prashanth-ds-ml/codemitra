@@ -1,3 +1,5 @@
+> **Archived 2026-12-10** (done or parked; see [ROADMAP](../ROADMAP.md) and [STATUS](../STATUS.md)).
+
 # CodeMitra next to 12 other coding agents (2026-12-04)
 
 Why: the user asked to compare features, tools, MCP, plugins, skills and the rest, "so that we can finalize", together
@@ -59,7 +61,7 @@ source by source, are in [the adoption table](#4-ideas-already-adopted).
 | Old tool outputs cleared, recent kept | SWE-agent (last 5: +3.0), Qwen Code, Gemini CLI, little-coder | ✅ D-097: last 5, always on since D-103 (`KEEP_OBS`, `app/core/engine_lc.py`) |
 | Repeat read of an unchanged file returns a stub | nanocoder | ✅ D-097, always on since D-103 (only while the earlier read is still in view) |
 | Long output: head + tail + how to see the rest | mini-swe-agent, nanocoder | ✅ `failing_part` + spill file |
-| Lazy MCP: one find/call pair instead of every schema | Qwen Code, Claude Code, Codex (`tool_search`) | ❌ `mcp_find` / `mcp_call` removed (D-101: 0 model MCP calls); parked by the final plan at the top of [ROADMAP.md](ROADMAP.md) (D-104) |
+| Lazy MCP: one find/call pair instead of every schema | Qwen Code, Claude Code, Codex (`tool_search`) | ❌ `mcp_find` / `mcp_call` removed (D-101: 0 model MCP calls); parked by the final plan at the top of [ROADMAP.md](../ROADMAP.md) (D-104) |
 | Skills listed briefly, opened on demand | Hermes (3 levels), Claude Code, Mingbird | ✅ index + `use_skill` + triggers |
 | Edit that breaks the file refused | SWE-agent (lint gate) | ✅ Python, JSON, TOML, YAML; edit_file, and write_file over a file (D-095, D-097) |
 | A missed edit shows the real lines | nanocoder, Aider | ✅ (D-095) |
@@ -100,7 +102,7 @@ Ollama-first with the Kaggle remote, skills, the MCP client, `/undo`, `solve` / 
 
 **Now (2026-12-08):** D-103 set the defaults without the run. Items 1 and 3 and the failure capsule are always on;
 item 2 (the diff review) stays behind `CODEMITRA_LOOP_EXTRAS=1`; the fix flow is the default for a fix task with a
-failing test. See the final plan at the top of [ROADMAP.md](ROADMAP.md) (D-104).
+failing test. See the final plan at the top of [ROADMAP.md](../ROADMAP.md) (D-104).
 
 **Built 2026-12-04 (D-097), behind one switch `CODEMITRA_LOOP_EXTRAS=1`; the run decides the default:**
 1. Clear old tool outputs, keep the last 5 (SWE-agent +3.0; Qwen Code, Gemini CLI, little-coder do it). For long

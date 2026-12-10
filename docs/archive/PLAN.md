@@ -1,15 +1,17 @@
+> **Archived 2026-12-10** (done or parked; see [ROADMAP](../ROADMAP.md) and [STATUS](../STATUS.md)).
+
 # Plan: checklist
 
 Tick items as they are done (`[x]`) with the date, e.g. `[x] ... (2026-10-28)`. Scope and reasons are in
-[SCOPE.md](SCOPE.md); decisions in [DECISIONS.md](DECISIONS.md). No dates or weeks: the next unticked item is the work.
+[SCOPE.md](../SCOPE.md); decisions in [DECISIONS.md](../DECISIONS.md). No dates or weeks: the next unticked item is the work.
 Every milestone ends with the "Every release" list at the bottom (public release + LinkedIn post).
-Plan v2 (2026-11-05, D-017); v1 is in [archive/PLAN-v1-2026-10-24.md](archive/PLAN-v1-2026-10-24.md).
+Plan v2 (2026-11-05, D-017); v1 is in [archive/PLAN-v1-2026-10-24.md](PLAN-v1-2026-10-24.md).
 
 **Rule for new ideas (D-011):** a new idea goes into "Ideas to test" in SCOPE.md, never straight into this plan.
 
 **Progress:** Before starting 4/4 · M0-M7 0/8
 
-**2026-11-18: superseded by [ROADMAP.md](ROADMAP.md), the one plan (four stages: reliable core, bigger work, skills and MCP, self-improvement). The list below is history.**
+**2026-11-18: superseded by [ROADMAP.md](../ROADMAP.md), the one plan (four stages: reliable core, bigger work, skills and MCP, self-improvement). The list below is history.**
 
 ## Next up: priority order (agreed with the user 2026-11-07)
 Work top to bottom. Each line points to its plan; the milestone lists below keep the detail.
@@ -29,7 +31,7 @@ Work top to bottom. Each line points to its plan; the milestone lists below keep
 - [x] X4. ~~Model screen re-run (qwen3.5 / mimo-v2.6:9b / deepseek-r1:8b --think on)~~ dropped: one model for all roles (D-089)
 - [ ] X5. E-048: status line inside the prompt (no empty block in tall terminals)
 
-**A. Every session, now** ([SESSION_GAINS_PLAN.md](archive/SESSION_GAINS_PLAN.md), I-7 + I-11 tools)
+**A. Every session, now** ([SESSION_GAINS_PLAN.md](SESSION_GAINS_PLAN.md), I-7 + I-11 tools)
 - [x] 1. `append_file` + "write files over ~150 lines in parts" (E3, E-044) (2026-11-08)
 - [x] 2. `check_code`: quick lint (undefined names, unbound locals) before running; crash-on-start hint (E4) (2026-11-08; also automatic after every .py write)
 - [x] 3. `run_tests(path / -k)`: run one test file or a selection (2026-11-08, + first_failure)
@@ -38,15 +40,15 @@ Work top to bottom. Each line points to its plan; the milestone lists below keep
 - [ ] 6. Adaptive thinking (E2) + Level 01 benchmark on/adaptive, 9B and 4B (overnight, your OK)
 - [ ] 7. **You:** use CodeMitra daily on small real tasks with tests and mark turns, about a week (person task)
 
-**Planning first (moved ahead of B, user 2026-11-07: breaking work down is the key differentiator; [FIRST_TWO_WEEKS.md](archive/FIRST_TWO_WEEKS.md))**
+**Planning first (moved ahead of B, user 2026-11-07: breaking work down is the key differentiator; [FIRST_TWO_WEEKS.md](FIRST_TWO_WEEKS.md))**
 - [x] 13. `/plan`: CodeMitra writes plan.md with a test per task (9B, thinking on); you approve or edit it (done: the D-065 planner, Stage 2.1)
 - [x] 14. Plan check: every task has a test, and each test **fails before** the task and **passes after** (red-then-green, so tests cannot be fake) (done: fail-first, Stage 2.2/2.3, E-151)
 - [ ] 14b. Re-plan a failing step: retry with the error, then split it or fix an earlier step, then "needs help" (partly: failed steps are re-planned once, planner.py `replan_failed`; split / fix an earlier step not built)
 - [ ] 14c. Planner experiment: level 02 with the hand-written plan vs CodeMitra's own plan (hidden tests decide)
 - [ ] 14d. Planning numbers on the dashboard: first-try tasks, re-plans, needs help, plan edited before approval
 - [x] 14e-1. Role routing: model, max context, tools, MCP servers, thinking, read-only paths per role; `/role`, live `/model use`, `/model role`; route rows (D-052, 2026-11-08)
-- [ ] 14e-0. Decide I-19: build the phase loop as a LangGraph pipeline (checkpoints, approval interrupt, code-decided edges) — [PIPELINES.md](archive/PIPELINES.md); experiment 12 confirms
-- [ ] 14e. Phases and roles ([PHASES_AND_ROLES.md](archive/PHASES_AND_ROLES.md)): planner + tester phases (tests first, from the PRD), builder with tests read-only, debugger with `inspect` and `run_tests(path -k -x)`, reviewer (per task + final); tools and MCP servers per phase; filesystem MCP off
+- [ ] 14e-0. Decide I-19: build the phase loop as a LangGraph pipeline (checkpoints, approval interrupt, code-decided edges) — [PIPELINES.md](PIPELINES.md); experiment 12 confirms
+- [ ] 14e. Phases and roles ([PHASES_AND_ROLES.md](PHASES_AND_ROLES.md)): planner + tester phases (tests first, from the PRD), builder with tests read-only, debugger with `inspect` and `run_tests(path -k -x)`, reviewer (per task + final); tools and MCP servers per phase; filesystem MCP off
 - [x] 14f. Dropped (D-089: qwen3.5:latest for every role). ~~Model screen for the roles (downloaded 2026-11-08): **mimo-v2.6:9b** (builder etc.), **deepseek-r1:8b** (planner), D-051; then Level 01 with mimo vs qwen3.5 and the planner eval; ornith-1.5 only if these fall short~~
 
 **B. Memory that lasts** ([HANDOFF_VAULT_PLAN.md](HANDOFF_VAULT_PLAN.md), I-10, I-9, D-043)
@@ -60,7 +62,7 @@ Work top to bottom. Each line points to its plan; the milestone lists below keep
 - [ ] 15. Runner tools: `start_program` / `stop_program` (games, servers in the background), `setup_env` (project venv via uv)
 - [x] 16. `codemitra run plan.md` unattended: branch, commit per task, RAM guard, stop/resume, "needs help" briefs, report (done: `night` + `solve --plan`: branch, commit per task, needs-help briefs, the report; LangGraph checkpoints + `--resume`, and a RAM guard that pauses a laptop run below 3 GB, D-088)
 - [x] 16a. Overnight stopgap: `codemitra night` / `/run [plan] [hours]` (keep-awake, time limit, NIGHT_REPORT.md, --write-tests) (D-053, 2026-11-08)
-- [ ] 16b. Overnight mode (I-16, [OVERNIGHT_MODE.md](archive/OVERNIGHT_MODE.md)): `/prd`, full-access profile inside the project, keep-awake, one model all night (qwen3.5:latest at 256K, evening memory check), deploy + health check, morning report; first trials: level 02 from a PRD, night A (9B only, 256K) vs night B (9B plans + 4B builds, both 256K), D-048
+- [ ] 16b. Overnight mode (I-16, [OVERNIGHT_MODE.md](OVERNIGHT_MODE.md)): `/prd`, full-access profile inside the project, keep-awake, one model all night (qwen3.5:latest at 256K, evening memory check), deploy + health check, morning report; first trials: level 02 from a PRD, night A (9B only, 256K) vs night B (9B plans + 4B builds, both 256K), D-048
 
 **D. Practice ladder, one level per kind** (codemitra-playground; hidden tests decide)
 - [ ] 17. Level 02: second arcade game (+ `screenshot` tool: the model looks at the game; qwen3.5 has vision)
@@ -143,7 +145,7 @@ The same loop runs the terminal assistant (M2), the plan runner (M3) and the ben
 
 ## M2 Terminal assistant (`codemitra`)
 - [x] Code renamed CodeMitra -> Mitra (files, config, `.mitra/`, banner); 615 tests pass (2026-11-05)
-Design, ability list and what happens to local-codex's code: [M2_PLAN.md](archive/M2_PLAN.md).
+Design, ability list and what happens to local-codex's code: [M2_PLAN.md](M2_PLAN.md).
 - [x] MCP SDK choice: official `mcp` 2.3.0, tested on Windows against a stdio server (D-030, F-008) (2026-11-05)
 - [x] Commands outside the v1 list removed (60 -> 20 commands, `/reset` -> `/clear`, `/thinking` -> `/think`, `! <cmd>` for shell, unknown commands answered locally); unused modules removed; `main.py` 6,077 -> 4,567 lines (2026-11-05)
 - [ ] `main.py` split into a REPL shell + `app/commands/`; tests for every kept command
@@ -223,7 +225,7 @@ to USER_TESTS.md.
 - [ ] C39 `--plain` / `NO_COLOR` and an ASCII fallback for terminals without good Unicode
 - [ ] C40 Light theme option (`/theme`)
 
-## I-6 Dashboard (D-041, [DASHBOARD_PLAN.md](archive/DASHBOARD_PLAN.md))
+## I-6 Dashboard (D-041, [DASHBOARD_PLAN.md](DASHBOARD_PLAN.md))
 - [x] Step 0: central append-only store `~/.codemitra/data/` + `projects.json`; old records merged on every build (2026-11-07)
 - [x] Step 1: full traces (messages, reply, thinking, tool calls, model, context; prompt once, deltas) + turn outcome (2026-11-07)
 - [x] Step 2: session timeline (2026-11-07)

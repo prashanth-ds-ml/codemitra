@@ -1,3 +1,5 @@
+> **Archived 2026-12-10** (done or parked; see [ROADMAP](../ROADMAP.md) and [STATUS](../STATUS.md)).
+
 # Kaggle and laptop: switching without friction (D-062)
 
 Goal: you never have to think about where the model runs. Kaggle when it is up and the work needs it, the laptop

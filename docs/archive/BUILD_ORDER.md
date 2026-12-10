@@ -1,3 +1,5 @@
+> **Archived 2026-12-10** (done or parked; see [ROADMAP](../ROADMAP.md) and [STATUS](../STATUS.md)).
+
 # Build order: must-have first, with the data for self-improvement from day 1 (D-068)
 
 Agreed 2026-11-10. Replaces the build order in BEHAVIOUR.md section 6 (the behaviour itself stays the design).

@@ -1,3 +1,5 @@
+> **Archived 2026-12-10** (done or parked; see [ROADMAP](../ROADMAP.md) and [STATUS](../STATUS.md)).
+
 # Spec-driven development for CodeMitra (I-37) · in progress (ROADMAP Stage 2)
 
 **2026-11-19:** S0 done as ROADMAP 2.1 (918391c, 5e975a1): a big request goes to the planner and Go runs the step runner; the 9B does not choose to plan by itself, so the rules' "big" decides (E-150). Agreed: specs in the project's `specs/`, you approve each spec before code. S2's fail-first check comes with S1 (E-151).

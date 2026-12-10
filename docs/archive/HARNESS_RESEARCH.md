@@ -1,6 +1,8 @@
+> **Archived 2026-12-10** (done or parked; see [ROADMAP](../ROADMAP.md) and [STATUS](../STATUS.md)).
+
 # Harness research: why the Polyglot run was slow, and what other harnesses do (2026-12-03)
 
-Plan that follows from it: [ROADMAP.md](ROADMAP.md) "Harness fixes (D-094)". Errors: E-200, E-201, E-202.
+Plan that follows from it: [ROADMAP.md](../ROADMAP.md) "Harness fixes (D-094)". Errors: E-200, E-201, E-202.
 
 ## 1. Root cause, measured (14 exercises, 493 model calls, 2026-12-02/03 runs)
 

@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/PLAN.md).
+All notable changes, newest first. Versions follow the milestones in [docs/PLAN.md](docs/archive/PLAN.md).
 
 ## [Unreleased]
 - **A Kaggle run stuck in the queue no longer blocks Kaggle (E-225):** `kaggle start` (and the background start) replaces a run queued for more than 2 hours instead of waiting on it; `kaggle stop` and `kaggle status` say plainly that a queued run cannot be cancelled from CodeMitra and name its page.

@@ -92,7 +92,7 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   together. Only after I-7's prompt-processing measure shows re-reading the history is cheap (Ollama keeps one
   prompt cache, so a sub-agent call makes the main chat re-process its history). Test: a playground level with vs
   without; kept only if faster or more tests pass. Agreed as the order 2026-11-07.
-- **I-9 Handoff report + "start fresh" pop-up** ([HANDOFF_VAULT_PLAN.md](HANDOFF_VAULT_PLAN.md)). Impact: no
+- **I-9 Handoff report + "start fresh" pop-up** ([HANDOFF_VAULT_PLAN.md](archive/HANDOFF_VAULT_PLAN.md)). Impact: no
   more summaries of summaries; a long session continues in a clean, small context from a fact-based report.
 - **I-10 Obsidian vault as the center of CodeMitra's memory and context** (same plan, D-043). Impact: projects,
   sessions, compaction summaries, handoffs, plans and lessons in one linked vault (`MitraVault`), with recall /
@@ -135,7 +135,7 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   (build-from-PRD, fix, review, improve, experiment) as LangGraph graphs with code-decided edges, SQLite checkpoints
   (resume a night after a crash) and an approval interrupt; CodeMitra's inner tool loop kept as a node; bigtool registry
   with BM25 retrieval (no embeddings) for MCP tools and later tool sets. Decided by experiment 12.
-- **I-20 Experiments registry + dashboard section** ([EXPERIMENTS.md](EXPERIMENTS.md), plan 2026-11-08): one result
+- **I-20 Experiments registry + dashboard section** ([EXPERIMENTS.md](archive/EXPERIMENTS.md), plan 2026-11-08): one result
   file per experiment run (question, setup, numbers, verdict, decision), written by `codemitra night`, a new
   `codemitra judge`, the screen and level runs; an Experiments section with comparisons and "what chose this default".
 
@@ -215,7 +215,7 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   for "done", check again, continue; still failing → Kaggle may need time. A `/kaggle start` that hits no internet
   runs the same guide. Later: the chat answers setup questions from docs/guide + the live checklist. Unproven: the
   CPU-only probe (push with no accelerator + internet on). ~0.5 day + tests. Impact: high (every new user hits it).
-- **I-35 Replay set from real failures** (2026-11-17): a failed task (I-32) becomes a frozen case (snapshot + request + check); every version re-runs them: fixed since, broke again, tokens and time per case. One plan with I-31, I-32, I-33: [SELF_IMPROVEMENT.md §15](SELF_IMPROVEMENT.md) (evidence → learning → proof, with tokens and time in every level). Waiting for the user's go.
+- **I-35 Replay set from real failures** (2026-11-17): a failed task (I-32) becomes a frozen case (snapshot + request + check); every version re-runs them: fixed since, broke again, tokens and time per case. One plan with I-31, I-32, I-33: [SELF_IMPROVEMENT.md §15](archive/SELF_IMPROVEMENT.md) (evidence → learning → proof, with tokens and time in every level). Waiting for the user's go.
 - **I-36 Document skills: Excel, PDF, Word** (user, 2026-11-17: "lets add excel, pdf, doc making skill to
   codemitra"). Today none of the three exist: the 23 skills in `skills/` are coding playbooks; `pdf-ingestion` only
   reads PDFs, `markdown` only writes .md; `~/.codemitra/skills` is empty. Also: `skills/` is not in the wheel and is
@@ -251,7 +251,7 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   (visibility + an exam that cannot be memorised). **Status 2026-11-26:**
   - Public layer: the stock Aider arm ran (6/34). The CodeMitra arm is built (`bench/polyglot.py --arm codemitra`, `bench/configs/codemitra-polyglot.toml`) but not run yet.
   - Personal layer: built (`bench/personal.py make|run|report`). The first round on trip gave 2 tasks, but it ran with the E-184 bytecode-cache bug (same-size bugs dropped as "not caught"); to be made again (EVALS).
-- **I-37 Spec-driven development** (user, 2026-11-17: features, their test cases and must-haves written down, and counted: "how many features, how many tasks"). Plan: [SPEC_DRIVEN.md](SPEC_DRIVEN.md). S0 first: the D-065 planner and step runner are reached only by `/plan` since v0.7.0 (0 uses in real logs); a bigger build in the default chat gets a chat-text plan and "yes" starts the free-form change phase (E-125/E-126's path). Then a spec layer (features, acceptance criteria with checks, stable IDs), linked task records (replaces the separate I-32 estimate, §15 Phase 1), `codemitra status`, reading Spec Kit / Kiro files, measured with §15. ~5-7 days. Impact: high (small models do best on one feature, one task, its checks). Built as ROADMAP Stage 2 (S0, S1, S2, S4); S3-S6 parked.
+- **I-37 Spec-driven development** (user, 2026-11-17: features, their test cases and must-haves written down, and counted: "how many features, how many tasks"). Plan: [SPEC_DRIVEN.md](archive/SPEC_DRIVEN.md). S0 first: the D-065 planner and step runner are reached only by `/plan` since v0.7.0 (0 uses in real logs); a bigger build in the default chat gets a chat-text plan and "yes" starts the free-form change phase (E-125/E-126's path). Then a spec layer (features, acceptance criteria with checks, stable IDs), linked task records (replaces the separate I-32 estimate, §15 Phase 1), `codemitra status`, reading Spec Kit / Kiro files, measured with §15. ~5-7 days. Impact: high (small models do best on one feature, one task, its checks). Built as ROADMAP Stage 2 (S0, S1, S2, S4); S3-S6 parked.
 - **I-40 One behaviour contract for the chat and the solve loop** (user, 2026-11-30, after a live chat on the
   installed 0.8.9: 5 practice problems "solved, 0 errors, all tests passed", but only problem 1 had a test; it asked
   questions after "yes"; small talk and emojis). The contract: (1) evidence before claims: "passed" only when a test
@@ -260,7 +260,7 @@ New ideas land here first, with a one-line impact guess. They move into PLAN.md 
   don't ask, once a plan is agreed; (5) short, plain, engineer tone; (6) say limits up front (RAM, no tests, unsure).
   Much of it exists since Stage 2 (2.1 planner routing, 2.6 evidence report, 1.5 claim verdicts); the plan is to
   measure the baseline on a fixed chat scenario (the 12-problem practice file) first, then close the gaps one at a
-  time, each measured. Design note: [ONE_AGENT.md](ONE_AGENT.md) (one agent, two modes; no phases; todo list from the records; MCP tools direct). The coverage gap (a changed code file no test imports counts as tested) is a bug in the
+  time, each measured. Design note: [ONE_AGENT.md](archive/ONE_AGENT.md) (one agent, two modes; no phases; todo list from the records; MCP tools direct). The coverage gap (a changed code file no test imports counts as tested) is a bug in the
   baseline too: `chat._test_after_change` and `evidence.not_checked`. Waiting for the user's go.
 - **I-41 Context size from free memory** (built 2026-12-06, E-221) (2026-12-05, from the calculator session's 25-48 min turns at 128K split
   GPU+CPU). At start, pick the largest context whose fit is "ok" and say it in one line; a `/context` choice is kept

@@ -1,3 +1,5 @@
+> **Archived 2026-12-10** (done or parked; see [ROADMAP](../ROADMAP.md) and [STATUS](../STATUS.md)).
+
 # A fully local coding agent for 4B-9B models: research and brainstorm (2026-12-04)
 
 **Question (user):** Codex, Claude Code, Gemini CLI, OpenCode and Hermes work well with frontier models and badly with
@@ -8,14 +10,14 @@ the way Harness² does?
 carry-over, the fitted output cap, edits refused on a syntax error and no-op edits (`app/core/tools.py`), the failure
 capsule, the last 5 outputs kept (`KEEP_OBS`, `app/core/engine_lc.py`), the fix flow (`app/core/solve_flow.py`) and
 visible tests. Not built: llama.cpp (layer 0), the MoE trial, best-of-N (layer 5), settings and wording search
-(layer 6) and training (layer 7). These are parked by the final plan at the top of [ROADMAP.md](ROADMAP.md) (D-104).
+(layer 6) and training (layer 7). These are parked by the final plan at the top of [ROADMAP.md](../ROADMAP.md) (D-104).
 The text below is the 2026-12-04 research.
 
-**Sources studied** (clones in `references/`): Qwen Code main + 1.0 Preview ([QWEN_CODE_REFERENCE.md](QWEN_CODE_REFERENCE.md)),
+**Sources studied** (clones in `references/`): Qwen Code main + 1.0 Preview ([QWEN_CODE_REFERENCE.md](../QWEN_CODE_REFERENCE.md)),
 nanocoder, SWE-agent + mini-swe-agent (paper 2405.15793, SWE-smith 2504.21798), little-coder (current + the v0.0.2
 paper code), Harness² (arXiv 2610.14224) and related self-improvers (DGM, SICA, ADAS, GEPA, Meta-Harness,
 Live-SWE-agent), and a web survey of small-model agent results. Earlier: Gemini CLI, Mingbird, Aider
-([HARNESS_RESEARCH.md](HARNESS_RESEARCH.md), [MINGBIRD_REFERENCE.md](MINGBIRD_REFERENCE.md)).
+([HARNESS_RESEARCH.md](HARNESS_RESEARCH.md), [MINGBIRD_REFERENCE.md](../MINGBIRD_REFERENCE.md)).
 
 ---
 

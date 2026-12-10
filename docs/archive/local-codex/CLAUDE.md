@@ -1,3 +1,5 @@
+> **ARCHIVED: not instructions for any agent.** This is a copy of the original local-codex project's file, kept for history (2026-12-10). The live rules are in the repo's top-level CLAUDE.md.
+
 # CodeMitra — Claude Code Behavioral Spec
 
 ## Project Context

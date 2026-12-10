@@ -3,7 +3,7 @@
 # M2 plan: terminal assistant (`codemitra`)
 
 **Written:** 2026-11-05 · **Starts:** after M1 (the core loop) and on the user's go · Checklist items are in
-[PLAN.md](../PLAN.md#m2-terminal-assistant-mitra); this page is the design behind them.
+[PLAN.md](PLAN.md#m2-terminal-assistant-mitra); this page is the design behind them.
 
 ## Goal
 Run `codemitra` in any project folder and work with it in plain words, on local models only: it explains code, finds it,

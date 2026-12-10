@@ -1,3 +1,5 @@
+> **Archived 2026-12-10** (done or parked; see [ROADMAP](../ROADMAP.md) and [STATUS](../STATUS.md)).
+
 # Task catalog: what CodeMitra must do well, by priority (D-067)
 
 The measuring stick for CodeMitra. Every task here becomes a drill or a level with checks CodeMitra never sees (hidden

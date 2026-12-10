@@ -102,7 +102,7 @@ points and the start takes the largest context that fits free memory · E-222 Ka
 **2026-12-04: harness fixes A-G (D-094) built and committed, not yet run live.**
 - **Why:** the first Polyglot run's traces (493 calls) showed thinking loops (E-200, 25% of model time), wrong own
   tests (E-201, 12 of 14 sets fail on the reference) and no stop when stuck (E-202). Research and plan:
-  [HARNESS_RESEARCH.md](HARNESS_RESEARCH.md), ROADMAP "Harness fixes (D-094)".
+  [HARNESS_RESEARCH.md](archive/HARNESS_RESEARCH.md), ROADMAP "Harness fixes (D-094)".
 - **Built:** A coding sampling profile; B stream loop guard (13/13 real runaways caught), 4K thinking budget, re-ask
   with thinking off, thinking only first call and after a failure; C stuck guard (cycles, no progress, two strikes,
   `stuck` report, 20 calls); D `solve --flow` LangGraph flow (opt-in); E anchored, frozen tests; F done only after a
@@ -138,7 +138,7 @@ then phase 3 (Aider's Polyglot run from 2026-11-24 may be reused).
 - **Open:** the live "lets continue" check (needs ~11 GB free RAM or Kaggle), then release to `stable` on your go;
   phase 3 waits for its go and the GPU-hour quote.
 
-**2026-11-30 (later): CodeMitra as one simple coding partner (I-40, [ONE_AGENT.md](ONE_AGENT.md), D-092).**
+**2026-11-30 (later): CodeMitra as one simple coding partner (I-40, [ONE_AGENT.md](archive/ONE_AGENT.md), D-092).**
 - **Found in your live chat:** the installed 0.8.9 reported practice problems 2-5 "solved, all tests passed" when only
   problem 1 had a test (E-186, in the baseline too). It also asked questions after "yes" and talked like a "thinking
   partner".
@@ -184,7 +184,7 @@ then phase 3 (Aider's Polyglot run from 2026-11-24 may be reused).
 - **Migration.** The solve loop runs on LangChain's `create_agent` (LangGraph) with ModelCallLimit, ModelRetry,
   ContextEditing and Summarization middleware. CodeMitra's finish gate and small-model fixes are custom middleware
   (`app/core/engine_lc.py`). It's opt-in: `--engine langgraph` / `CODEMITRA_ENGINE=langgraph`. Plan:
-  [MIGRATION_LANGCHAIN.md](MIGRATION_LANGCHAIN.md).
+  [MIGRATION_LANGCHAIN.md](archive/MIGRATION_LANGCHAIN.md).
 - **Tests.** The 195 solve-loop tests pass on both engines, and 15 engine tests run with a real LangChain chat
   model; the full suite is 1,505 passed.
 - **Review.** It found 5 bugs, all fixed before any live run. The biggest: LangGraph ran a reply's tool calls in
@@ -300,7 +300,7 @@ posted on #13). Items 1-2 below are done; saran now verifies his phone and runs 
 **Before (2026-11-15):** v0.8.4 published; v0.8.5 (E-132, issue #12) + threads/coach/practice/live fixes + the six research quick wins (E-133/F-125, `reports/CodeMitra next features research.md`) + skills and MCP servers from the CLI (E-134/F-126: `skills add|remove|import claude`, `mcp add|remove|import cursor|vscode`, short skill index + `use_skill`; 1,245 tests) are committed locally, **not pushed** (plan agreed: live checks, then release v0.8.6 on the user's OK). Live checks pending (Kaggle started 2026-11-15 evening, stayed queued for over 1.5 h): practice `--repeats 3` before/after E-133, and qwen3.5 vs qwen3.5-coderparse (laptop had 5.4 GB free RAM; Kaggle not started; the SearXNG uv fix on Kaggle is also unproven). Next from the research (medium): best-of-N on Kaggle with tests as the judge, 4B→9B on failing tests, verified lessons memory (ReMe rules), the D-082 replay + "same mistake twice". · **Last updated:** 2026-11-16 · **Repo:** https://github.com/prashanth-ds-ml/codemitra
 
 **Before (2026-11-14):** v0.8.4 ready (every must-have of D-077 built: 7-13; two code reviews fixed: E-130, E-131; E-106 closed); v0.8.3 published for friends (`codemitra update` + a daily new-release notice, D-084; issue #11 fixed: installs land in the project's Python, E-128; v0.8.2 fixed issue #10)
-**Plan:** [PLAN.md](PLAN.md) · **Scope:** [SCOPE.md](SCOPE.md) · **Decisions:** [DECISIONS.md](DECISIONS.md) ·
+**Plan:** [PLAN.md](archive/PLAN.md) · **Scope:** [SCOPE.md](SCOPE.md) · **Decisions:** [DECISIONS.md](DECISIONS.md) ·
 **Lessons:** [LESSONS.md](LESSONS.md) · **Open errors:** [ERROR_LOG.md](ERROR_LOG.md)
 
 ## Next session starts here (handoff 2026-11-14)
@@ -338,11 +338,11 @@ installed `codemitra` runs from ~/projects/codemitra-stable (0.8.1). Owner and p
 0000000000000000000. **2026-11-10, v0.5.1: step 2b**: brainstorm / review / opinions about the project → explainer; "go with option 2" → builds; "update the plan …" → edits plan.md. 819 tests. Next: step 3 (measuring set) — scope to agree: add explain / brainstorm / review / sorting checks to it.
 000000000000000000. **2026-11-10, v0.5.0: D-068 step 2 the explainer built**: a question about the code gets read-only tools, 6 steps, the last without tools (always an answer); recorded: steps, budget hit, files read, files cited, line refs, asked. Live: snake 8-22 s; CodeMitra's own code: one right (3 steps), one wrong file (6 steps). 817 tests. **Next: step 3, the measuring set + `codemitra score`.** User: ask CodeMitra about one of your projects (USER_TESTS).
 00000000000000000. **2026-11-10, v0.4.0: D-068 step 1 everyday chat built**: chat / writing / general take one call, no tools, thinking off (live: mail 3.1 s, first word < 0.5 s); `~/.codemitra/me.md` + `.codemitra/notes.md` every turn; `/copy`; thinking on only for planner and debugger. 808 tests. **Next: step 2, the explainer** (questions about code: read only, 6 steps, must answer). User: restart CodeMitra, check me.md, try a mail (USER_TESTS).
-0000000000000000. **2026-11-10, build order agreed (D-068, [BUILD_ORDER.md](BUILD_ORDER.md)); step 0 built**: every turn records request kind, path (loop / plan_first / resume_brief), backend, thinking, notes version, time to first word; signals rephrase / interrupt / undo (copy comes with step 1); plan-first requests are numbered turns with choice, rounds, steps passed; insights split by path / request / backend. 800 tests pass. **Next: step 1, everyday chat** (mail, writing, general; one call, no tools, thinking off; me.md + notes; /copy). Restart CodeMitra to pick up the code.
+0000000000000000. **2026-11-10, build order agreed (D-068, [BUILD_ORDER.md](archive/BUILD_ORDER.md)); step 0 built**: every turn records request kind, path (loop / plan_first / resume_brief), backend, thinking, notes version, time to first word; signals rephrase / interrupt / undo (copy comes with step 1); plan-first requests are numbered turns with choice, rounds, steps passed; insights split by path / request / backend. 800 tests pass. **Next: step 1, everyday chat** (mail, writing, general; one call, no tools, thinking off; me.md + notes; /copy). Restart CodeMitra to pick up the code.
 000000000000000. **2026-11-10, v0.3.0: plan first, then small steps (D-065, PLAN_FIRST.md)**: P0-P5 built; next: the user tries a big request live (plan → Go) and "where did we stop".
 00000000000000. **2026-11-10, v0.2.2: CodeMitra asks before using Kaggle (D-064)**, five start-up cases + `/kaggle use`; 11 driven chat tests. The user's own first start will ask (case 2).
 0000000000000. **2026-11-10, v0.2.0 published (D-062 B0-B6)**; the user's friend now clones and tests setup + Kaggle (bring their feedback/issues here). Later phase: Modal (D-063, I-24); Kaggle benchmark of CodeMitra's tasks with the AI credits (I-25).
-000000000000. **2026-11-10, next: Kaggle/laptop switching** ([BACKENDS.md](BACKENDS.md), D-062): build order B0-B7 written, going through it with the user step by step; v0.1.2 (E-067 start-up fallback) pushed.
+000000000000. **2026-11-10, next: Kaggle/laptop switching** ([BACKENDS.md](archive/BACKENDS.md), D-062): build order B0-B7 written, going through it with the user step by step; v0.1.2 (E-067 start-up fallback) pushed.
 00000000000. **2026-11-10, PUBLISHED v0.1.0 + v0.1.1** (pushed as prashanth-ds-ml; tags v0.1.0, v0.1.1; v0.1.0 GitHub release is up; the v0.1.1 release page was blocked by the permission check: the user creates it with gh). v0.1.1: `codemitra kaggle setup <token>` for Kaggle's newer token, no library sign-in noise. Fresh clone from GitHub installs `mitra 0.1.1`. CI v0.1.0 green. Next: colleagues' feedback (issues labelled feedback), then fixes from it.
 0000000000. **2026-11-10, v0.1.0 colleague preview ready locally**: README for first-time users, issue forms (feedback, bug), pinned deps, fresh-clone install checked, secret scan clean. Waiting for the user's go to push + tag v0.1.0 + GitHub release; then colleagues clone and send feedback (issues labelled `feedback`).
 000000000. **2026-11-10: first live `codemitra kaggle start` worked** (user's laptop, no browser): queued → install → download → mimo 14.5 GB at 262144, fully on GPU → tunnel → ready; `codemitra kaggle status` ✓ answering, 1.3 h used of 30. Next: chat + `/kaggle stop` live check, then the laptop-vs-Kaggle brick-breaker experiment.
@@ -356,7 +356,7 @@ installed `codemitra` runs from ~/projects/codemitra-stable (0.8.1). Owner and p
    while E-049 (6a64ae6) was committed, so the chat's old plan check said ✓ and the night's new one refused (L-041).
    **Restart CodeMitra first.** Then, with CodeMitra stopped, build in order: E-050 (chat `run_plan` skips the check, wrong
    folder, model's test command, re-runs), E-051 (trailing `.` in args), E-052 (`/good`/`/bad` turn), then the
-   [PLAN block "M2 UI polish"](PLAN.md) (D-056, all 40 items, one at a time, passes A → B → C). Restart CodeMitra after
+   [PLAN block "M2 UI polish"](archive/PLAN.md) (D-056, all 40 items, one at a time, passes A → B → C). Restart CodeMitra after
    each batch so the changes show. mitra-try/brick-breaker/plan.md still fails the new check (T1 needs itself,
    `brick-breaker/` paths, bare pytest): ask CodeMitra to rewrite it after the restart.
 0. 02:00 note: the user's first `/run` attempts ran an old CodeMitra in mitra-try with a plan that had 0 tasks
@@ -367,7 +367,7 @@ installed `codemitra` runs from ~/projects/codemitra-stable (0.8.1). Owner and p
    `/run C:\Users\prash\projects\brick-breaker-night\plan.md 4`, qwen3.5:latest 256K, CodeMitra writes its own tests).
    Score it with the hidden judge (`brick-breaker-night-judge\JUDGE.md`, 25 tests, proven against a reference
    kept out of the project); compare with CodeMitra's own tests (test quality). Look at the night in the dashboard.
-2. **PLAN block X** ([EXPERIMENTS.md](EXPERIMENTS.md), I-20): first registry entry, `codemitra judge`, Experiments
+2. **PLAN block X** ([EXPERIMENTS.md](archive/EXPERIMENTS.md), I-20): first registry entry, `codemitra judge`, Experiments
    section on the dashboard, model screen re-run (qwen3.5 / mimo-v2.6:9b / deepseek-r1:8b --think on), E-048.
 3. **Decide I-19** ([PIPELINES.md](archive/PIPELINES.md)): the phase loop (14e) as a LangGraph pipeline with checkpoints +
    approval interrupt + bigtool (BM25) retrieval; then week 2 of [FIRST_TWO_WEEKS.md](archive/FIRST_TWO_WEEKS.md)
@@ -402,7 +402,7 @@ Live: streamed replies keep Ollama's timings (4B: load 7.6 s). No chat has run o
 the user waits to start. Pushed both repos earlier (11 + 1 commits). Brainstorm: I-14 friend's data, I-15 shared
 knowledge base (SCOPE).
 
-2026-11-07 late, brainstorm documented (no code): [SELF_IMPROVEMENT.md](SELF_IMPROVEMENT.md) (loop, what we
+2026-11-07 late, brainstorm documented (no code): [SELF_IMPROVEMENT.md](archive/SELF_IMPROVEMENT.md) (loop, what we
 have / miss, item 0 recording design, trends, dashboard views, link); PLAN "Next up" item 0 first; the user's
 running chat (started 19:18) was on pre-D-041 code: records merged by hand, restart needed for traces. The user
 asked to keep brainstorming and documenting before building.
@@ -501,7 +501,7 @@ MCP + Harness² in M4; fine-tune last (M7). Old scope and plan in `docs/archive/
 Practice ladder repo created: https://github.com/prashanth-ds-ml/codemitra-playground (public; skeleton, plan format v0,
 `scripts/check_level.py`, CI green). Both repos push as prashanth-ds-ml via a repo-local credential helper.
 
-The next unticked items in [PLAN.md](PLAN.md), M0:
+The next unticked items in [PLAN.md](archive/PLAN.md), M0:
 1. Baseline runs: 5 stock agents x qwen3.5:4b and qwen3.5:9b on the 10 tasks. Start the bench server first
    (`python bench/ollama_server.py`, port 11435), then per agent and model:
    `python bench/run.py --agent bench/configs/<agent>.toml --model <model>`. At ~1-15 min per run this is several hours;

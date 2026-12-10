@@ -81,7 +81,7 @@ few tools, tolerant parsing, every change checked by your tests, and it learns f
 community-tested middleware handles step limits, retries, clearing old tool output and summarizing a full context.
 CodeMitra adds only what no component does, as its own middleware: a finish gate that accepts "done" only when the
 checks pass, handling for tool calls a small model writes as text, a loop guard, and full local records
-([how](docs/MIGRATION_LANGCHAIN.md)).
+([how](docs/archive/MIGRATION_LANGCHAIN.md)).
 
 Built in public: the rest of [docs/](docs/) is the build log ([status](docs/STATUS.md),
 [decisions](docs/DECISIONS.md), [changelog](CHANGELOG.md)). Starts from
