@@ -90,3 +90,20 @@ def test_phased_turn_keeps_the_decide_calls_tokens_and_first_s(tmp_path):
     res2 = s2.phased(msgs)
     assert res2.text == "Fine, tomorrow then." and m2.calls == 2
     assert (res2.tokens_in, res2.tokens_out, res2.first_s, res2.steps) == (110, 7, 2.0, 2)
+
+
+# ── #4: a bug report without a change verb reaches the debug flow ───────────────────────────────────────────────────
+
+def test_bug_reports_without_action_verbs_reach_the_debug_flow():
+    """Item 4 (intent.py + debug_flow.py): "mean([]) gives the wrong answer", "I get ZeroDivisionError" were "general";
+    "I get ValueError when I run it" was a change request the debug flow did not take."""
+    from app.core import debug_flow as D
+    from app.core import intent as I
+
+    for text in ("add() gives wrong result", "I get ValueError when I run it", "mean([]) gives the wrong answer",
+                 "I get ZeroDivisionError", "calc.py crashes on empty input"):
+        kind = I.classify(text)
+        assert kind == "small" and D.wants(text, kind), (text, kind)
+    for text, kind in (("why does add() give the wrong result?", "question"), ("hi, how are you?", "chat"),
+                       ("what is a ValueError?", "general")):
+        assert I.classify(text) == kind, text

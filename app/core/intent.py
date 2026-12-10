@@ -67,6 +67,11 @@ FOLLOW_UP = re.compile(r"^(no\b|nope\b|not that|still\b|try again|again\b|i mean
 # something is broken: the working loop (it can run things), not the read-only explainer
 FAILING = re.compile(r"\b(fail(s|ing|ed)?|broken|not working|doesn'?t work|does not work|crash(es|ed|ing)?|"
                      r"traceback|exception)\b")
+# audit B3 #4: a reported bug ("add() gives wrong result", "I get ZeroDivisionError"); the debug flow uses these too
+BUG = re.compile(r"\b(fail(s|ing|ed)?|broken|not working|doesn'?t work|does not work|crash(es|ed|ing)?|exception|"
+                 r"bug|bugs|wrong (answer|result|output|value|number)s?|(is|are|was|looks|gives|shows) wrong|"
+                 r"incorrect(ly)?)\b", re.I)
+ERROR_NAME = re.compile(r"\b[A-Z]\w*(?:Error|Exception)\b")  # case-sensitive: "ValueError", not "error"
 HOW_TO = ("how do i", "how can i", "how to", "how should i", "how would i", "how do we", "how can we")
 NEED = re.compile(r"^(i|we) (need|want) (a|an|you to|to (build|make|write|create|add|have|get))\b")
 SMALL_VERBS = {"rename", "remove", "delete", "move", "run", "commit", "revert", "install", "push"}
@@ -272,6 +277,9 @@ def classify(text: str, previous: str = "", project_words: frozenset | set = fro
     if FAILING.search(low) and not low.startswith(QUESTION_START):
         return "small"  # "the tests are failing, can you check": the loop can run them, the explainer cannot
     verbs = [w for w in words if w in CHANGE_VERBS | SMALL_VERBS] + (["make"] if NEED.match(low) else [])
+    if not verbs and not low.startswith(QUESTION_START) and not low.endswith("?") and (
+            ERROR_NAME.search(raw) or (BUG.search(low) and (about or re.search(r"\w\(", raw)))):
+        return "small"  # audit B3 #4: "mean([]) gives the wrong answer", "I get ZeroDivisionError": the debug flow
     if not verbs:  # a follow-up that points back ("what is option 2 exactly?", "why that?") stays on the project
         back = previous == "question" and re.search(r"\b(option|idea|approach|it|that|those|these|them|one)\b", low)
         return "question" if about or back else "general"

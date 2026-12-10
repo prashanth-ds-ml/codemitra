@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Callable
 
 from app.core import fix_flow as FF
+from app.core import intent as I
 from app.core import loop as L
 from app.core import solve_flow as SF
 from app.core import tools as T
@@ -29,9 +30,7 @@ from app.core import tools as T
 MAX_REPRO = 2  # model calls to write the reproduction test
 TRACEBACK = re.compile(r"Traceback \(most recent call last\)|\bFile \"[^\"]+\", line \d+|^\s*[A-Z]\w*(Error|Exception)\b:",
                        re.M)
-BUG = re.compile(r"\b(fail(s|ing|ed)?|broken|not working|doesn'?t work|does not work|crash(es|ed|ing)?|exception|"
-                 r"bug|bugs|wrong (answer|result|output|value|number)s?|(is|are|was|looks|gives|shows) wrong|"
-                 r"incorrect(ly)?)\b", re.I)
+BUG, ERROR_NAME = I.BUG, I.ERROR_NAME
 _FRAME = re.compile(r"File \"([^\"]+)\", line (\d+)")
 _ERROR = re.compile(r"\b([A-Z]\w*(?:Error|Exception))\b")
 
@@ -54,7 +53,8 @@ Write `{path}`: one or two `test_` functions that reproduce exactly what the use
 
 def wants(text: str, kind: str) -> bool:
     """A change request ("small") that reports a bug: a pasted traceback or error, or bug words."""
-    return kind == "small" and bool(TRACEBACK.search(text or "") or BUG.search(text or ""))
+    return kind == "small" and bool(TRACEBACK.search(text or "") or BUG.search(text or "")
+                                    or ERROR_NAME.search(text or ""))  # audit B3 #4: "I get ValueError when I run it"
 
 
 def is_python_project(ws: T.Workspace) -> bool:
