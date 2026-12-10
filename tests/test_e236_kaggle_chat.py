@@ -1,0 +1,72 @@
+"""Audit 2026-12-10, Kaggle in the chat.
+E-236: ctrl+c while `/kaggle start` waited left the run unfollowed: the chat never switched to it when it was ready.
+E-237: a timed-out Kaggle API call ran in a ThreadPoolExecutor, whose worker is joined at exit: the command hung.
+E-238: every push replaced the whole state, so "5. First GPU run" said "not yet" after any run that never got ready.
+Also: hints in the chat say `/kaggle …`, not the terminal's `codemitra kaggle …`; an unknown subcommand gets usage."""
+import threading
+import time
+
+import pytest
+
+from app import kaggle, main, remote
+from tests.test_backend_chat import Inputs, harness  # noqa: F401 - the driven chat fixture
+from tests.test_kaggle import FakeApi
+
+
+def test_ctrl_c_during_kaggle_start_hands_the_run_to_the_background(harness, monkeypatch, capsys):  # noqa: F811
+    def start(*a, **kw):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(kaggle, "start", start)
+    started = []
+    real_start = threading.Thread.start
+
+    def fake_start(self):  # only the background Kaggle start is held back; every other thread runs
+        if self.name == "codemitra-kaggle-start":
+            started.append(self.name)
+        else:
+            real_start(self)
+    monkeypatch.setattr(threading.Thread, "start", fake_start)
+    Inputs.script = ["/kaggle start", "exit"]
+    main._chat()
+    out = " ".join(capsys.readouterr().out.split())
+    assert "codemitra-kaggle-start" in started
+    assert "following the run in the background" in out
+
+
+def test_an_unknown_kaggle_subcommand_shows_usage_not_status(harness, monkeypatch, capsys):  # noqa: F811
+    called = []
+    monkeypatch.setattr(kaggle, "status", lambda echo=print, api=None: called.append(1))
+    Inputs.script = ["/kaggle strat", "exit"]
+    main._chat()
+    assert not called and "/kaggle start" in " ".join(capsys.readouterr().out.split())
+
+
+def test_kaggle_lines_in_the_chat_use_chat_syntax(capsys):
+    main._kaggle_echo("Ready (or now: `codemitra kaggle start`). `codemitra remote off` goes back.")
+    out = " ".join(capsys.readouterr().out.split())
+    assert "/kaggle start" in out and "codemitra kaggle" not in out and "/kaggle stop" in out
+    assert "`" not in out  # code spans are styled, not printed with backticks
+
+
+def test_a_hung_kaggle_call_times_out_on_a_daemon_thread():
+    gate = threading.Event()
+    t0 = time.monotonic()
+    with pytest.raises(kaggle.KaggleError, match="did not answer"):
+        kaggle._timed(gate.wait, 30, timeout=0.3)
+    assert time.monotonic() - t0 < 5
+    hung = [t for t in threading.enumerate() if t.name == "codemitra-kaggle-call"]
+    assert hung and all(t.daemon for t in hung)  # never joined at exit
+    gate.set()
+
+
+def test_first_ready_survives_a_new_push(monkeypatch):
+    kaggle.save_state({"ref": "someone/codemitra-gpu-server", "token": "t", "started": 1_796_000_000.0})
+    monkeypatch.setattr(kaggle, "quota", lambda api: {"used_h": 1.0, "total_h": 30.0, "left_h": 29.0, "refresh": None})
+    monkeypatch.setattr(kaggle, "internet_known", lambda user: True)
+    monkeypatch.setattr(kaggle, "granted", lambda api, ref: {"enable_internet": True})
+    monkeypatch.setattr(remote, "probe", lambda url, timeout=20: ([{"name": "m"}], ""))
+    api = FakeApi([], statuses=["COMPLETE", "ERROR"])  # the old run ended; the new one fails before ready
+    with pytest.raises(kaggle.KaggleError):
+        kaggle.start("m", echo=lambda s: None, api=api, sleep=lambda s: None, wait_min=0.01)
+    state = kaggle.load_state()
+    assert "started" not in state and state["first_ready"] == 1_796_000_000.0  # step 5 reads it (checklist)

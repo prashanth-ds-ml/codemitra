@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from rich.console import Group
 from rich.text import Text
 
@@ -22,6 +24,27 @@ _ACTIONS = {
     "write_file": "Write", "run_tests": "Tests", "search": "Search",
     "list_files": "List",
 }
+
+
+_CODE_SPAN = re.compile(r"`([^`\n]+)`")
+
+
+def note_line(text: str, style: str = "m.tool", indent: int = 2):
+    """One line of CodeMitra's own text (audit 2026-12-10): `code` spans styled instead of raw backticks, and a long
+    line (a URL) wraps under its indent instead of at column 0. A deeper leading indent in `text` is kept."""
+    from rich.padding import Padding
+
+    body = str(text)
+    lead = len(body) - len(body.lstrip(" "))
+    body = body.strip(" ")
+    out = Text(style=style)
+    pos = 0
+    for m in _CODE_SPAN.finditer(body):
+        out.append(body[pos:m.start()])
+        out.append(m.group(1), style="m.info")
+        pos = m.end()
+    out.append(body[pos:])
+    return Padding(out, (0, 0, 0, max(indent, lead)))
 
 
 def action_for(tool: str) -> str:

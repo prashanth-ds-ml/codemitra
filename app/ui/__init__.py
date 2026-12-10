@@ -4,6 +4,7 @@ from app.ui.render import (
     agent_steps,
     detail_block,
     format_tokens,
+    note_line,
     shell_done,
     shell_start,
     step_line,

@@ -53,6 +53,17 @@ def _say(markdown_text: str) -> None:
     console.print(Markdown(markdown_text or ""))
 
 
+def _in_chat(text: str) -> str:
+    """A message written for the terminal, as the chat shows it (audit 2026-12-10): kaggle.py says
+    `codemitra kaggle start`, which inside the chat is `/kaggle start`."""
+    return str(text).replace("codemitra kaggle ", "/kaggle ").replace("codemitra remote off", "/kaggle stop")
+
+
+def _kaggle_echo(text: str, style: str = "m.tool") -> None:
+    """One kaggle.py line in the chat: chat syntax, the same indent for every /kaggle subcommand, styled `code`."""
+    console.print(ui.note_line(_in_chat(text), style=style))
+
+
 def show_banner():
     """Nothing up front: the header box after startup is the welcome screen (D-031 mock).
     The title line is shown only when the model picker has to ask."""
@@ -1432,7 +1443,7 @@ def _chat():
             except Exception as exc:  # noqa: BLE001 - reported before the next turn
                 health.s.state, health.s.stage = "none", ""
                 hint = " · `/kaggle check` walks you through it" if isinstance(exc, kaggle_mod.NoInternet) else ""
-                bsession.notes.append(f"Kaggle did not start: {exc}{hint}")
+                bsession.notes.append(_in_chat(f"Kaggle did not start: {exc}{hint}"))
 
         _threading.Thread(target=run, daemon=True, name="codemitra-kaggle-start").start()
         console.print(Text("  ☁ starting Kaggle in the background (4-8 min): keep working; the status line shows "
@@ -2398,22 +2409,20 @@ def _chat():
 
                 def _walk() -> bool:  # I-34: the setup checklist, the first open step guided
                     import webbrowser
-                    return kaggle_mod.guide(echo=lambda s: console.print(Text("  " + str(s), style="m.tool")),
+                    return kaggle_mod.guide(echo=_kaggle_echo,
                                             ask=lambda q: console.input(f"[m.accent]{q}[/m.accent]"),
                                             open_url=webbrowser.open)
                 try:
                     if sub == "start":
-                        console.print(Text("  starting a Kaggle GPU (4-8 min) · ctrl+c stops waiting, not the run",
-                                           style="m.dim"))
+                        console.print(ui.note_line("starting a Kaggle GPU (4-8 min) · ctrl+c: keep chatting here "
+                                                   "while it starts in the background", style="m.dim"))
                         try:
-                            kaggle_mod.start(model, 262_144,
-                                             echo=lambda s: console.print(Text(str(s), style="m.tool")))
+                            kaggle_mod.start(model, 262_144, echo=_kaggle_echo)
                         except kaggle_mod.NoInternet as exc:  # I-34: walk through the fix, then start again
-                            console.print(Text(f"  ✗ {exc}", style="m.err"))
+                            _kaggle_echo(f"✗ {exc}", style="m.err")
                             if not _walk():
                                 continue
-                            kaggle_mod.start(model, 262_144,
-                                             echo=lambda s: console.print(Text(str(s), style="m.tool")))
+                            kaggle_mod.start(model, 262_144, echo=_kaggle_echo)
                         health.check()
                         _want = backend_mod.route(session_mode, chat.role)
                         if _want == backend_mod.REMOTE:
@@ -2422,7 +2431,7 @@ def _chat():
                             console.print(Text(f"  ☁ Kaggle is ready; {backend_mod.why(_want, session_mode, chat.role)}"
                                                " until you leave it", style="m.tool"))
                     elif sub == "stop":
-                        kaggle_mod.stop(echo=lambda s: console.print(Text(str(s), style="m.tool")))
+                        kaggle_mod.stop(echo=_kaggle_echo)
                         health.check()
                         if bsession.kind == backend_mod.REMOTE:
                             _to_laptop("Kaggle stopped")  # back on this machine
@@ -2441,16 +2450,25 @@ def _chat():
                             _walk()
                     elif sub == "check":
                         _walk()
-                    else:
+                    elif sub == "status":
                         use = backend_mod.kaggle_use()
-                        console.print(Text(f"  setting: {use or 'not decided yet'} · "
-                                           f"{backend_mod.USE_TEXT.get(use, 'asked at the next start')} · "
-                                           "`/kaggle use now|when-needed|never`", style="m.tool"))
-                        kaggle_mod.status(echo=lambda s: console.print(Text("  " + str(s), style="m.tool")))
+                        _kaggle_echo(f"setting: {use or 'not decided yet'} · "
+                                     f"{backend_mod.USE_TEXT.get(use, 'asked at the next start')} · "
+                                     "`/kaggle use now|when-needed|never`")
+                        kaggle_mod.status(echo=_kaggle_echo)
+                    else:  # audit: `/kaggle strat` silently showed the status
+                        _kaggle_echo("`/kaggle status` · `/kaggle start` · `/kaggle stop` · "
+                                     "`/kaggle use now|when-needed|never` · `/kaggle setup` · `/kaggle check`", "m.info")
                 except kaggle_mod.KaggleError as exc:
-                    console.print(Text(f"  ✗ {exc}", style="m.err"))
+                    _kaggle_echo(f"✗ {exc}", style="m.err")
                 except KeyboardInterrupt:
-                    console.print(Text("  stopped waiting; the Kaggle run goes on: `/kaggle status`", style="m.info"))
+                    if sub == "start":  # E-236: nothing followed the run after ctrl+c; the background follower does
+                        _kaggle_echo("stopped waiting here: following the run in the background instead", "m.info")
+                        _start_kaggle_background()
+                    elif sub == "stop":
+                        _kaggle_echo("stopped waiting; the stop was asked for: `/kaggle status` shows the run", "m.info")
+                    else:
+                        _kaggle_echo("Interrupted.", "m.dim")
                 continue
 
             if cmd == "/free":  # make RAM room for the model: tick programs, CodeMitra closes them (I-21)
@@ -2715,6 +2733,8 @@ def _chat():
             if getattr(turn, "unverified", None):  # E-110: a claim no tool result of this turn backs
                 from app.core import grounding as grounding_mod
                 console.print(ui.tool_line("Unverified", ok=False, detail=grounding_mod.warning(turn.unverified)))
+            if getattr(turn, "recalled", ""):  # E-226: said from an earlier session's summary, not checked again now
+                console.print(Text("  ↺ " + turn.recalled, style="m.faint"))
 
             # ── Token bar ─────────────────────────────────────────────────────
             sess_in += turn_in; sess_out += turn_out

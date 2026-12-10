@@ -19,8 +19,6 @@ import re
 import secrets
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime, timezone
 from pathlib import Path
 from queue import Empty, Queue
@@ -92,17 +90,27 @@ def _unreachable(exc: BaseException) -> bool:
 def _timed(fn, *args, timeout: float = API_TIMEOUT_S, **kw):
     """Every Kaggle API call gets a timeout (CLAUDE.md non-negotiable), and no network is a KaggleError saying so:
     E-211 (live 2026-12-05) a start without Wi-Fi crashed CodeMitra in the optional Kaggle check."""
-    pool = ThreadPoolExecutor(max_workers=1)
-    try:
-        return pool.submit(fn, *args, **kw).result(timeout=timeout)
-    except FutureTimeout as exc:
-        raise KaggleError(f"Kaggle did not answer within {timeout:.0f} s; try again in a minute.") from exc
-    except Exception as exc:
-        if _unreachable(exc):
+    # E-237: a daemon thread, not a ThreadPoolExecutor: the pool's worker is joined at exit, so a hung call kept
+    # `codemitra kaggle …` open after it had printed the timeout
+    box: dict = {}
+
+    def run() -> None:
+        try:
+            box["value"] = fn(*args, **kw)
+        except BaseException as exc:  # noqa: BLE001 - handed to the caller below
+            box["error"] = exc
+
+    worker = threading.Thread(target=run, daemon=True, name="codemitra-kaggle-call")
+    worker.start()
+    worker.join(timeout)
+    if worker.is_alive():
+        raise KaggleError(f"Kaggle did not answer within {timeout:.0f} s; try again in a minute.")
+    exc = box.get("error")
+    if exc is not None:
+        if isinstance(exc, Exception) and _unreachable(exc):
             raise KaggleError(OFFLINE) from exc
-        raise
-    finally:
-        pool.shutdown(wait=False)
+        raise exc
+    return box.get("value")
 
 
 def client():
@@ -304,7 +312,11 @@ def username(api) -> str:
 
 def quota(api) -> dict:
     """Kaggle's own GPU numbers: {"used_h", "total_h", "left_h", "refresh"} (refresh = UTC datetime or None)."""
-    from kagglesdk.kernels.types.kernels_api_service import ApiGetAcceleratorQuotaStatisticsRequest
+    try:
+        from kagglesdk.kernels.types.kernels_api_service import ApiGetAcceleratorQuotaStatisticsRequest
+    except ImportError as exc:  # audit: status/check showed an ImportError traceback; client() says it plainly
+        raise KaggleError(f"The `kaggle` package cannot load ({exc}). With CodeMitra closed, reinstall CodeMitra.") \
+            from exc
 
     def ask():
         with api.build_kaggle_client() as k:
@@ -401,10 +413,13 @@ def start(model: str, ctx: int = 262_144, *, idle_min: int = 30, max_hours: floa
         elif status in ("QUEUED", "RUNNING"):
             r = remote.active()
             if _connected(r, state):
-                echo("☁ already running: CodeMitra uses it (`codemitra kaggle stop` ends it).")
+                echo("  ☁ already running: CodeMitra uses it (`codemitra kaggle stop` ends it).")
                 return r
-            echo(f"⏳ a run is already {status.lower()}: following it")
-            return _follow(api, ref, state, ctx, wait_min, echo, sleep)
+            echo(f"  ⏳ a run is already {status.lower()}: following it")
+            waited = (time.time() - float(state["pushed"])) / 60 if state.get("pushed") else 0.0
+            # audit: following again restarted the 2-hour queue window; only what is left of it now
+            return _follow(api, ref, state, ctx, wait_min, echo, sleep,
+                           queue_min=max(5.0, QUEUE_MAX_MIN - waited) if status == "QUEUED" else QUEUE_MAX_MIN)
     q = quota(api)
     echo("  " + quota_line(q))
     if q["total_h"] and q["left_h"] < 0.25:
@@ -424,7 +439,9 @@ def start(model: str, ctx: int = 262_144, *, idle_min: int = 30, max_hours: floa
     err = str(getattr(resp, "error", "") or "")
     if err:
         raise KaggleError(f"Kaggle refused the notebook: {err}")
+    old = load_state()  # E-238: a new push replaced the state and forgot that a run once reached ready
     state = {"ref": ref, "token": token, "model": model, "ctx": ctx, "pushed": time.time(),
+             "first_ready": old.get("first_ready") or (old.get("started") if old.get("ref") == ref else None),
              "url": str(getattr(resp, "url", "") or f"https://www.kaggle.com/code/{ref}"), "idle_min": idle_min}
     save_state(state)
     if granted(api, ref).get("enable_internet") is False:  # E-137: Kaggle saved it without internet: say so now
@@ -612,7 +629,9 @@ def stop(*, echo=print, api=None, sleep=time.sleep, wait_s: float = 90) -> None:
                  f"{state.get('idle_min', 30)} min unused")
     if remote.active() and remote.active().get("name") == "kaggle":
         remote.clear()
-    echo("  ✓ CodeMitra is back on this machine's Ollama")
+        echo("  ✓ CodeMitra is back on this machine's Ollama")
+    else:  # audit: it said "back on this machine" also when it had never left
+        echo("  CodeMitra uses this machine's Ollama")
     if asked:
         echo("  asked the Kaggle notebook to stop …")
     try:
@@ -855,8 +874,9 @@ def checklist(api=None, *, probe: bool = False, echo=print, sleep=time.sleep, ap
     else:
         phone.update(detail="not checked yet: `codemitra kaggle check` (about 1 min, no GPU hours)")
     state = load_state()
-    if state.get("ref") == f"{user}/{SLUG}" and state.get("started"):
-        when = datetime.fromtimestamp(state["started"]).strftime("%d %b %H:%M")
+    ready_at = state.get("started") or state.get("first_ready")  # E-238
+    if state.get("ref") == f"{user}/{SLUG}" and ready_at:
+        when = datetime.fromtimestamp(ready_at).strftime("%d %b %H:%M")
         s["run"].update(ok=True, detail=f"reached ready ({when})")
     else:
         s["run"].update(detail="not yet: `codemitra kaggle start` (4-8 min)")
