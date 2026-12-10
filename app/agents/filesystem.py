@@ -191,18 +191,20 @@ def git_diff(cwd: str = ".", staged: bool = False) -> str:
 
 def _restore_file(path: pathlib.Path, snapshot: dict | str | None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    from app.core.tools import write_exact
     if isinstance(snapshot, str) or snapshot is None:
-        path.write_text(snapshot or "", encoding="utf-8")
+        write_exact(path, snapshot or "")  # E-254: no CRLF added on Windows
         return
     if snapshot.get("kind") == "base64":
         path.write_bytes(base64.b64decode(snapshot.get("content", "")))
         return
-    path.write_text(snapshot.get("content", ""), encoding="utf-8")
+    write_exact(path, snapshot.get("content", ""))
 
 
 def undo_last_change_set(workspace: str) -> str:
     """Undo the last persisted create/move/delete file change set for this workspace."""
     from app.core import shell_backup
+    from app.core.tools import write_exact
     change_set = memory.load_last_change_set(workspace)
     if not change_set:
         return "No undoable change set is available yet."
@@ -232,7 +234,7 @@ def undo_last_change_set(workspace: str) -> str:
                     pass
                 elif entry.get("existed"):
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_text(entry.get("before") or "", encoding="utf-8")
+                    write_exact(target, entry.get("before") or "")
                 elif target.exists():
                     target.unlink()
             elif kind == "delete_file":

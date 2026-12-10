@@ -152,3 +152,21 @@ def test_recalled_text_reads_the_injected_thread_summary():
     assert "53 tests pass" in C.recalled_text(msgs)
     assert C.recalled_text([SystemMessage(content="You are CodeMitra.")]) == ""
 
+
+
+# ── E-254: /undo kept an LF file LF (write_text added CRLF on Windows) ─────────────────────────────────────────────
+
+def test_undo_keeps_the_line_endings(tmp_path):
+    from app import memory
+    from app.agents import filesystem
+    lf, crlf = tmp_path / "lf.py", tmp_path / "crlf.py"
+    lf.write_bytes(b"a = 1\nb = 2\n")
+    crlf.write_bytes(b"a = 1\r\nb = 2\r\n")
+    ws = T.Workspace(tmp_path)
+    ws.journal = []
+    T._commit(ws, lf, "changed\n")
+    T._commit(ws, crlf, "changed\n")
+    memory.record_last_change_set(str(tmp_path), {"entries": list(ws.journal)})
+    filesystem.undo_last_change_set(str(tmp_path))
+    assert lf.read_bytes() == b"a = 1\nb = 2\n"
+    assert crlf.read_bytes() == b"a = 1\r\nb = 2\r\n"

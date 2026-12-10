@@ -153,10 +153,22 @@ class Workspace:
             raise ToolError(f"'{rel}' looks like a secret file; CodeMitra does not write those.")
 
 
+def read_exact(path: Path) -> str:
+    """A text file as it is on disk, line endings included (E-254: read_text turns CRLF into LF)."""
+    with open(path, encoding="utf-8", errors="replace", newline="") as f:
+        return f.read()
+
+
+def write_exact(path: Path, text: str) -> None:
+    """Write `text` with no line-ending translation (E-254: on Windows write_text turned an LF file into CRLF)."""
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+
+
 def _commit(ws: Workspace, full: Path, new_text: str) -> None:
     """Write a file after the approval hook, recording an undo entry."""
     rel = ws.rel(full)
-    old = full.read_text(encoding="utf-8", errors="replace") if full.exists() else None
+    old = read_exact(full) if full.exists() else None  # E-254: the line endings as they are, for /undo
     if callable(ws.before_write):
         ws.before_write(rel, old, new_text)
     full.parent.mkdir(parents=True, exist_ok=True)
@@ -745,7 +757,7 @@ def rollback(entries: list[dict]) -> int:
             if shell_backup.restore(e):  # D-104 B4: a command's change: the exact old bytes
                 pass
             elif e.get("existed"):
-                p.write_text(e.get("before") or "", encoding="utf-8")
+                write_exact(p, e.get("before") or "")
             elif p.exists():
                 p.unlink()
             n += 1
