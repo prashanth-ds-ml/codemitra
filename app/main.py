@@ -19,12 +19,11 @@ from rich.text import Text
 
 from app.llm import get_local_llm, probe_ollama, thinking_setting
 from app.agents import filesystem
-from app.agents import reviewer as reviewer_agent
 from app.agents import session as session_agent
 from app.agents import shell as shell_agent
 from app.agents import web as web_agent
 from app import ui
-from app import config, logs as app_logs, memory, skills as skills_registry, mcp as mcp_registry, policy as policy_module, workflows
+from app import config, logs as app_logs, memory, skills as skills_registry, mcp as mcp_registry, policy as policy_module
 
 cli = typer.Typer(invoke_without_command=True, add_completion=False)
 
@@ -177,7 +176,7 @@ def _run_init() -> None:
     # Always scaffold the Obsidian memory vault (skips existing files)
     vault_files = memory.init_memory(str(cwd))
     if vault_files:
-        console.print(f"\n[m.ok]✓ Memory vault:[/m.ok] .codemitra/")
+        console.print("\n[m.ok]✓ Memory vault:[/m.ok] .codemitra/")
         for f in vault_files:
             console.print(f"    [m.info]{f}[/m.info]")
     else:
@@ -870,7 +869,7 @@ def _follow_night() -> None:
 
 def _apply_session_mode(cfg: dict, session_mode: str) -> None:
     normalized = _normalize_session_mode(session_mode)
-    read_only_tools = {"read_file", "list_directory", "git_status", "git_diff"}
+    read_only_tools = {"git_status", "git_diff"}
     disabled_tools = {str(name) for name in (cfg.get("disabled_tools") or [])}
     disabled_commands = {str(name).lower() for name in (cfg.get("disabled_commands") or [])}
     allowed_roots = list(cfg.get("allowed_roots") or [])
@@ -891,7 +890,7 @@ def _apply_session_mode(cfg: dict, session_mode: str) -> None:
         shell_confirm = None
     else:
         allowed_tools = set(filesystem._DEFAULT_TOOLS) - disabled_tools
-        confirm_tool = _confirm_tool
+        confirm_tool = None  # audit: the filesystem write tools were test-only and are gone
         require_diff = cfg.get("require_diff_approval", True)
         shell_confirm = _confirm_shell
     allowed_commands = {
@@ -3034,8 +3033,8 @@ from app.commands.status_model import (  # noqa: E402,F401
     _fit_context, _handle_model_command, _pick_model, _print_memory_fit, _resolve_codegen_model, _startup_model,
 )
 from app.commands.approvals import (  # noqa: E402,F401
-    _amend_command, _build_diff_preview, _build_edit_scope_note, _build_fix_usage, _build_move_preview,
-    _choose_approval_option, _confirm_shell, _confirm_tool, _extract_command, _extract_fix_command,
+    _amend_command, _build_fix_usage,
+    _choose_approval_option, _confirm_shell, _extract_command, _extract_fix_command,
     _print_approval_result, _shell_command_name,
 )
 

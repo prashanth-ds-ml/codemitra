@@ -17,7 +17,6 @@ from app.main import (
     _cmd_review,
     _clear_terminal,
     _confirm_shell,
-    _confirm_tool,
     _build_model_inventory_reply,
     _build_permissions_reply,
     _build_project_instructions_prompt,
@@ -25,8 +24,6 @@ from app.main import (
     _build_skills_reply,
     _build_change_set_review_input,
     _build_change_set_diff_reply,
-    _build_move_preview,
-    _build_diff_preview,
     _collect_review_risk_signals,
     _build_diff_reply,
     _build_fix_usage,
@@ -115,7 +112,6 @@ class TestExtractCommand:
 # ── _SLASH_COMMANDS ───────────────────────────────────────────────────────────
 
 
-
 # ── `/` and `@` completion (D-035) ──────────────────────────────────────────
 
 def _completions(completer, text):
@@ -173,8 +169,6 @@ class TestCloudRoutingConfig:
 
     def test_codegen_model_prefers_configured_value(self):
         assert _resolve_codegen_model({"codegen_model": "gpt-oss:120b"}) == "gpt-oss:120b"
-
-
 
 
     def test_load_config_resolves_allowed_roots(self, tmp_path):
@@ -305,10 +299,6 @@ class TestCloudRoutingConfig:
         assert "Usage: `/skills`" in reply and "`/skills add" in reply
 
 
-
-
-
-
 class TestTerminalSurfaceHelpers:
     def test_context_reply_reports_usage(self):
         reply = _build_context_reply(total_tokens=60000, auto_compact_threshold=120000, num_ctx=131072)
@@ -346,8 +336,6 @@ class TestTerminalHelpers:
         assert calls == ["clear"]
 
 
-
-
 class TestSessionModes:
     def test_normalize_session_mode_falls_back_to_approve(self):
         assert _normalize_session_mode("weird") == "approve"
@@ -360,20 +348,6 @@ class TestSessionModes:
     def test_build_reasoning_reply_mentions_setting(self):
         reply = _build_reasoning_reply(False)
         assert "hidden" in reply
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 class TestProjectDetection:
@@ -629,14 +603,12 @@ class TestOperatorReplies:
         assert "Resources:" in reply
 
     def test_build_git_summary_reports_not_repo(self, monkeypatch, tmp_path):
-        from app import main as main_mod
 
         monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: False)
 
         assert _build_git_summary(str(tmp_path)) == "Not a git repository"
 
     def test_build_git_summary_reports_branch_upstream_and_counts(self, monkeypatch, tmp_path):
-        from app import main as main_mod
 
         def fake_output(workspace, args):
             joined = " ".join(args)
@@ -660,7 +632,6 @@ class TestOperatorReplies:
         assert "1 untracked" in summary
 
     def test_build_commit_readiness_reports_clean_tree(self, monkeypatch, tmp_path):
-        from app import main as main_mod
 
         monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: True)
         monkeypatch.setattr("app.commands.git_cmds._git_output", lambda workspace, args: "")
@@ -668,7 +639,6 @@ class TestOperatorReplies:
         assert _build_commit_readiness(str(tmp_path)) == "Clean working tree; nothing to commit"
 
     def test_build_commit_readiness_reports_no_staged_changes(self, monkeypatch, tmp_path):
-        from app import main as main_mod
 
         monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: True)
         monkeypatch.setattr("app.commands.git_cmds._git_output", lambda workspace, args: " M app.py\n?? notes.md")
@@ -676,7 +646,6 @@ class TestOperatorReplies:
         assert _build_commit_readiness(str(tmp_path)) == "Not ready: no staged changes (2 unstaged/untracked)"
 
     def test_build_commit_readiness_reports_ready_staged_changes(self, monkeypatch, tmp_path):
-        from app import main as main_mod
 
         monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: True)
         monkeypatch.setattr("app.commands.git_cmds._git_output", lambda workspace, args: "M  app.py\nA  tests/test_app.py")
@@ -684,7 +653,6 @@ class TestOperatorReplies:
         assert _build_commit_readiness(str(tmp_path)) == "Ready: 2 staged changes"
 
     def test_build_commit_readiness_reports_partial_commit(self, monkeypatch, tmp_path):
-        from app import main as main_mod
 
         monkeypatch.setattr("app.commands.git_cmds._is_git_repo", lambda workspace: True)
         monkeypatch.setattr("app.commands.git_cmds._git_output", lambda workspace, args: "M  app.py\n M app.py\n?? notes.md")
@@ -842,24 +810,8 @@ class TestOperatorReplies:
         reply = _build_fix_usage("pytest -q")
         assert "/fix pytest -q" in reply
 
-    def test_build_move_preview_mentions_scope(self, tmp_path):
-        src = tmp_path / "snake-agent"
-        src.mkdir()
-        preview = _build_move_preview(str(src), str(tmp_path / "snake-game"))
-        assert "Source type: folder" in preview
-        assert "Imports and package names stay unchanged" in preview
-
-    def test_build_move_preview_reports_missing_source(self, tmp_path):
-        preview = _build_move_preview(str(tmp_path / "missing"), str(tmp_path / "snake-game"))
-        assert "Source path: not found" in preview
-
-
-
-
-
 class TestApprovalMenus:
     def test_confirm_shell_can_trust_command_in_directory(self, monkeypatch, tmp_path):
-        from app import main as main_mod
         from app.agents import shell as shell_agent
 
         shell_agent.configure(workspace=str(tmp_path), stream_to_console=False, confirm_fn=None)
@@ -869,7 +821,6 @@ class TestApprovalMenus:
         assert memory.is_shell_command_trusted(str(tmp_path), str(tmp_path), "pytest") is True
 
     def test_confirm_shell_skips_menu_for_trusted_command(self, monkeypatch, tmp_path):
-        from app import main as main_mod
         from app.agents import shell as shell_agent
 
         shell_agent.configure(workspace=str(tmp_path), stream_to_console=False, confirm_fn=None)
@@ -880,64 +831,8 @@ class TestApprovalMenus:
 
         assert _confirm_shell("pytest -q", str(tmp_path)) == "pytest -q"
 
-    def test_confirm_tool_uses_chooser_result(self, monkeypatch, tmp_path):
-        from app import main as main_mod
-
-        target = tmp_path / "app.py"
-        target.write_text("print('old')\n", encoding="utf-8")
-        monkeypatch.setattr("app.commands.approvals._choose_approval_option", lambda *args, **kwargs: "approve")
-
-        assert _confirm_tool("create_file", {"path": str(target), "content": "print('new')\n"}) is True
-
-    def test_confirm_tool_edit_file_shows_diff_preview(self, monkeypatch, tmp_path):
-        from app import main as main_mod
-
-        target = tmp_path / "app.py"
-        target.write_text("print('old')\n", encoding="utf-8")
-        captured = {}
-
-        def fake_choose(title, prompt, options, fallback_default=None):
-            captured["title"] = title
-            captured["prompt"] = prompt
-            return "deny"
-
-        monkeypatch.setattr("app.commands.approvals._choose_approval_option", fake_choose)
-        monkeypatch.setattr("app.commands.approvals._print_approval_result", lambda *args, **kwargs: None)
-
-        assert _confirm_tool("edit_file", {"path": str(target), "content": "print('new')\n"}) is False
-        assert captured["title"] == "File diff preview"
-        assert "--- current\\app.py" in captured["prompt"]
-        assert "+++ new\\app.py" in captured["prompt"]
-        assert "Change scope: +1 / -1 lines." in captured["prompt"]
-
-
-class TestDiffPreview:
-    def test_build_diff_preview_shows_before_and_after_lines(self, tmp_path):
-        target = tmp_path / "app.py"
-        target.write_text("print('old')\n", encoding="utf-8")
-
-        preview = _build_diff_preview(str(target), "print('new')\n")
-
-        assert "--- current\\app.py" in preview
-        assert "+++ new\\app.py" in preview
-        assert "-print('old')" in preview
-        assert "+print('new')" in preview
-
-    def test_build_diff_preview_truncates_long_output(self, tmp_path):
-        target = tmp_path / "big.py"
-        target.write_text("\n".join(f"old_{i}" for i in range(80)), encoding="utf-8")
-
-        preview = _build_diff_preview(
-            str(target),
-            "\n".join(f"new_{i}" for i in range(80)),
-            max_lines=12,
-        )
-
-        assert "more lines omitted" in preview
-
 
 # ── Questions never start a plan or a build (E-019) ──────────────────────────
-
 
 
 class TestWorkspaceNameIsNotNested:
@@ -981,12 +876,7 @@ def test_no_text_mentions_removed_commands():
     assert hits == []
 
 
-
-
 # ── The leading verb decides the route (E-022) ───────────────────────────────
-
-
-
 
 
 def test_mode_names_match_shift_tab():
