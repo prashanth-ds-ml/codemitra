@@ -120,7 +120,10 @@ def test_a_fix_that_still_fails_but_says_fixed_is_flagged(tmp_path):
             AIMessage(content="", tool_calls=[tc("edit_file", 3, path="calc.py", old="a - b", new="a * b")]),
             AIMessage(content="Fixed: add works now."))
     res = _session(tmp_path, m).phased(_msgs("fix add in calc.py"))
-    assert res.unverified and "Fixed" in res.unverified[0]
+    # audit 2026-12-10 (one rule set): the finish gate now sees the false "Fixed" too and sends the model back once;
+    # the answer after that ("All done.", the fake's default) is still unbacked by a passing run, so it is flagged
+    assert any("last test run failed" in str(x.content) for x in m.seen[-1] if isinstance(x, HumanMessage))
+    assert res.unverified
 
 
 # ── D-078 #4: no accidental whole-file overwrite ───────────────────────────────────────────────────────────────

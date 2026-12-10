@@ -22,10 +22,16 @@ _TOKEN_PATTERNS = [
     ),
     re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{16,}"),
     re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_\-]{16,}"),
-    re.compile(r"\bgh[pos]_[A-Za-z0-9]{20,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    # audit #9: these were only in share.py; now one list (share.py imports it)
+    re.compile(r"\bKGAT_[A-Za-z0-9]{10,}"),
+    re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"\bhf_[A-Za-z0-9]{20,}"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"),
 ]
+TOKEN_PATTERNS = _TOKEN_PATTERNS  # the known key formats, also for share.py
 
 # "Bearer <token>": keep the word so the reader still sees what was there.
 _BEARER = re.compile(r"\b(Bearer\s+)[A-Za-z0-9._~+/\-]+=*", re.IGNORECASE)
@@ -152,9 +158,19 @@ def is_secret_env(name: str) -> bool:
     return up.startswith(_SECRET_ENV_PREFIXES) or any(w in low for w in _SECRET_ENV_WORDS)
 
 
+def _url_has_path(value: str) -> bool:
+    """`https://x.trycloudflare.com/<token>` has a path; `http://127.0.0.1:11434` and `localhost:11434/` do not."""
+    from urllib.parse import urlsplit
+    v = str(value or "").strip()
+    return bool(urlsplit(v if "://" in v else "http://" + v).path.strip("/"))
+
+
 def child_env(base: dict | None = None, **extra: str) -> dict:
     """The environment for a process that runs code the model wrote: `base` (default os.environ) without secrets."""
     import os
     env = {k: v for k, v in (os.environ if base is None else base).items() if not is_secret_env(k)}
+    host = next((k for k in env if k.upper() == "OLLAMA_HOST"), None)
+    if host and _url_has_path(env[host]):  # audit #8: a Kaggle URL carries its token as the path
+        del env[host]
     env.update(extra)
     return env

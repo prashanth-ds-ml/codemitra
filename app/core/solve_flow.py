@@ -314,7 +314,8 @@ class FlowRun:
         self.ws.changed.add(self.ws.rel(full))
         self.ws.seen[self.ws.rel(full)] = full.stat().st_mtime
         if self.ws.journal is not None:
-            self.ws.journal.append({"path": str(full), "before": old})
+            self.ws.journal.append({"kind": "create_file", "path": str(full), "existed": old is not None,
+                                    "before": old, "after": content})  # audit #2: /undo skips entries with no kind
         self.rec.write("write", path=rel, chars=len(content), by="flow")
         self.emit(L.Event("tool", {"name": "write_file", "args": {"path": rel}}))
 

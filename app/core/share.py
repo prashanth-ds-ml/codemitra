@@ -24,6 +24,7 @@ import time
 from pathlib import Path
 
 from app.core import harness as H
+from app.core.scrub import TOKEN_PATTERNS
 
 DEFAULT_REPO = "prashanth-ds-ml/codemitra-logs"
 AT_EXIT = ("ask", "always", "never")
@@ -34,10 +35,7 @@ GIT_TIMEOUT_S = 120
 
 # ── scrubbing ────────────────────────────────────────────────────────────────────────────────────────────────────
 _SECRETS = [
-    re.compile(r"\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b"), re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
-    re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"), re.compile(r"\bAKIA[0-9A-Z]{16}\b"), re.compile(r"\bKGAT_[A-Za-z0-9]{10,}\b"),
-    re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"), re.compile(r"\bhf_[A-Za-z0-9]{20,}\b"),
-    re.compile(r"\bAIza[0-9A-Za-z_-]{30,}\b"),
+    *TOKEN_PATTERNS,  # audit #9: the known key formats, one list (app/core/scrub.py)
     re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]{16,}"),
     re.compile(r"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)\b\s*[:=]\s*\S+"),
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"),
