@@ -74,7 +74,7 @@ class TestFriendlyError:
 
     def test_context_length(self):
         msg = _friendly_error(Exception("context length exceeded 32768 tokens"))
-        assert "/reset" in msg
+        assert "/clear" in msg and "/compact" in msg
 
     def test_memory_pressure_hint(self):
         msg = _friendly_error(Exception("model requires more system memory (10.2 GiB) than is available (6.3 GiB)"))
@@ -448,7 +448,7 @@ class TestOperatorReplies:
         assert "CPU-only" in reply
         assert "gpt-oss:20b" in reply
         assert "Live GPU usage" in reply
-        assert "Use `/resources`" in reply
+        assert "`/free`" in reply
 
     def test_handle_model_command_lists_models(self, monkeypatch):
         from app import config
@@ -512,7 +512,7 @@ class TestOperatorReplies:
         assert "5.0 GB free" in reply
         assert "ollama.exe" in reply
         assert "python.exe" in reply
-        assert "/make-space" in reply
+        assert "`/free`" in reply
 
 
     def test_handle_model_command_removes_model(self, monkeypatch):

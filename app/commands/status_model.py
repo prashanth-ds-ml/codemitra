@@ -140,7 +140,7 @@ def _build_status_reply(
 def _build_logs_reply(workspace: str, target: str = "summary") -> str:
     vault = pathlib.Path(workspace) / ".codemitra"
     if not vault.exists():
-        return "No `.codemitra/` workspace logs exist yet. Run `agent init` or start a session first."
+        return "No `.codemitra/` workspace logs exist yet. Run `/init` or start a session first."
 
     target_name = (target or "summary").strip().lower()
     files = {
@@ -170,7 +170,7 @@ def _build_logs_reply(workspace: str, target: str = "summary") -> str:
         state = "present" if path.exists() else "missing"
         lines.append(f"- **{key}:** `{filename}` · {state}")
     lines.append("")
-    lines.append("Use `codemitra logs <history|session|trace|decisions|errors|tasks|plan>` for one artifact.")
+    lines.append("Use `/logs <history|session|trace|decisions|errors|tasks|plan>` for one artifact.")
     return "\n".join(lines)
 
 
@@ -252,7 +252,7 @@ def _build_model_inventory_reply(
             lines.append("")
 
     lines.append("Use `/model remove <name>` to delete a local model and free space.")
-    lines.append("Use `/resources` for live CPU/RAM/GPU usage, or `/make-space` to stop reclaimable local AI and GPU processes.")
+    lines.append("Use `/free` to close programs and make RAM room for the model.")
     lines.append("Override GPU layer count with `gpu_layers` in `codemitra.toml` (`0` = CPU, `-1` = full GPU, `auto` = let Ollama decide).")
     return "\n".join(lines)
 
@@ -300,7 +300,7 @@ def _build_resources_reply() -> str:
         lines.append("No user-owned GPU processes detected in `nvidia-smi` beyond this session.")
         lines.append("")
     if reclaimable:
-        lines.append("Use `/make-space` to stop these reclaimable processes and free CPU/GPU memory.")
+        lines.append("Use `/free` to close these and free memory.")
     else:
         lines.append("No reclaimable local AI or user-owned GPU processes detected right now.")
     return "\n".join(lines)
@@ -366,7 +366,7 @@ def _cmd_free(model: str, num_ctx: int, base_url: str, *, fit_mod=None, tick=Non
     style = {"ok": "m.ok", "tight": "m.info", "no": "m.err"}.get(before.verdict, "m.faint")
     M.console.print(M.Text(f"  {model} · {num_ctx // 1024}K · " + fit_mod.summary(before), style=style))
     if before.verdict == "remote":
-        M.console.print(M.Text("    nothing to free here: `codemitra remote off` goes back to this machine", style="m.faint"))
+        M.console.print(M.Text("    nothing to free here: `/kaggle stop` goes back to this machine", style="m.faint"))
         return
     programs, pre = fit_mod.free_choices(before, fit_mod.live_programs())
     unload = [m.split(" (")[0] for m in before.unload]

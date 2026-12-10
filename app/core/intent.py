@@ -150,6 +150,22 @@ def terminal_command(text: str) -> str:
     return t if m else ""
 
 
+_BARE_KAGGLE = re.compile(r"^/?kaggle(?:\s+(?:status|start|stop|setup|check|use\s+(?:now|when-needed|never)))?$", re.I)
+
+
+def chat_command(text: str, commands) -> str:
+    """Audit 2026-12-10: the chat's own command typed as text: "codemitra kaggle status" (the terminal form) or a bare
+    "kaggle status" went to the model as a question. Returns the `/…` form to put in the input box, or ''.
+    `commands`: the chat's command words ("/kaggle", "/status", ...). Nothing runs: the user presses Enter."""
+    t = " ".join((text or "").strip().strip("`").split())
+    m = re.match(r"^\$?\s*(?:code)?mitra\s+(\S.*)$", t, re.I)
+    if m:
+        rest = m.group(1)
+        word = "/" + rest.split()[0].lower()
+        return "/" + rest if word in commands and len(rest.split()) <= 4 else ""
+    return "/" + t.lstrip("/").lower() if _BARE_KAGGLE.match(t) else ""
+
+
 _GIT_FILLER = (r"it|this|that|them|everything|all|my|our|the|latest|code|changes|commits|work|now|to|from|into|"
                r"github|git ?hub|origin|remote|repo|repository|main|master|branch|please|up|down|again|new|recent")
 _GIT_ASK = re.compile(r"^(?:please\s+|pls\s+|can you\s+|could you\s+|now\s+|ok\s+|okay\s+|lets?\s+|let'?s\s+)*(?:git\s+)?"

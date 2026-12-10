@@ -290,7 +290,7 @@ _ERROR_HINTS: list[tuple[str, str]] = [
     ("ollama",                    "Cannot reach Ollama. Is it running? Try: ollama serve"),
     ("validation error",          "The model returned malformed tool arguments. Try rephrasing your request."),
     ("list_type",                 "Package list was not recognised. Try: install pygame numpy"),
-    ("context length",            "The conversation is too long. Use /reset to start a fresh session."),
+    ("context length",            "The conversation is too long. `/compact` shortens it, `/clear` starts fresh."),
     ("requires more system memory", "The selected model is too large for the free RAM. Close other programs, or switch now with `/model use qwen3.5:4b` or `/context 128k`."),
     ("rate_limit",                "Request rate-limited. Wait a moment and try again."),
 ]
@@ -2641,6 +2641,11 @@ def _chat():
                 _say(f"Unknown command `{unknown}`. Type `/help` for the list.")
                 continue
 
+            _slash = intent_mod.chat_command(user_input, {w for c in _COMMAND_HELP for w in re.findall(r"/[\w-]+", c[0])})
+            if _slash:  # audit: "codemitra kaggle status" / "kaggle status" typed in the chat: the chat's own command
+                typed_ahead = _slash
+                _say(f"In the chat that is `{_slash}`: it is in the input box, press Enter.")
+                continue
             _cli = intent_mod.terminal_command(user_input)
             if _cli:  # live 2026-11-11: "codemitra score" typed in the chat was explained as a question about the project
                 chat.note_request(user_input, "terminal_command", "cli_hint", "answered")

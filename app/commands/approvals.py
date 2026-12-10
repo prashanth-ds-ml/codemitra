@@ -101,7 +101,7 @@ def _confirm_shell(command: str, cwd: str) -> str | None:
         [
             ("approve", "Yes"),
             ("trust", f"Yes, and don't ask again for `{command_name}` in this directory"),
-            ("amend", "Tab to amend — edit the command before running"),
+            ("amend", "Edit the command before running"),
             ("deny", "No, and cancel this command"),
         ],
         fallback_default="approve",

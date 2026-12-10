@@ -103,3 +103,28 @@ def test_clear_says_what_it_did(harness, capsys):  # noqa: F811
     Inputs.script = ["/clear", "exit"]
     main._chat()
     assert "Conversation cleared" in capsys.readouterr().out
+
+
+def test_chat_commands_typed_as_text_are_put_in_the_input_box():
+    from app.core import intent
+    cmds = {"/kaggle", "/status", "/help"}
+    assert intent.chat_command("codemitra kaggle status", cmds) == "/kaggle status"
+    assert intent.chat_command("kaggle status", cmds) == "/kaggle status"
+    assert intent.chat_command("Kaggle", cmds) == "/kaggle"
+    assert intent.chat_command("codemitra score --remote", cmds) == ""  # a terminal-only command
+    assert intent.chat_command("kaggle is slow today, why?", cmds) == ""
+    assert intent.chat_command("help me fix the kaggle bug", cmds) == ""
+
+
+def test_kaggle_status_typed_without_slash_is_prefilled(harness, capsys):  # noqa: F811
+    Inputs.script = ["kaggle status", "exit"]
+    main._chat()
+    assert "In the chat that is /kaggle status" in " ".join(capsys.readouterr().out.replace("`", "").split())
+
+
+def test_no_dead_command_in_replies():
+    import pathlib
+    for f in ("app/commands/status_model.py", "app/commands/approvals.py", "app/main.py"):
+        text = pathlib.Path(f).read_text(encoding="utf-8")
+        for dead in ("/resources", "/make-space", "agent init", "Use /reset", "Tab to amend"):
+            assert dead not in text, (f, dead)
