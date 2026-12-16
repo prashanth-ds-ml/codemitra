@@ -18,8 +18,9 @@ the top of the archived audit.
 **2026-12-16: D-109 code items C1-C6 built (committed; not shipped):** path rules
 (`/rules`), debug journal, three-angle `/review`, fail-first for the chat's new tests, the "blocked" rule with `source`
 on record rows, specbench milestones with criteria and process. 26 new tests (23 fail on the old code; 3 cover the new G2 loop). CI for the
-pushed 5e5e44b is green (Linux, Windows, secrets). **Next:** G1 (3-trial specbench run, request re-read off vs on)
-and G2 (Harness² tuning run in WSL): GPU hours, asked before they start.
+pushed 5e5e44b is green (Linux, Windows, secrets). **Running:** G1 on Kaggle (bench home `C:/Users/prash/codemitra-bench/g1home`, log `logs/g1.log`; arm A self-checks off, then
+arm B on; ~10 h). G2 (`bench/h2lite.py`, the lite loop you chose) runs on the laptop after G1: run together, free RAM fell to 1.7 GB.
+While G1 runs, do not `/kaggle start` in your daily CodeMitra: it would replace the bench's notebook.
 
 ## Open
 - E-226 part 2: a recalled claim is now "recalled" (shown faint, not false); watch live use.
