@@ -10,7 +10,7 @@ import traceback
 from datetime import datetime
 
 import typer
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from rich.console import Console
 from app.ui.theme import md as Markdown  # D-076: theme styles + Phosphor code
@@ -731,6 +731,14 @@ def _summarize_plan_progress(workspace: str) -> str:
     if total == 0:
         return "Plan loaded"
     return f"{done}/{total} done"
+
+
+def _yes_to_offer(user_input: str, messages: list) -> bool:
+    """E-272: CodeMitra's last answer ended by offering to do something and this message is a plain yes to it."""
+    from app.core import chat as _chat_mod
+    answer = next((str(m.content or "") for m in reversed(messages) if isinstance(m, AIMessage)
+                   and not getattr(m, "tool_calls", None) and str(m.content or "").strip()), "")
+    return bool(answer) and _chat_mod.is_go_ahead(user_input) and _chat_mod.offered_phase(answer) is not None
 
 
 def _format_session_usage(total_tokens: int, auto_compact_threshold: int) -> str:
@@ -1572,6 +1580,7 @@ def _chat():
 
     chat.thinking = _chat_think if isinstance(_chat_think, bool) else None
     last_kind = ""      # the last request's kind: "make it shorter" after a mail is writing (D-068)
+    last_idea = False   # E-272: the last request was a build idea talked through, not an instruction
     last_answer = ""    # for /copy
     _think_cache: dict = {}
 
@@ -2048,6 +2057,7 @@ def _chat():
                 user_input = _git_cmd
             cmd = user_input.strip().lower()
             force_kind = ""  # D-065 P3: /plan <task> plans first, /do <task> skips planning
+            idea_yes = False  # E-272: set below when this message says yes to building a talked-through idea
             if cmd.startswith("/plan ") and not cmd.startswith(("/plan template", "/plan check", "/plan help")):
                 force_kind, user_input = "big", user_input.strip()[len("/plan "):].strip()
                 cmd = user_input.lower()
@@ -2646,6 +2656,10 @@ def _chat():
             request_kind = force_kind or intent_mod.classify(user_input, previous=last_kind, project_words=project_words)
             # "ok lets build it" after a discussion; an explicit `/plan <task>` is its own task
             talked_first = not force_kind and last_kind in ("general", "question")
+            idea_yes = not force_kind and last_idea and _yes_to_offer(user_input, messages)
+            if idea_yes:
+                request_kind = "big"  # E-272: yes to "want me to build this?" after an idea: plan it, with the talk
+            last_idea = not force_kind and intent_mod.is_idea(user_input, request_kind)
             last_kind = request_kind
             if request_kind == "resume":  # from CodeMitra's records: instant, no model call, no searching
                 _brief = resume_mod.brief(pathlib.Path(cfg["workspace"]))
@@ -2680,7 +2694,7 @@ def _chat():
                 architecture == "phased" and chat.role == "chat" and not force_kind):
             _maybe_offer_kaggle()  # phased chat: only after a turn that worked (below), never for talk (D-074)
 
-        if request_kind == "big" and (force_kind or not one_codemitra):  # D-065 P4/P5: plan first (one CodeMitra: /plan)
+        if request_kind == "big" and (force_kind or not one_codemitra or idea_yes):  # D-065 P4/P5: plan first
             _t_plan = time.monotonic()
             _plan_info = _plan_first(planner_mod.with_discussion(user_input, messages) if talked_first
                                      else user_input) or {}

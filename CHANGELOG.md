@@ -3,6 +3,8 @@
 All notable changes, newest first. Versions follow the plan in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## [Unreleased]
+- **Thinking out loud is not a build order (D-108):** "i am just thinking if you can …" or a question about CodeMitra is talked through, ending with an offer; only an instruction ("build …", "can you add …") or your yes to the offer starts the planner.
+- **A look-up always searches (D-108):** asking CodeMitra to look something up runs the web search itself before the answer, so it can no longer answer from memory as if it had searched.
 - **Grow the context instead of summarising (D-107):** when a chat fills its 128K and a bigger context fits the free memory comfortably, CodeMitra asks: grow for this session, or summarise as usual. Never on Kaggle, at most once a session; the next start is back at 128K.
 - **The audit of 2026-12-10, five batches (E-226..E-270):** every file was read against the code; the findings and their fixes are in `docs/archive/AUDIT_2026-12-10.md`.
 - **CI is green again (E-227):** `bench/bench.py` shadowed the `bench` package; it is `bench/benchlib.py` now.

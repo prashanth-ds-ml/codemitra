@@ -23,6 +23,12 @@ materially. Details live in [PROGRESS_LOG.md](PROGRESS_LOG.md) and [EVALS.md](EV
 
 ## Sprint log
 
+### 2026-12-16 · root fixes from a live session (D-108)
+- **Trigger:** Claude read the user's session of the day: a musing was planned and built, a question about CodeMitra went to the planner, and a look-up answered from memory while saying "I searched". The user: "we should not patch these fixes, we need to fix these at root level".
+- **What worked:** asking where each decision is made. The router sized messages and never asked whether the user had asked for anything; the look-up phase asked the model to search instead of searching. Two decisions changed, and no phrase pattern was added.
+- **What did not:** the history: six phrase patterns and three "please search" notes, each fixing one sentence.
+- **Built:** `intent.instructs` (mood before size), a yes-to-the-offer path that plans with the talk, `ChatSession._search_first`; 9 regression tests from the live messages, 8 of them fail on the old code.
+
 ### 2026-12-16 · ask before growing the context (D-107)
 - **Trigger:** "i want codemitra to ... scale the context size to max based on the space available", then "keep the default to 128k ... if we can scale ... we ask the user".
 - **What worked:** most of it was already there (E-221 fits the context to free memory at start); the new part is one question at the compaction point, reusing that fit check.

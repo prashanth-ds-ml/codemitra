@@ -224,6 +224,60 @@ def is_pasted_spec(raw: str) -> bool:
                                          "check", "critique", "feedback", "what", "how", "why"})
 
 
+_LEAD = re.compile(r"^(?:(?:please|pls|kindly|now|ok|okay|so|alright|then|also|and|just|hey|mitra|codemitra|"
+                   r"lets|let'?s)[,!.]?\s+)*")
+_ASK_TO = re.compile(r"^(?:can|could|would|will) you (?:please |pls |also |now |just )*([a-z]+)")
+_WANT_TO = re.compile(r"^(?:i|we) (?:need|want|would like|'d like) you to (?:please |also |now |just )*([a-z]+)")
+_NEED_NOUN = re.compile(r"^(?:i|we) need (?:a|an|to ([a-z]+))\b")
+
+
+def instructs(low: str) -> bool:
+    """E-272 / E-273 (live 2026-12-16): is the message an instruction to change or build something now, as opposed to
+    a question, a musing or a request to talk? Only an instruction goes straight to the planner: "i am just thinking
+    if you can install and setup ..." and "i want you to go look at yourself and tell me what would make you complete"
+    were sized "big" and planned. Mood, not size: the message opens with a change verb ("build a ...", "please add
+    ..."), or asks for one ("can you build ...", "i want you to add ...", "i need a ..."), or says build it now."""
+    t = _LEAD.sub("", low.strip())
+    verbs = CHANGE_VERBS | SMALL_VERBS
+    first = _WORD.findall(t)[:1]
+    if first and first[0] in verbs:
+        return True
+    for rx in (_ASK_TO, _WANT_TO):
+        m = rx.match(t)
+        if m and m.group(1) in verbs:
+            return True
+    m = _NEED_NOUN.match(t)
+    if m and (m.group(1) is None or m.group(1) in verbs):
+        return True
+    return bool(BUILD_NOW.search(low))
+
+
+def _names_code(raw: str, words: list[str], named: set) -> bool:
+    """The message points at the project's code (a path, a file or folder name, "the code", "tests")."""
+    return bool(any(c in raw for c in "/\\`") or named - GENERIC_NAMES
+                or set(words) & {"code", "codebase", "repo", "repository", "project", "file", "files",
+                                 "function", "module", "class", "tests", "test"})
+
+
+def _sized_big(raw: str, words: list[str], verbs: list[str]) -> bool:
+    """Several changes, a long request, or a whole app / feature / refactor."""
+    return (len(set(verbs)) >= 2 or len(words) > 35 or raw.count("\n") >= 2
+            or any(w in BIG_WORDS for w in words))
+
+
+def is_idea(text: str, kind: str) -> bool:
+    """E-272: a message sorted to be talked through (general / question) that is sized like a build: "i am just
+    thinking if you can install and setup ... a memory graph". Its answer ends by offering to build; a yes to that
+    offer is planned with the discussion (main), not run as one long turn (E-150)."""
+    low = " ".join((text or "").lower().split())
+    if kind not in ("general", "question") or not low or instructs(low):
+        return False
+    prose = " ".join(t for t in low.split() if not any(c in t for c in "/\\._`"))
+    words = _WORD.findall(prose)
+    verbs = [w for w in words if w in CHANGE_VERBS | SMALL_VERBS] + (["make"] if NEED.match(low) else [])
+    return _sized_big(text, words, verbs)
+
+
 def classify(text: str, previous: str = "", project_words: frozenset | set = frozenset()) -> str:
     """`previous`: the kind of the last request (a "make it shorter" after a mail is writing). `project_words`: names
     in the workspace (files, folders), so a question that names one is about the project."""
@@ -262,10 +316,7 @@ def classify(text: str, previous: str = "", project_words: frozenset | set = fro
     if not BUILD_NOW.search(low) and not starts_with_change and not asks_change and (
             DISCUSS.search(low) or (previous in ("general", "question") and MUSING.match(low))):
         # a new idea is talked through in one answer; only one that names the code reads it first (explainer)
-        code = bool(any(c in raw for c in "/\\`") or named - GENERIC_NAMES
-                    or set(words) & {"code", "codebase", "repo", "repository", "project", "file", "files",
-                                     "function", "module", "class", "tests", "test"})
-        return "question" if code else "general"  # "build it" then plans it
+        return "question" if _names_code(raw, words, named) else "general"  # "build it" then plans it
     if previous == "writing" and REFINE.match(low):
         return "writing"
     if is_pasted_spec(raw):
@@ -291,6 +342,8 @@ def classify(text: str, previous: str = "", project_words: frozenset | set = fro
         return "small"  # "update the plan with a level system": edit plan.md, do not plan a new feature
     if len(set(verbs)) == 1 and verbs[0] in SMALL_VERBS:
         return "small"  # "rename paddle to player in the game", "run the tests", "commit the changes"
-    big = (len(set(verbs)) >= 2 or len(words) > 35 or raw.count("\n") >= 2
-           or any(w in BIG_WORDS for w in words))
+    big = _sized_big(raw, words, verbs)
+    if big and not instructs(low):
+        # E-272 / E-273: big but not asked for: talk it through and offer to plan ("yes" then plans it, with the talk)
+        return "question" if _names_code(raw, words, named) else "general"
     return "big" if big else "small"

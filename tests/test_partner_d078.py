@@ -41,9 +41,12 @@ def test_a_deep_dive_is_told_how_far_it_is_until_it_has_searched_enough(tmp_path
             AIMessage(content="Here is what the three searches showed."))
     s = _session(tmp_path, m)
     res = s.phased(_msgs("can you do a deep dive into web on must-have features"))
-    results = [x.content for x in m.seen[-1] if isinstance(x, ToolMessage) and x.tool_call_id in ("c2", "c3", "c4")]
-    assert "1 of 3 searches" in results[0] and "2 of 3 searches" in results[1]
-    assert "of 3 searches" not in results[2]                                # enough: no more nudging
+    results = [x.content for x in m.seen[-1] if isinstance(x, ToolMessage)
+               and x.tool_call_id in ("c1", "c2", "c3", "c4")]
+    # E-271: entering look_up runs the first search in code (its result replaces c1's "ok"), so it counts as search 1
+    assert results[0].startswith("# Web results for 'coding assistants'") and "1 of 3 searches" in results[0]
+    assert "2 of 3 searches" in results[1]
+    assert "of 3 searches" not in results[2] and "of 3 searches" not in results[3]  # enough: no more nudging
     assert res.text.startswith("Here is")
 
 

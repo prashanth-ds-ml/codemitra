@@ -403,10 +403,13 @@ PHASES = {
                               "(for example snake/game.py:40). Asked for ideas: 3-5 options, each tied to the code it "
                               "would change (path:line). Never state a number you did not check. Change nothing.]"),
     # E-102: "pull information on self improving coding agents" was answered from memory: no phase had the web
+    # E-271: entering this phase runs the first web_search in code (ChatSession._search_first), so the answer always
+    # rests on a search; the note no longer asks the model to start one
     "look_up": dict(tools=("web_search", "fetch_url"), budget="explain_max_steps",
-                    note="[CodeMitra: look-up phase. Search the web (web_search), open the 1-3 best results "
-                         "(fetch_url), then answer clearly (Markdown) with what you found and where (name or "
-                         "link for each point). Say plainly when the search found nothing useful.]"),
+                    note="[CodeMitra: look-up phase. The first web search has run (its results are above). Open the "
+                         "1-3 best results (fetch_url), or search again with other words if none fit, then answer "
+                         "clearly (Markdown) with what you found and where (name or link for each point). Say "
+                         "plainly when the search found nothing useful; never answer from memory as if searched.]"),
     "make_change": dict(tools=None, budget="chat_max_steps",
                         note="[CodeMitra: change phase. Read the file before you edit it, make small changes, run the "
                              "tests right after, fix what fails, stop when it works. A long new file (a document, "
@@ -1431,6 +1434,8 @@ class ChatSession:
         if asked not in PHASES and asked in READ_ONLY_TOOLS | {"run_tests"} and (
                 phase["tools"] is None or asked in phase["tools"]):  # the change phase (None) has every tool
             self._run_decided(messages, asked)  # E-109: the query it asked for runs, it is not dropped
+        elif name == "look_up":
+            self._search_first(messages, user)  # E-271: the search this phase exists for is run by code
         focus = self.focus_note()  # E-126: stay on the project being worked on
         skills_text = self._turn_skills(name)
         knowledge = self._knowledge_note()  # D-104 C
@@ -1606,6 +1611,29 @@ class ChatSession:
             if isinstance(m, ToolMessage) and m.tool_call_id == call_id:
                 messages[i] = ToolMessage(content=out + self._deep_progress(name, ok), tool_call_id=call_id)
                 break
+
+    def _search_first(self, messages: list, user: str) -> None:
+        """E-271 (live 2026-12-16): "pull all the recent work on harness, self improving agents": the model chose
+        look_up, was told to search, and answered from memory ("I searched ... here's what I found", stale and partly
+        wrong). Prompts asking it to search had been added three times (E-102, E-112, E-118). The root: the one step
+        this phase exists for was left to the model. Now code runs it on entry with the model's own words (else your
+        message); the result replaces the switch's "ok" (or comes before the phase note), and the model goes on from
+        real results: open pages, search again, answer."""
+        args, call_id = self.phase_request.get("args") or {}, self.phase_request.get("id")
+        query = " ".join(str(args.get("what") or args.get("query") or user or "").split())[:200]
+        if not query:
+            return
+        q = {"query": query}
+        out, ok = self._run("web_search", q, self._run_plan)
+        self.hooks.show("web_search", q, out, ok)
+        self.turn_tools.append(("web_search", ok, out))
+        self._tool_row(1, "web_search", q, ok, out, from_decide=True)
+        content = out + self._deep_progress("web_search", ok)
+        for i, m in enumerate(messages):
+            if isinstance(m, ToolMessage) and call_id and m.tool_call_id == call_id:
+                messages[i] = ToolMessage(content=content, tool_call_id=call_id)
+                return
+        messages.append(HumanMessage(content=f"[CodeMitra: web_search \"{query}\" ran first. Results:]\n{content}"))
 
     def _test_after_change(self, res: TurnResult, step: int) -> str:
         """D-078 #2 (must-have 5): after a step that changed code, run the project's tests and hand the model the

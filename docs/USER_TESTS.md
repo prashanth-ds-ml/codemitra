@@ -16,6 +16,11 @@ machine or your judgment. Updated every release.
 
 ## Still to check (2026-12-08)
 
+### D-108: talk first, and a look-up always searches (after the next ship)
+- [ ] Say "i am just thinking if you could set up a memory graph for our projects": an answer that talks it through and ends with an offer, no plan. Then "yes": the plan appears and includes what you talked about.
+- [ ] Say "build a small todo app with tests": the plan appears straight away, as before.
+- [ ] Ask "pull the recent work on self-improving agents": a "Searching: …" line appears before the answer, and the answer names its sources.
+
 ### D-107: grow the context instead of summarising (after the next ship)
 - [ ] In a long laptop chat (~105K tokens; `/status` shows it), with 10 GB+ RAM free: before "Compacting", a menu asks to grow to 192K or 256K. Grow: "context: 256K for this session", the next reply is slower once (Ollama reloads), no summary. Restart: back at 128K.
 - [ ] Same with little RAM free (under ~6 GB): no question, it compacts as before.

@@ -21,7 +21,7 @@ same Qwen3-32B). Which one wins on **your** tasks is not measured yet: that is t
 | 3 | a `/command` | the command (section 5) | only `/review`, `/commit --generate`, `/fix`, `/compact` |
 | 4 | `codemitra <cmd>` typed in the chat | a hint: run it in another terminal | no |
 | 5 | "where did we stop?" | **resume brief** from the records | no |
-| 6 | a bigger request ("build a … app", a pasted spec), or `/plan <task>` | **plan first** (flow C) | yes |
+| 6 | a bigger request given as an instruction ("build a … app", "can you add …", "i need a …"), a pasted spec, `/plan <task>`, or a yes to the build offer after an idea that was talked through | **plan first** (flow C) | yes |
 | 7 | a change request that reports a bug (a pasted traceback or error; fails, crash, wrong result, …) | **debug flow** (flow D); if it does not fit, row 8 | yes |
 | 8 | everything else, in the default "phased" architecture (role chat) | **phased chat loop** (loop 1): small talk and mails are answered by its decide call without a phase; questions take the read-only look phase | yes |
 | 9 | small talk, a mail, a summary, a general question, with `architecture = "router"` | **one reply**: one call, no tools, thinking off | 1 call |
@@ -29,7 +29,7 @@ same Qwen3-32B). Which one wins on **your** tasks is not measured yet: that is t
 | 11 | anything else with the router architecture, or another role (`/role`) | **router chat loop** (loop 2) | yes |
 
 The request kind (rows 5-11) comes from rules in `app/core/intent.py` (`classify`), not from the model: instant and
-predictable. `/do <task>` skips planning (row 11's loop, with tools).
+predictable. A bigger request that is not an instruction ("i am thinking …", "what if we …", "i want to build …") is talked through first and ends with an offer (D-108, `intent.instructs`). `/do <task>` skips planning (row 11's loop, with tools).
 
 **Notes sent with the message (D-104 C):** the phased chat's system prompt no longer carries "About you" or the
 mail-drafting rules (~1,650 characters, ~410 tokens off every call, measured). `app/core/knowledge.py` puts them next to a message that
@@ -55,7 +55,7 @@ after it, each recorded as a `knowledge` row. The `one` architecture keeps both 
 
 | Loop | Where | Tools | Budget |
 |---|---|---|---|
-| **1. Phased chat** (default) | row 8 | a decide call picks one phase: `look_at_code` (list/read/search/run_tests/package_info/use_skill, change nothing), `look_up` (web_search, fetch_url), `make_change` (all chat tools), `propose_plan` (no tools: hands the request to flow C) | 40 steps (`chat_max_steps`); explain 6 |
+| **1. Phased chat** (default) | row 8 | a decide call picks one phase: `look_at_code` (list/read/search/run_tests/package_info/use_skill, change nothing), `look_up` (web_search, fetch_url; entering it runs the first web_search in code, D-108), `make_change` (all chat tools), `propose_plan` (no tools: hands the request to flow C) | 40 steps (`chat_max_steps`); explain 6 |
 | **2. Router chat** (`architecture = "router"`, another role, `/do`) | row 11 | all chat tools of the mode (section 4) | 40 steps |
 | **3. Solve loop** | `codemitra solve "<task>"`, each task of C1 | the solve tools (section 4), `finish` to end | 20 model calls (`solve_max_steps`) |
 | **4. `/fix <cmd>`** | `/fix pytest -q` | runs the command: passes → nothing to do; failing pytest tests that reach project code → the fix flow (E); any other failure → the solve loop with your command as the test (E-217) | fix flow: ≤ 4 fixes; loop: bounded rounds |
