@@ -24,6 +24,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import statistics
 import subprocess
@@ -394,7 +395,8 @@ def pass_at_k(rows: list[dict]) -> tuple[float | None, float | None]:
 def summarize(rows: list[dict]) -> dict:
     """One number per repeat (the share of items that pass), their mean and spread, per split; false "done" over
     the items CodeMitra called built; setup errors are left out and counted."""
-    scored = [r for r in rows if "passed" in r]
+    last = {(r["item"], r["repeat"]): r for r in rows if "passed" in r}  # a rebuilt build: its newest row counts
+    scored = [r for r in last.values() if not r.get("infra")]             # E-275: a network failure is no result
     repeats = sorted({r["repeat"] for r in scored})
 
     def score(rs):
@@ -468,6 +470,71 @@ def read_rows(path: Path) -> list[dict]:
 
 # ── commands ───────────────────────────────────────────────────────────────────────────────────────────────────
 
+REMOTE_WAIT_S = 15 * 60   # E-275: a network blip of a few minutes must not end a 10-hour run
+REMOTE_POLL_S = 30
+INFRA_REBUILDS = 2         # a build whose model calls failed on the network is built again at most this often
+_NET_FAIL = re.compile(r"model call failed: (Server disconnected|timed out|the laptop fallback|[^\n]*"
+                       r"(getaddrinfo|unreachable|ConnectError|Connection (refused|reset|aborted)|RemoteProtocolError))",
+                       re.I)
+
+
+def infra_failed(log: Path) -> str:
+    """E-275: the first model call of a build that failed on the network or the remote, not on the agent; '' if none.
+    Such a failed build says nothing about CodeMitra."""
+    try:
+        m = _NET_FAIL.search(log.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return ""
+    return m.group(0)[:160] if m else ""
+
+
+def remote_wait(home: Path, sleep=time.sleep, check=None) -> str:
+    """'' once the remote answers; waits up to REMOTE_WAIT_S for it to come back; else why it is gone."""
+    check = check or _remote_ok
+    waited = 0
+    while True:
+        why = check(home)
+        if not why or waited >= REMOTE_WAIT_S:
+            return why
+        if waited == 0:
+            print(f"  the remote does not answer ({why[:80]}); waiting up to {REMOTE_WAIT_S // 60} min", flush=True)
+        sleep(REMOTE_POLL_S)
+        waited += REMOTE_POLL_S
+
+
+def build_counted(item: "Item", n: int, home: Path, work: Path, run=None, wait=None) -> dict:
+    """run_one, built again when it failed because model calls failed on the network (E-275); still so after
+    INFRA_REBUILDS: the row says `infra` and is not scored."""
+    run, wait = run or run_one, wait or remote_wait
+    row: dict = {}
+    for _ in range(INFRA_REBUILDS + 1):
+        row = run(item, n, home, work)
+        cause = "" if row.get("passed") else infra_failed(work / f"{item.id}-r{n}.log")
+        if not cause:
+            return row
+        print(f"  {item.id} r{n}: model calls failed on the network ({cause[:80]}); building it again", flush=True)
+        if wait(home):
+            break
+    return {**row, "infra": cause}
+
+
+def mark_infra(out: Path, work: Path) -> list[str]:
+    """On --resume: a failed row written before E-275 whose build log shows model calls failing on the network gets
+    `infra` (its reason), so it is built again and never scored. Returns the rows marked."""
+    lines, marked = out.read_text(encoding="utf-8").splitlines(), []
+    for i, line in enumerate(lines):
+        r = json.loads(line) if line.strip() else {}
+        if "item" in r and "passed" in r and not r["passed"] and not r.get("infra"):
+            cause = infra_failed(work / f"{r['item']}-r{r['repeat']}.log")
+            if cause:
+                lines[i] = json.dumps({**r, "infra": cause})
+                marked.append(f"{r['item']} r{r['repeat']}")
+    if marked:
+        out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print(f"  built again (their model calls failed on the network): {', '.join(marked)}", flush=True)
+    return marked
+
+
 def _remote_ok(home: Path) -> str:
     """"" when the configured remote answers (or none is set); else why. A dead Kaggle address would make the
     build fall back to this machine's Ollama without a word in the numbers, so the bench stops instead."""
@@ -498,19 +565,22 @@ def cmd_run(args) -> int:
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = Path(args.resume) if args.resume else RESULTS / f"{stamp}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
-    done = {(r["item"], r["repeat"]) for r in read_rows(out) if "passed" in r} if out.is_file() else set()
     work = Path(args.work or tempfile.mkdtemp(prefix=f"specbench-{stamp}-"))
     work.mkdir(parents=True, exist_ok=True)
+    if out.is_file():
+        mark_infra(out, work)
+    done = ({(r["item"], r["repeat"]) for r in read_rows(out) if "passed" in r and not r.get("infra")}
+            if out.is_file() else set())
     print(f"{len(items)} items x {args.repeats} repeats -> {out}\nwork folders: {work}")
     for n in range(1, args.repeats + 1):
         for item in items:
             if (item.id, n) in done:
                 continue
-            why = _remote_ok(home)
+            why = remote_wait(home)
             if why:
                 print(f"stopped before {item.id} r{n}: {why}. Resume with --resume {out}")
                 return 3
-            row = run_one(item, n, home, work)
+            row = build_counted(item, n, home, work)
             with open(out, "a", encoding="utf-8") as f:
                 f.write(json.dumps(row) + "\n")
             mark = "E" if "passed" not in row else ("pass" if row["passed"] else "FAIL")
