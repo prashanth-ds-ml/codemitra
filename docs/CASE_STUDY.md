@@ -23,6 +23,12 @@ materially. Details live in [PROGRESS_LOG.md](PROGRESS_LOG.md) and [EVALS.md](EV
 
 ## Sprint log
 
+### 2026-12-16 · ask before growing the context (D-107)
+- **Trigger:** "i want codemitra to ... scale the context size to max based on the space available", then "keep the default to 128k ... if we can scale ... we ask the user".
+- **What worked:** most of it was already there (E-221 fits the context to free memory at start); the new part is one question at the compaction point, reusing that fit check.
+- **What did not:** the user's own /context 128k had switched the start-up fit off, so the feature looked missing. And Claude ran the full suite during the user's live session: free RAM fell to 2.3 GB and a planned build paused before T3 (now a rule: check for a running CodeMitra first).
+- **Built:** `_offer_bigger_context`, a session-only grown size kept across role switches, 7 tests; suite 1,955 green.
+
 ### 2026-12-10 · a full audit, then all five batches (E-226..E-270)
 - **Trigger:** "do a proper audit across all the docs and code, each and every file; I think we can polish the terminal", then "plan and complete all the batches with proper tests and use 1 helper agent".
 - **What worked:** five read-only reviewers split the repo; their ~230 findings were checked against the code before anything changed, and grouped by risk (broken and security first, then the terminal, the records, the docs, dead code). Each fix got a test that fails without it. One helper agent took the self-contained `app/core` items (13 fixes, 8 commits) in its own worktree while I did the terminal and the docs, and its branch merged with no conflict.

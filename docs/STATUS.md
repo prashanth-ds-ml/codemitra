@@ -9,9 +9,11 @@ Current state only; the history of this file is at the end of [PROGRESS_LOG.md](
 fixed, one claim rule set, empty replies are errors, ~1,300 lines of dead code removed, docs archived and trimmed.
 Full suite in batches: 1,948 tests pass (the full run found E-268/E-269 that per-fix runs missed). CI: the first
 run failed on E-270 (no `uv` on CI), the second is green on Linux and Windows (d799d84). One helper agent did Batch 3's
-core items. Pushed d799d84; shipping waits for CodeMitra to be closed.
+core items. Pushed d799d84. **Shipped 2026-12-16:** stable fast-forwarded to d8b1c3b and the uv tool reinstalled (httpx now declared).
 **Next:** your live checks (USER_TESTS, "The audit of 2026-12-10"); the items the audit left on purpose are listed at
 the top of the archived audit.
+
+**2026-12-16: D-107 built (not shipped):** at the compaction point CodeMitra asks to grow the context when a bigger one fits free memory; default stays 128K. 7 tests; full suite 1,955 green. Live session check today found E-271 (look-up answered without searching) and two routing issues (musing and self-questions sent to the planner): logged, not fixed yet. Ornith-1.5 9B researched ([report](../reports/Ornith%201.5%209B%20model%20check.md)): user decided to keep qwen3.5:latest, no change.
 
 ## Open
 - E-226 part 2: a recalled claim is now "recalled" (shown faint, not false); watch live use.

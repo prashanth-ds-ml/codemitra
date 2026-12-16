@@ -16,6 +16,10 @@ machine or your judgment. Updated every release.
 
 ## Still to check (2026-12-08)
 
+### D-107: grow the context instead of summarising (after the next ship)
+- [ ] In a long laptop chat (~105K tokens; `/status` shows it), with 10 GB+ RAM free: before "Compacting", a menu asks to grow to 192K or 256K. Grow: "context: 256K for this session", the next reply is slower once (Ollama reloads), no summary. Restart: back at 128K.
+- [ ] Same with little RAM free (under ~6 GB): no question, it compacts as before.
+
 ### The audit of 2026-12-10: terminal and Kaggle (after the next ship)
 - [ ] Start `codemitra` in a new Git Bash window: the header appears within a few seconds (E-241, E-242); the folder line ends with the project's name; the tips line is the last line above the prompt.
 - [ ] `/kaggle start`, then ctrl+c while it waits: "following the run in the background"; keep chatting; when it is ready the chat says so and switches to Kaggle (E-236). If Kaggle says "queued" for more than 2 hours, the next start pushes a new run (E-225).

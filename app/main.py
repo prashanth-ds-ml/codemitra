@@ -2786,6 +2786,20 @@ def _chat():
                 continue
 
             # ── Auto-compact ──────────────────────────────────────────────────
+            if ctx_used >= auto_compact_threshold:  # D-107: ask to grow first, when a bigger context fits now
+                grown = _offer_bigger_context(cfg, model, num_ctx)
+                if grown:
+                    num_ctx = grown  # this session only: not saved, the next start is back at the default
+                    cfg.setdefault("_grown_ctx", {})[model] = grown  # a role switch keeps it (roles.context_for)
+                    auto_compact_threshold = config.compact_threshold(cfg, num_ctx)
+                    local_llm = get_local_llm(model, temperature, base_url=cfg.get("ollama_local_base_url"),
+                                              num_ctx=num_ctx, num_gpu=num_gpu,
+                                              reasoning=thinking_setting(cfg.get("thinking")))
+                    review_llm = codegen_llm = local_llm
+                    chat.llm, chat.num_ctx = local_llm, num_ctx
+                    console.print(Text(f"  context: {num_ctx // 1024}K for this session · compacts at "
+                                       f"{auto_compact_threshold:,} tokens · Ollama reloads the model on the next "
+                                       "message", style="m.tool"))
             if ctx_used >= auto_compact_threshold:  # E-025: compare the real context size
                 console.print(ui.tool_line("Compacting", detail="the context is 80% full; summarising older turns"))
                 messages = _compact(
@@ -3037,7 +3051,7 @@ from app.commands.git_cmds import (  # noqa: E402,F401
 from app.commands.status_model import (  # noqa: E402,F401
     _build_context_reply, _build_logs_reply, _build_mode_reply, _build_model_inventory_reply, _build_model_reply,
     _build_permissions_reply, _build_reasoning_reply, _build_resources_reply, _build_status_reply, _cmd_free,
-    _fit_context, _handle_model_command, _pick_model, _print_memory_fit, _resolve_codegen_model, _startup_model,
+    _fit_context, _handle_model_command, _offer_bigger_context, _pick_model, _print_memory_fit, _resolve_codegen_model, _startup_model,
 )
 from app.commands.approvals import (  # noqa: E402,F401
     _amend_command, _build_fix_usage,

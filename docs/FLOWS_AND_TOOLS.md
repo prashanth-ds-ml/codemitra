@@ -95,7 +95,7 @@ Guards on the loops (code, not prompts):
   last 5 calls, D-102 P4).
 - **Evidence report** after every change: what changed (path:line), what ran, what is not checked (Stage 2.6).
 - **Unverified claims** ("all tests pass" with no run behind it) are flagged (E-110).
-- **Compaction** when the context fills; the plan is put back word for word (Stage 2.7).
+- **Compaction** when the context fills; the plan is put back word for word (Stage 2.7). Before it, if a bigger context fits free memory comfortably (laptop only, no num_ctx in codemitra.toml), a menu asks to grow for the session instead (D-107, `status_model._offer_bigger_context`).
 - Always on since D-103 (published evidence, ROADMAP D-103), in `solve` only (the chat has none of the three): only the last 5 tool outputs stay, a repeat read of an
   unchanged file gets a note, a failing test run starts with the failure capsule (D-097).
 - Behind `CODEMITRA_LOOP_EXTRAS=1`, off (D-103): the diff review before done (D-097), the long request re-read in

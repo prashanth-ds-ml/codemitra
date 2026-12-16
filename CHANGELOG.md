@@ -3,6 +3,7 @@
 All notable changes, newest first. Versions follow the plan in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## [Unreleased]
+- **Grow the context instead of summarising (D-107):** when a chat fills its 128K and a bigger context fits the free memory comfortably, CodeMitra asks: grow for this session, or summarise as usual. Never on Kaggle, at most once a session; the next start is back at 128K.
 - **The audit of 2026-12-10, five batches (E-226..E-270):** every file was read against the code; the findings and their fixes are in `docs/archive/AUDIT_2026-12-10.md`.
 - **CI is green again (E-227):** `bench/bench.py` shadowed the `bench` package; it is `bench/benchlib.py` now.
 - **Secrets stay secret (E-228..E-232, E-251, E-252):** doctor, `/status` and the config view never print the Kaggle token; `cat` refuses `.env` and key files; `python -m X` asks when X was written this turn; MCP servers imported from a project's own files stay untrusted; the scrubber knows Kaggle, Slack, Hugging Face, Google and more GitHub key formats; a token in OLLAMA_HOST never reaches child processes; the automatic Kaggle notebook no longer prints its token into the Kaggle log.

@@ -434,3 +434,53 @@ def test_when_needed_does_not_start_kaggle_for_talk(harness, monkeypatch, tmp_pa
     Inputs.script = ["hi mitra", "good what about you", "exit"]   # the default model only talks
     main._chat()
     assert asked == [] and started == []
+
+
+# ── D-107: grow instead of compacting, when you say so ────────────────────────
+
+def _grow_harness(monkeypatch, state, answer):
+    for name in ("mimo-v2.6:9b", "qwen3.5:4b"):
+        config.save_context_choice(name, 131072)  # your /context 128k: the default stays
+    full = AIMessage(content="long answer", usage_metadata={"input_tokens": 110_000, "output_tokens": 50,
+                                                            "total_tokens": 110_050})  # over 80% of 128K
+
+    def fake_llm(model, temperature=0.2, *, base_url=None, num_ctx=None, **kw):
+        state["llms"].append((model, base_url, num_ctx))
+        m = Model(*([full] * 5))
+        m.base_url, m.model = base_url, model
+        return m
+
+    monkeypatch.setattr(main, "get_local_llm", fake_llm)
+    monkeypatch.setattr(fit, "best_context", lambda m, c, **k: (262144, fit.Fit("ok", m, 262144, 2.0, 5.0, 12.0, 10.0)))
+    asked = []
+
+    def choose(console, question, options, default=None, **k):
+        if "Grow?" in question:
+            asked.append(question)
+            return answer
+        return default
+    from app.ui import menu
+    monkeypatch.setattr(menu, "choose", choose)
+    compacted = []
+    monkeypatch.setattr(main, "_compact", lambda llm, msgs, *a, **k: compacted.append(k.get("reason")) or msgs[:1])
+    return asked, compacted
+
+
+def test_a_full_chat_grows_to_the_bigger_context_when_you_say_grow(harness, monkeypatch, capsys):
+    state, ws = harness
+    asked, compacted = _grow_harness(monkeypatch, state, "grow")
+    Inputs.script = ["explain the project", "and the tests", "exit"]
+    main._chat()
+    out = " ".join(capsys.readouterr().out.split())
+    assert len(asked) == 1 and "128K" in asked[0]
+    assert "auto" not in compacted and "256K for this session" in out
+    assert state["llms"][-1][2] == 262144
+
+
+def test_a_full_chat_compacts_as_before_when_you_say_no(harness, monkeypatch, capsys):
+    state, ws = harness
+    asked, compacted = _grow_harness(monkeypatch, state, "compact")
+    Inputs.script = ["explain the project", "and the tests", "exit"]
+    main._chat()
+    assert len(asked) == 1 and compacted[:1] == ["auto"]
+    assert all(n == 131072 for _, _, n in state["llms"])

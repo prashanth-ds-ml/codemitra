@@ -78,6 +78,9 @@ def context_for(model: str, cfg: dict | None = None) -> int:
     cfg = cfg or {}
     if cfg.get("num_ctx"):
         return int(cfg["num_ctx"])
+    grown = (cfg.get("_grown_ctx") or {}).get(model)  # D-107: you said grow when the chat filled; this session only
+    if grown:
+        return int(grown)
     chosen = config.load_context_choice(model)
     native = int((config.get_model_facts(model) or {}).get("context") or 0)
     if chosen:

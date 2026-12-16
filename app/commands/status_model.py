@@ -430,6 +430,37 @@ def _fit_context(cfg: dict, model: str, num_ctx: int, *, best=None) -> str:
             f"({got[1].free_ram_gb} GB free) · `/context <size>` picks your own")
 
 
+def _offer_bigger_context(cfg: dict, model: str, num_ctx: int, *, best=None, choose=None) -> int:
+    """D-107: the chat is about to compact. If a bigger context fits free memory comfortably now, ask: grow to it for
+    this chat, or compact as usual. Returns the new size (0 = compact). Never asks on Kaggle, with num_ctx set in
+    codemitra.toml, or twice in one session (once asked, yes or no, it does not ask again; when nothing bigger fits
+    comfortably it does not ask, and checks again at the next compaction)."""
+    from app import fit as fit_mod
+    from app.ui import menu
+    if cfg.get("remote") or cfg.get("num_ctx") or cfg.get("_grow_asked"):
+        return 0
+    native = int((config.get_model_facts(model) or {}).get("context") or 0)
+    if native <= num_ctx:
+        return 0
+    try:
+        got = (best or fit_mod.best_context)(model, native,
+                                             base_url=cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434")
+    except Exception:  # noqa: BLE001 - a failed check never stops the chat; it compacts as before
+        return 0
+    if not got or got[0] <= num_ctx or got[1].verdict != "ok":
+        return 0  # nothing bigger fits comfortably now: compact, and ask again later in the chat
+    size = got[0]
+    cfg["_grow_asked"] = True
+    answer = (choose or menu.choose)(
+        M.console,
+        f"This chat has used 80% of its {num_ctx // 1024}K context. {size // 1024}K fits the free memory now "
+        f"({got[1].free_ram_gb} GB free). Grow?",
+        [("grow", f"Grow to {size // 1024}K for this session (Ollama reloads the model once; replies get slower)"),
+         ("compact", "No, summarise older turns as usual")],
+        default="grow")
+    return size if answer == "grow" else 0
+
+
 def _print_memory_fit(model: str, num_ctx: int, base_url: str) -> None:
     """Startup line: can this machine run the model at this context, and what to close if not (D-040).
     Only warns; never blocks the start."""
