@@ -32,6 +32,7 @@ RESULTS = ROOT / "results" / "h2lite"
 
 
 MODEL = "qwen3.5:latest"
+CTX = 131_072  # the daily default (D-107)
 
 
 def seed_home(home: Path, model: str = MODEL) -> Path:
@@ -40,6 +41,8 @@ def seed_home(home: Path, model: str = MODEL) -> Path:
     (home / "last_model").write_text(model, encoding="utf-8")
     (home / "roles.json").write_text(json.dumps({r: model for r in ("chat", "planner", "builder")}), encoding="utf-8")
     (home / "backend.json").write_text(json.dumps({"onboarded": True, "kaggle_use": "never"}), encoding="utf-8")
+    # one context for every arm (a size picked from free memory at each start would differ between arms)
+    (home / "context.json").write_text(json.dumps({model: CTX}), encoding="utf-8")
     return home
 
 

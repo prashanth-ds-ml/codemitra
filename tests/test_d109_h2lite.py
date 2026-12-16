@@ -50,6 +50,7 @@ def test_a_change_that_fixes_learn_and_keeps_held_out_is_kept(monkeypatch, tmp_p
     assert not (tmp_path / "homes" / "base" / "harness.toml").exists()          # the base is the defaults
     assert (tmp_path / "homes" / "base" / "last_model").read_text() == "qwen3.5:latest"
     assert json.loads((tmp_path / "homes" / "base" / "backend.json").read_text())["kaggle_use"] == "never"
+    assert json.loads((tmp_path / "homes" / "r1" / "context.json").read_text()) == {"qwen3.5:latest": 131072}
 
 
 def test_a_held_out_loss_or_no_fix_drops_it(monkeypatch, tmp_path):
