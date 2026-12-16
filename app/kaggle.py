@@ -454,6 +454,8 @@ def start(model: str, ctx: int = 262_144, *, idle_min: int = 30, max_hours: floa
 READY_MAX_MIN = 45   # E-136: the notebook stops itself if it is not ready this long after it starts
 TICK_S = 60          # E-136: a long step says it is still going every minute (it looked stuck)
 QUEUE_MAX_MIN = 120  # E-135: Kaggle may hold a GPU run in its queue for over an hour; no hours are used meanwhile
+ADDRESS_GAP_S = 15     # E-276: the ready notebook's tunnel address was not in DNS for ~2 min (live 2026-12-16);
+ADDRESS_TRIES = 20     # 30 s of retries gave up on a working notebook, so wait up to 5 min for it
 
 
 def queued_too_long(state: dict, now: float | None = None) -> bool:
@@ -578,10 +580,12 @@ def _follow(api, ref: str, state: dict, ctx: int, wait_min: float, echo, sleep, 
                     stop.set()
                     url = fields["url"].rstrip("/") + "/" + state["token"]
                     models, problem = remote.probe(url, timeout=30)
-                    for _ in range(6):
+                    if problem:  # E-276: a new tunnel's name can take minutes to reach this computer's DNS
+                        echo("  · waiting for its new address to reach this computer")
+                    for _ in range(ADDRESS_TRIES):
                         if not problem:
                             break
-                        sleep(5)
+                        sleep(ADDRESS_GAP_S)
                         models, problem = remote.probe(url, timeout=30)
                     if problem:
                         raise KaggleError(f"The notebook is ready but its address does not answer: {problem}")
