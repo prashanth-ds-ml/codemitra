@@ -19,6 +19,7 @@ from typing import Callable
 # engine_lc builds its notes as L.HumanMessage / L.ToolMessage, and tests spy on them there
 from langchain_core.messages import HumanMessage, ToolMessage  # noqa: F401
 
+from app.core import rules as RULES
 from app.core import tools as T
 from app.core.scrub import scrub_obj
 
@@ -96,6 +97,22 @@ def _fp(d: dict) -> str:
     return hashlib.sha1(json.dumps(d, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
 
 
+# D-109 C5 (Qwen Code Q9): who each record row came from. user: what you typed or decided; tool: what a tool or test
+# run returned (evidence); model: what the model said or chose (a claim, never evidence); harness: CodeMitra's own
+# steps. A check that counts evidence reads only `tool` rows.
+SOURCES = {
+    "user": ("turn_start", "user_edit", "feedback", "session_rating", "declined", "signal", "approval", "stopped"),
+    "tool": ("tool", "tests", "reproduce", "fail_first", "write", "change", "outside_read", "evidence"),
+    "model": ("model", "text_tool_calls", "bad_tool_call", "empty_answer", "claim", "cannot", "promise", "phase",
+              "unclosed_think", "model_labels", "criteria_answers", "blocked", "fix_refused"),
+}
+_SOURCE_OF = {kind: src for src, kinds in SOURCES.items() for kind in kinds}
+
+
+def source_of(kind: str) -> str:
+    return _SOURCE_OF.get(kind, "harness")
+
+
 class Recorder:
     """Append-only JSONL record of a run (authorship per part, D-022), mirrored to the central store (D-041).
 
@@ -130,7 +147,8 @@ class Recorder:
             return
         self.seen.append(kind + ("_stall" if data.get("stalled") else ""))  # Stage 1.8: the turn's rows, for tags
         self._append(self.path, {"t": time.time(), "kind": kind, "author": data.pop("author", "mitra"),
-                                 "v": SCHEMA_VERSION, **self.ctx, **data})
+                                 "source": data.pop("source", source_of(kind)), "v": SCHEMA_VERSION, **self.ctx,
+                                 **data})
 
     def tool_output(self, output: str, **meta) -> None:
         """Stage 1.3: a tool output too long for its record row, kept in full in the trace. Never raises."""
@@ -234,8 +252,18 @@ def _lc(name: str):
 
 
 def run_tool(ws: T.Workspace, name: str, args: dict) -> tuple[str, T.TestRun | None]:
-    """Run one tool; mistakes come back as text starting with ✗ (never an exception)."""
-    args = args or {}
+    """Run one tool; mistakes come back as text starting with ✗ (never an exception). A file tool's result carries the
+    project rules for that file, once per turn (D-109 C1, `app/core/rules.py`)."""
+    out, run = _run_tool(ws, name, args or {})
+    if name in RULES.FILE_TOOLS and not out.startswith("✗"):
+        try:
+            out += RULES.note_for(ws.root, ws.rel(ws.path(str((args or {}).get("path", "")))), ws.rules_given)
+        except (T.ToolError, OSError, ValueError):
+            pass  # a rule never breaks a tool
+    return out, run
+
+
+def _run_tool(ws: T.Workspace, name: str, args: dict) -> tuple[str, T.TestRun | None]:
     try:
         if name == "list_files":
             return T.list_files(ws, args.get("path", ".")), None

@@ -3,6 +3,12 @@
 All notable changes, newest first. Versions follow the plan in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## [Unreleased]
+- **Project rules by path (D-109):** put a rule in `.codemitra/rules/<name>.md` with a first line `paths: app/**/*.py`; CodeMitra gives it to the model when it reads or edits a matching file. `/rules` lists them.
+- **A repair remembers what it tried (D-109):** after a failed fix, each attempt's cause, change and result go to `.codemitra/debug.md` and into the next attempt; after three, the next one must step back and look for another cause.
+- **`/review` looks three ways (D-109):** line by line, what the change removed, and Python pitfalls, one pass each; every finding names how it fails, and the review says which passes it made.
+- **New tests must test the change (D-109):** when a chat turn changes code and adds a test that also passes on the old code, the model is told that test checks nothing new.
+- **"I'm blocked" needs a reason (D-109):** accepted when you must decide something, a cause outside the code stops it (network, permission, keys, quota), or the same failure repeats three turns; otherwise CodeMitra sends it back to keep going. Record rows now say whether they came from you, a tool or the model.
+- **Benchmark milestones count criteria and process (D-109):** specbench's milestone score is the mean of tasks passed, criteria passed and the process share.
 - **Thinking out loud is not a build order (D-108):** "i am just thinking if you can …" or a question about CodeMitra is talked through, ending with an offer; only an instruction ("build …", "can you add …") or your yes to the offer starts the planner.
 - **A look-up always searches (D-108):** asking CodeMitra to look something up runs the web search itself before the answer, so it can no longer answer from memory as if it had searched.
 - **Grow the context instead of summarising (D-107):** when a chat fills its 128K and a bigger context fits the free memory comfortably, CodeMitra asks: grow for this session, or summarise as usual. Never on Kaggle, at most once a session; the next start is back at 128K.

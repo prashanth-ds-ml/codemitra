@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, TypedDict
 
+from app.core import debug_journal as DJ
 from app.core import loop as L
 from app.core import solve_flow as SF
 from app.core import tools as T
@@ -308,9 +309,11 @@ Find the bug in this code and fix it. The test is right: do not change what it e
 Change only what the bug needs; keep every name and argument.
 {reply}"""
 
-REPLY_FUNCTIONS = ("Reply with one ```python block containing the complete fixed function(s), each whole from its "
+# D-109 C2 (Q16): every reply names its hypothesis first, for the debug journal
+CAUSE_LINE = "Start with one line `Cause: <what is wrong and why>`. Then "
+REPLY_FUNCTIONS = (CAUSE_LINE + "reply with one ```python block containing the complete fixed function(s), each whole from its "
                    "`def` line, with the same names. Do not include functions you did not change.")
-REPLY_FILE = "Reply with one ```python block containing the whole fixed file."
+REPLY_FILE = CAUSE_LINE + "reply with one ```python block containing the whole fixed file."
 
 
 # ── the flow ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -330,6 +333,8 @@ class _Fix(SF.FlowRun):
         self.first = first
         self.first_failing = [f.test_id or f.name for f in T.failures(first.raw)]
         self.tried: list[str] = []       # short diffs of earlier attempts
+        self.journal = DJ.Journal(ws.root, task)  # D-109 C2: hypothesis / change / result of each failed attempt
+        self.cause = ""                  # the last reply's `Cause:` line
         self.attempts: set[str] = set()  # the files' texts after each applied attempt
         self.spots: list[Spot] = []
         self.base = first                # the test run of the code now on disk that is kept
@@ -347,20 +352,23 @@ class _Fix(SF.FlowRun):
                         + "\n".join(self.ws.path(rel).read_text(encoding="utf-8", errors="replace")
                                     .splitlines()[t.start - 1:t.end]) + "\n```\n"
                         for rel, t in failing_tests(self.ws, fails)[:2])
-        tried = ("\nEarlier attempts that did not fix it (do not repeat them):\n" + "\n\n".join(self.tried[-3:]) + "\n"
-                 if self.tried else "")
+        tried = self.journal.for_prompt().replace(
+            "\nThe debug journal (.codemitra/debug.md), attempts that did not fix it:",
+            "\nEarlier attempts that did not fix it (do not repeat them), from the debug journal (.codemitra/debug.md):")
         if state.get("problem"):
             tried += f"\nYour last reply was not used: {state['problem']}\n"
         prompt = FIX_PROMPT.format(task=self.task, failure=T.capsule(run.raw) or run.output[-2000:], tests=tests,
                                    code="\n\n".join(show(self.ws, s) for s in self.spots), tried=tried,
                                    reply=REPLY_FILE if not self.spots[0].name else REPLY_FUNCTIONS)
         reply = self.ask(prompt, thinking=True, purpose="fix")
+        self.cause = DJ.hypothesis(reply)
         fixes = state.get("fixes", 0) + 1
         new, problem = apply_fix(self.ws, self.spots, SF.code_block(reply))
         if not problem:
             problem = self._check(new)
         if problem:
             self.rec.write("fix_refused", problem=problem)
+            self.journal.add(self.cause, "(not applied)", f"not applied: {problem}")
             self.emit(L.Event("note", {"text": f"fix not applied: {problem[:120]}", "ok": False}))
             return {"problem": problem, "fixes": fixes}
         diffs, self.undo = [], {}
@@ -400,14 +408,16 @@ class _Fix(SF.FlowRun):
         self.emit(L.Event("tests", {"passed": run.passed, "summary": run.summary}))
         if run.passed:
             return {"outcome": "passed"}
+        gave = " | ".join((T.capsule(run.raw).splitlines() or [run.summary])[:3])[:300]
         if progress(self.base, run):
             self.base = run  # fewer tests fail and no new one: keep it and go on from here
+            self.journal.add(self.cause, self.tried[-1] if self.tried else "", f"kept (fewer tests fail): {gave}")
         else:  # no better: take it back, so the next attempt and a stuck end start from the kept code
             for rel, text in self.undo.items():
                 self.write(rel, text)
             self.rec.write("fix_undone", summary=run.summary)
-            self.tried[-1] += "\n(taken back; it gave: " + " | ".join(
-                (T.capsule(run.raw).splitlines() or [run.summary])[:3])[:300] + ")"
+            self.journal.add(self.cause, self.tried[-1] if self.tried else "", f"taken back, it gave: {gave}")
+            self.tried[-1] += "\n(taken back; it gave: " + gave + ")"
         return {"run": run}
 
     def route(self, state: FixState) -> str:

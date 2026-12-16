@@ -365,6 +365,7 @@ _COMMAND_HELP = [
         ("/review [staged]", "Review the current or staged diff for real problems"),
         ("/mcp",           "MCP servers: list, test, tools, add, remove, on/off, trust, import, call"),
         ("/skills",        "Skills: list, show <name>, add <folder or git URL>, remove, import claude"),
+        ("/rules",         "Project rules in .codemitra/rules/ and the files each is for"),
         ("/logs [name]",   "Inspect .codemitra logs"),
         ("/spec [F-nnn]",  "Feature specs in specs/: list them, or show one"),
         ("/resume",        "Saved session summary and recent activity"),
@@ -2080,6 +2081,10 @@ def _chat():
                 _run_init()
                 continue
 
+            if cmd == "/rules":  # D-109 C1: path-scoped project rules
+                from app.core import rules as _rules_mod
+                _say(_rules_mod.listing(pathlib.Path(cfg["workspace"])))
+                continue
             if cmd.startswith("/skills"):
                 ai_reply = _build_skills_reply(available_skills, user_input, workspace=cfg["workspace"])
                 if ai_reply.startswith("✓"):  # added or removed: use_skill sees it now, the short list at the next start

@@ -46,7 +46,7 @@ after it, each recorded as a `knowledge` row. The `one` architecture keeps both 
 | **C. Plan first** | row 6 | spec written by the planner (criteria + their checks; files kept in one project folder) → **you approve** (Go / Change / Save / Cancel) → missing libraries offered for install → step runner (below) → every criterion re-checked → "you check" criteria asked → evidence report | all tasks' checks pass, criteria re-checked | `core/planner.py`, `core/specs.py`, `main._plan_first` | Stage 2, D-086 |
 | **C1. Step runner** | inside C, `/run`, `solve --plan` | LangGraph graph with SQLite checkpoints; per task: its check must fail first (else it tests nothing) → the tool loop builds it → its check → earlier tasks' checks; a failed task re-planned once, smaller; below 3 GB free RAM it pauses before the next task: in the chat you choose go on anyway / make room (`/free`) / stop; unattended it stops for `--resume` | each task's check + the full tests | `core/plan_lc.py`, `core/loop.run_plan` | D-086, E-214 |
 | **D. Debug flow** | row 7, or a crash in `/try` | the project's tests run → **a test already fails** that leads to project code → flow E; **all pass** → the model writes ONE reproduction test from your report (it sees your report, the functions your traceback went through, the project's functions, how its tests import it) → code runs it: accepted only if it fails for the reported reason (your error's name; an assert for a wrong result), 2 tries, else nothing is left and the normal chat takes over → flow E from that test → the test stays as a regression test | a fresh full test run passes | `core/debug_flow.py`, `main._debug_first` | D-100 |
-| **E. Fix flow** | inside D; `solve` on a fix task (fix/bug/fails/...) with a failing test, by default since D-103 (`--loop` skips it); `solve --flow` when a test fails | tests (code) → locate: the traceback and the names the failing test calls lead to ≤ 4 functions (code) → the model writes the fixed function(s) whole → code puts them back; refuses no change, a repeat, a broken file or a test edit → tests; an attempt that does not make fewer tests fail is taken back → up to 4 fixes → done or stuck with a report | a fresh full run passes; the model never decides | `core/fix_flow.py` | D-096 |
+| **E. Fix flow** | inside D; `solve` on a fix task (fix/bug/fails/...) with a failing test, by default since D-103 (`--loop` skips it); `solve --flow` when a test fails | tests (code) → locate: the traceback and the names the failing test calls lead to ≤ 4 functions (code) → the model writes the fixed function(s) whole → code puts them back; refuses no change, a repeat, a broken file or a test edit → tests; an attempt that does not make fewer tests fail is taken back → up to 4 fixes → done or stuck with a report. Each reply starts with `Cause: …`; from the first failed attempt the debug journal (`.codemitra/debug.md`: hypothesis / change / result) is in every next prompt, and after 3 failed attempts the next one must step back (D-109 C2, `core/debug_journal.py`) | a fresh full run passes; the model never decides | `core/fix_flow.py` | D-096 |
 | **F. Build flow** | `solve --flow`, a one-file task with no failing test | interface read from the starter file (names, arguments) → the model writes the whole file → interface check → tests (anchors quoted in the task are the trusted ones) → repair ≤ 3 | tests pass, fresh run | `core/solve_flow.py` | D-094 step 3 |
 | **G. Learning round** | only `codemitra improve --chat` (you start it) | review: each new signal shown with the failures around it, you mark learn / bug / skip → propose one rule from the "learn" ones → `codemitra score` judges it on held-out cases → kept or dropped; a kept rule marks its signals used; `harness revert` reopens them | the score gate | `core/signal_review.py`, `core/improve_chat.py` | D-098 |
 | **H. Night run** | `/run plan.md 4`, `codemitra night` | flow C1 in the background, up to the hours given; a report at the end | the plan's checks | `core/night.py` | I-16 |
@@ -95,6 +95,16 @@ Guards on the loops (code, not prompts):
   last 5 calls, D-102 P4).
 - **Evidence report** after every change: what changed (path:line), what ran, what is not checked (Stage 2.6).
 - **Unverified claims** ("all tests pass" with no run behind it) are flagged (E-110).
+- **Project rules** (D-109 C1, `core/rules.py`): `.codemitra/rules/*.md`, a first line `paths: <globs>`; a read/write/
+  edit/append of a matching file carries the rule's text in its result, once per turn (chat) or per run (solve).
+- **Tests after a change, chat** (D-109): a failed round is written to the debug journal and the next note carries it
+  and asks for a `Cause:` line (C2); the first passing run checks once that the turn's new test files fail on the code
+  before its source changes, in a temporary copy; a test that passes there is named to the model (C4,
+  `core/fail_first.py`).
+- **"I am blocked"** (D-109 C5): the change phase's finish gate accepts it only for a user decision, a tool failure
+  outside the code (network, permission, credentials, quota, disk) or the same failure three turns running; otherwise
+  the reason goes back and the turn goes on (`blocked` rows).
+- **Record rows** carry `source`: user / tool / model / harness, from the row kind (D-109 C5, `loop.source_of`).
 - **Compaction** when the context fills; the plan is put back word for word (Stage 2.7). Before it, if a bigger context fits free memory comfortably (laptop only, no num_ctx in codemitra.toml), a menu asks to grow for the session instead (D-107, `status_model._offer_bigger_context`).
 - Always on since D-103 (published evidence, ROADMAP D-103), in `solve` only (the chat has none of the three): only the last 5 tool outputs stay, a repeat read of an
   unchanged file gets a note, a failing test run starts with the failure capsule (D-097).
@@ -126,13 +136,13 @@ builder (+ check_code, run_command), debugger (edit, check, tests, command), rev
 
 ## 5. Your commands (in the chat)
 
-Questions and work: `/plan <task>` · `/do <task>` · `/run [plan] [h]` · `/night` · `/spec [F-nnn]` · `/review [staged]` ·
+Questions and work: `/plan <task>` · `/do <task>` · `/run [plan] [h]` · `/night` · `/spec [F-nnn]` · `/review [staged]` (three passes: line by line, removed behaviour, Python pitfalls; each finding with a failure scenario; D-109 C3) ·
 `/fix <cmd>` · `/test [cmd]` · `/try` · `! <command>`.
 Changes and git: `/diff` · `/undo [all]` · `/commit [msg] [--generate]` · `/push` · `/pull` · `/github [use <account>]`.
 Feedback: `/good [note]` · `/bad [why]` · `+` / `-` on the empty prompt.
 Session: `/help` · `/status` · `/doctor` · `/free` · `/model` · `/model use <m>` · `/context [128k|256k|auto]` ·
 `/think on|off` · `/mode` · `/role` · `/compact` · `/clear` · `/resume` · `/copy` · `/logs` · `/report` · `exit`.
-Add-ons: `/mcp …` · `/skills …` · `/kaggle …`.
+Add-ons: `/mcp …` · `/skills …` · `/kaggle …` · `/rules` (project rules and their files, D-109 C1).
 Terminal: `codemitra` + `solve`, `night`, `improve`, `coach`, `score`, `harness`, `trace`, `status`, `report`,
 `dashboard`, `share`, `cases`, `practice`, `kaggle`, `remote`, `mcp`, `skills`, `models`, `config`, `logs`, `test`,
 `init`, `setup`, `update` (`codemitra --help`).

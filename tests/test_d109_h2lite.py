@@ -1,0 +1,70 @@
+"""D-109 G2: the lite tuning loop keeps a change only if it fixes a failed learn item and loses nothing held-out;
+the proposer sees CodeMitra's records, never the hidden checks' output."""
+import json
+from types import SimpleNamespace
+
+from bench import h2lite as L
+from bench import specbench as S
+from app.core import improve as I
+
+
+def _items(split, ids):
+    return [SimpleNamespace(id=i, split=split) for i in ids]
+
+
+def _run(monkeypatch, tmp_path, outcomes, changes):
+    """outcomes: (arm, item) -> passed; changes: what the proposer returns each round."""
+    monkeypatch.setattr(S, "hash_problems", lambda: [])
+    monkeypatch.setattr(S, "load_items", lambda only, split: _items(split, ["a", "b"] if split == "learn" else ["h1", "h2"]))
+    monkeypatch.setattr(L, "RESULTS", tmp_path / "results")
+    seen_homes = []
+
+    def run_one(item, repeat, home, work):
+        seen_homes.append(home)
+        arm = home.name
+        return {"item": item.id, "passed": outcomes.get((arm, item.id), False), "ws": str(tmp_path / "nows"),
+                "detail": "HIDDEN CHECK OUTPUT", "seconds": 1}
+
+    monkeypatch.setattr(S, "run_one", run_one)
+    proposals = iter(changes)
+    asked = []
+    monkeypatch.setattr(I, "propose", lambda rep, h, llm, tools: (asked.append(rep), next(proposals))[1])
+    monkeypatch.setattr("app.llm.get_local_llm", lambda *a, **k: None)
+    assert L.main(["run", "--home-base", str(tmp_path / "homes"), "--rounds", "2"]) == 0
+    out = (tmp_path / "results").glob("*.jsonl")
+    rows = [json.loads(x) for f in out for x in f.read_text(encoding="utf-8").splitlines()]
+    return rows[-1]["summary"], seen_homes, asked
+
+
+RULE = (I.Change("rule", "why", text="Run the tests after every edit."), "")
+LIMIT = (I.Change("limit", "why", name="solve_max_steps", value=30), "")
+
+
+def test_a_change_that_fixes_learn_and_keeps_held_out_is_kept(monkeypatch, tmp_path):
+    out = {("base", "a"): True, ("base", "h1"): True, ("r1", "b"): True, ("r1", "h1"): True}
+    summary, homes, _ = _run(monkeypatch, tmp_path, out, [RULE])
+    assert summary["base"] == {"learn": 1, "held_out": 1}
+    assert summary["rounds"][0]["kept"] and summary["rounds"][0]["fixed_learn"] == ["b"]
+    assert "Run the tests after every edit." in summary["final_harness"]
+    assert "Run the tests" in (tmp_path / "homes" / "r1" / "harness.toml").read_text(encoding="utf-8")
+    assert not (tmp_path / "homes" / "base" / "harness.toml").exists()          # the base is the defaults
+    assert (tmp_path / "homes" / "base" / "last_model").read_text() == "qwen3.5:latest"
+    assert json.loads((tmp_path / "homes" / "base" / "backend.json").read_text())["kaggle_use"] == "never"
+
+
+def test_a_held_out_loss_or_no_fix_drops_it(monkeypatch, tmp_path):
+    out = {("base", "h1"): True, ("base", "h2"): True, ("r1", "a"): True, ("r1", "h1"): True}
+    summary, _, _ = _run(monkeypatch, tmp_path, out, [RULE, LIMIT])
+    first, second = summary["rounds"]
+    assert not first["kept"] and first["reason"] == "held-out 1 vs 2"
+    assert not second["kept"] and second["reason"] == "no failed learn item fixed"
+    assert "Run the tests" not in summary["final_harness"]
+
+
+def test_the_proposer_reads_records_not_the_hidden_output(monkeypatch, tmp_path):
+    ws = tmp_path / "nows" / ".codemitra" / "runs" / "1"
+    ws.mkdir(parents=True)
+    (ws / "T1.jsonl").write_text(json.dumps({"kind": "tool", "name": "run_tests", "ok": False}) + "\n",
+                                 encoding="utf-8")
+    _, _, asked = _run(monkeypatch, tmp_path, {}, [(None, "no JSON")])
+    assert "HIDDEN CHECK OUTPUT" not in repr(vars(asked[0]))

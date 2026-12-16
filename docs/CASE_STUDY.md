@@ -23,6 +23,12 @@ materially. Details live in [PROGRESS_LOG.md](PROGRESS_LOG.md) and [EVALS.md](EV
 
 ## Sprint log
 
+### 2026-12-16 · the parked reference items, built (D-109)
+- **Trigger:** "lets complete what are pending and what are partially built": 9 of 54 reference items were parked on triggers by D-104.
+- **What worked:** putting each item in the one place every path goes through: path rules in `loop.run_tool` (chat and solve share it), the debug journal beside the fix flow's existing "earlier attempts", fail-first on the undo journal the chat already keeps, the blocked rule as one more finish-gate check, `source` derived from the row kind (no caller changed).
+- **What did not:** two of Claude's first tests were wrong, not the code: an `edit_file` without a read first (refused, as it should be), and a test that passed without the per-turn reset. Both were fixed so that each new test fails on the old code (23 of 23; plus 3 for the G2 loop).
+- **Built:** C1-C6 (`rules.py`, `debug_journal.py`, three-angle reviewer, `fail_first.py`, the blocked gate and `source`, specbench milestones with criteria and process). G1 and G2 wait for GPU time.
+
 ### 2026-12-16 · root fixes from a live session (D-108)
 - **Trigger:** Claude read the user's session of the day: a musing was planned and built, a question about CodeMitra went to the planner, and a look-up answered from memory while saying "I searched". The user: "we should not patch these fixes, we need to fix these at root level".
 - **What worked:** asking where each decision is made. The router sized messages and never asked whether the user had asked for anything; the look-up phase asked the model to search instead of searching. Two decisions changed, and no phrase pattern was added.

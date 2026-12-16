@@ -55,6 +55,7 @@ changes you did not make. """ + HONEST
 
 # E-103 (live 2026-11-11): asked "do you know about you?" CodeMitra said it had no fixed identity, and when the user
 # planned its features it proposed ones it already has (tools, MCP, Kaggle, tests, learning from feedback)
+from app.core import debug_journal as DJ  # noqa: E402 - D-109 C2
 from app.core import knowledge as KN  # noqa: E402 - D-104 C: the About and mail notes
 
 ABOUT_CODEMITRA = KN.ABOUT
@@ -843,6 +844,9 @@ class ChatSession:
         self.deep: dict | None = None        # D-078 1b: a deep dive's progress (searches, pages) in this turn
         self.look_budget: int | None = None  # the step budget of the last phase
         self._test_fails, self._no_tests_said = 0, False  # D-078 #2: failing test runs after changes this turn
+        self._journal = None  # D-109 C2: this turn's debug journal, from its first failed round
+        self._fail_first_done = False  # D-109 C4: the new tests were run on the old code this turn
+        self._blocked_by_turn: dict[int, str] = {}  # D-109 C5: turn -> the failure it said it was blocked by
         self._last_auto: tuple[str, bool] | None = None    # the run after the last change, while nothing changed
         self.last_phase: str | None = None       # phased: the phase the last turn worked in (None = talk only)
         self.end_info: dict = {}    # extra fields for this turn's turn_end row (the explainer's budget, files cited)
@@ -1004,6 +1008,7 @@ class ChatSession:
         """Count a turn; if you asked the same thing again, the turn before gets a rephrase signal."""
         self.turn_no += 1
         self._turn_wall = time.time()  # D-104 B1: a file modified since then was changed in this turn
+        self.ws.rules_given.clear()  # D-109 C1: each turn gets a project rule again when it touches its files
         handed, self._handed_off = self._handed_off, ""
         # E-215: the planner's turn for a request the chat just handed it is the same ask, not you asking again
         same_ask = bool(handed) and " ".join(handed.split()) == " ".join(str(user).split())
@@ -1537,7 +1542,23 @@ class ChatSession:
             return refuse("broken_json", FG.json_note(bad), files=[b[0] for b in bad[:6]])
         if "recheck" not in done and res.journal and FG.wants_recheck(request) and not asks_only(request):
             return refuse("recheck", FG.recheck_note(request))
+        if "blocked" not in done and FG.says_blocked(text):
+            return self._blocked_gate(text, refuse)
         return ""
+
+    def _blocked_gate(self, text: str, refuse) -> str:
+        """D-109 C5 (Q9): "I am blocked" is accepted for a user decision, an outside cause, or the same cause three
+        turns running (recorded as `blocked` rows with why); otherwise the reason goes back and the turn goes on."""
+        cause = FG.blocked_cause(self.turn_tools)
+        self._blocked_by_turn[self.turn_no] = cause
+        streak = all(self._blocked_by_turn.get(self.turn_no - k) == cause for k in range(FG.BLOCKED_STREAK))
+        outside = FG.outside_cause(self.turn_tools)
+        why = ("user_decision" if FG.asks_decision(text) else "outside" if outside else "same_cause" if streak else "")
+        if why:
+            self.rec.write("blocked", turn=self.turn_no, accepted=why, cause=(outside or cause)[:200])
+            return ""
+        self.rec.write("blocked", turn=self.turn_no, accepted="", cause=cause[:200])
+        return refuse("blocked", FG.blocked_note(self.turn_tools), cause=cause[:200])
 
     def _knowledge_note(self) -> str:
         """D-104 C: the About-you and mail notes that fit this turn's message (words only, no model call); recorded
@@ -1663,6 +1684,13 @@ class ChatSession:
         res.uncovered = T.uncovered(self.ws.root, self._turn_changed(res))
         if ok:
             self._test_fails = 0
+            weak = self._fail_first(res, folder)
+            if weak:  # D-109 C4 (Q10): the new tests pass on the code before the change: they test nothing new
+                names = ", ".join(f"`{w}`" for w in weak[:3])
+                return (f"[CodeMitra: the tests passed ({summary}), but {names} also pass on the code as it was "
+                        "before your change, so they do not test what you changed. Add a test that fails without "
+                        "your change and run it, or tell the user plainly that the change is untested. Never call "
+                        "it tested.]")
             if res.uncovered:  # E-186: a passing run that tests none of the changed files checked nothing
                 names = ", ".join(f"`{u}`" for u in res.uncovered[:3])
                 return (f"[CodeMitra: the tests ran after your change and passed ({summary}), but no test covers "
@@ -1671,13 +1699,32 @@ class ChatSession:
             return (f"[CodeMitra: the tests ran after your change and passed ({summary}). When you are done, tell the "
                     "user what you changed and this result.]")
         self._test_fails += 1
+        if self._journal is None:  # D-109 C2 (Q16): from the first failed round, each round is written down
+            self._journal = DJ.Journal(self.ws.root, self._prev_user_full or "")
+        self._journal.add(DJ.hypothesis(res.text), ", ".join(self._turn_changed(res)) or "(no file)", summary)
+        journal = self._journal.for_prompt()
         if self._test_fails >= rounds:
             return (f"[CodeMitra: the tests still fail after {self._test_fails} rounds of fixes ({summary}). Stop "
-                    "changing code. Tell the user honestly what still fails, why you think it fails, and what you "
-                    "would try next.]")
+                    "changing code. Tell the user honestly what still fails, why you think it fails (use the journal "
+                    f"below: which hypotheses the results ruled out), and what you would try next.{journal}]")
         return (f"[CodeMitra: the tests ran after your change and failed ({summary}). Round {self._test_fails} of "
-                f"{rounds}. The failures:\n{out.strip()[:1500]}\nRead the failing line, fix the cause, and the tests "
-                "run again after your next change.]")
+                f"{rounds}. The failures:\n{out.strip()[:1500]}\n{journal}Read the failing line. Before your next "
+                "change write one line `Cause: <what is wrong and why>`, then fix that cause; the tests run again "
+                "after your next change.]")
+
+    def _fail_first(self, res: TurnResult, folder: str) -> list[str]:
+        """D-109 C4: once per turn, after the first passing run: the test files this turn wrote that pass whole on the
+        code before its source changes (`app/core/fail_first.py`, run in a copy)."""
+        if self._fail_first_done:
+            return []
+        from app.core import fail_first as FFirst
+        if not [r for r in self._turn_changed(res) if FFirst.is_test_file(r)]:
+            return []
+        self._fail_first_done = True
+        with self.hooks.working("Checking the new tests on the old code"):
+            weak = FFirst.passing_on_original(self.ws, res.journal, folder)
+        self.rec.write("fail_first", turn=self.turn_no, passing_on_old=weak)
+        return weak
 
     def _turn_changed(self, res: TurnResult) -> list[str]:
         """The files this turn wrote, relative to the workspace (E-186)."""
@@ -1778,6 +1825,7 @@ class ChatSession:
         self._new_turn(str(user))
         self.turn_tools, self.deep = [], None
         self._test_fails, self._no_tests_said, self._last_auto = 0, False, None
+        self._journal, self._fail_first_done = None, False
         self._check_corrections(of_turn=self.turn_no - 1)  # attributed to the turn they correct
         self.rec.write("turn_start", **self._start_row(str(user)))
         self._remember_asked(str(user))

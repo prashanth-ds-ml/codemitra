@@ -16,6 +16,11 @@ machine or your judgment. Updated every release.
 
 ## Still to check (2026-12-08)
 
+### D-109: rules, debug journal, review angles, fail-first, blocked (after the next ship)
+- [ ] In a project, create `.codemitra/rules/style.md` with a first line `paths: *.py` and a rule; `/rules` lists it. Ask CodeMitra to change a .py file: the rule shows in that read's tool output.
+- [ ] Make a change and run `/review`: three headed parts (Line by line, Removed behaviour, Python pitfalls) and an "Angles walked" line; it takes about three times as long as before.
+- [ ] Ask for a fix where the tests keep failing: from the second round, `.codemitra/debug.md` exists with Hypothesis / Change / Result per attempt. (Add `.codemitra/` to the project's .gitignore if it is not there.)
+
 ### D-108: talk first, and a look-up always searches (after the next ship)
 - [ ] Say "i am just thinking if you could set up a memory graph for our projects": an answer that talks it through and ends with an offer, no plan. Then "yes": the plan appears and includes what you talked about.
 - [ ] Say "build a small todo app with tests": the plan appears straight away, as before.

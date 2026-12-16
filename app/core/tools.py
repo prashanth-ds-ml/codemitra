@@ -47,6 +47,7 @@ class Workspace:
     allowed_outside: set = field(default_factory=set)  # folders the user allowed this session (asked once each)
     python: str = ""  # E-132: the Python its tests use when the caller knows it (the benchmark's own)
     pythonpath: str = ""  # D-100: a folder its tests import from too (the workspace root of a project in it)
+    rules_given: set = field(default_factory=set)  # D-109 C1: project rules already given (the chat clears it per turn)
 
     def __post_init__(self):
         self.root = Path(self.root).resolve()

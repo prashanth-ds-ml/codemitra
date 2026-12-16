@@ -117,6 +117,22 @@ so only one small piece is worth building.
 - **E3** The D-098 review of the 40 signals. **E4** Go or no-go: Kaggle model cache, Playwright in the tool (`ui`
   extra). **E5** U-003 to U-006.
 
+### D-109 (2026-12-16): finish every pending and partly built reference item
+User: "lets complete what are pending and what are partially built". 9 of 54 reference items were not built (parked
+by D-104 on triggers); this unparks them. Code items first (no GPU), then the two runs (GPU hours, asked before
+starting). Each code item gets tests that fail without it; full suite before each commit; logs as usual.
+
+| # | Item | Ref | What "built" means | Where | State |
+|---|---|---|---|---|---|
+| C1 | Path-scoped rules | Qwen Q15 | `.codemitra/rules/*.md` with a `paths:` line of globs; when a tool reads or edits a matching file, the rule's text is given to the model once per turn (chat and solve); `/rules` lists them | new `app/core/rules.py`, chat, engine_lc | built (2026-12-16) |
+| C2 | Debug journal | Qwen Q16 | after the first failed repair, each attempt's hypothesis / change / result goes to `.codemitra/debug.md`; every next round reads it; after 3 failed attempts the next round must step back (name what was assumed, look elsewhere) | fix_flow, chat test-after-change | built (2026-12-16) |
+| C3 | Review angles | Qwen Q17 | `/review` walks three angles (line by line, removed behaviour, Python pitfalls), one call each; every finding has a failure scenario; the answer says which angles it walked | git_cmds `_cmd_review`, reviewer | built (2026-12-16) |
+| C4 | Tests must fail first in the tool loop | Qwen Q10 | a test the chat or solve adds next to a source change is run on the original code in a copy; a test that passes there does not test the change, and the model is told once | finish_gate / chat | built (2026-12-16) |
+| C5 | Evidence provenance, honest "blocked" | Qwen Q9 | every record row says who it came from (user, tool, model); "I am blocked / cannot" is accepted only for a user decision, an outside cause, or the same cause 3 turns running, otherwise the reason goes back and the turn goes on | store / loop recorders, chat | built (2026-12-16) |
+| C6 | Milestone score, complete | Mingbird LRAB | specbench milestones = the mean of tasks passed, criteria passed (partial credit) and the process share (started, ran, checked), as LRAB scores the process | bench/specbench.py | built (2026-12-16) |
+| G1 | 3 trials per item | Qwen Q18, Mingbird 7 | specbench, 3 repeats, qwen3.5:latest, pass@k / pass^k, in EVALS; two arms: solve's request re-read (Mingbird check 7) off and on; its default is then set from the numbers | bench/specbench.py | open (GPU hours) |
+| G2 | Harness² tuning loop | Harness² | a lite Harness²-style loop (user's choice 2026-12-16, over the full Harness² run_domain in WSL: 7-14 builds and an LLM judge per task): the local model reads CodeMitra's own records of the failed learn builds and proposes one change (rule / tool text / limit, `improve.parse_change`); kept only if it fixes a failed learn item and held-out loses nothing; 2 rounds | `bench/h2lite.py`, laptop GPU | running |
+
 ### Parked, with what brings each back
 | Item | Why parked | Comes back when |
 |---|---|---|
@@ -125,7 +141,7 @@ so only one small piece is worth building.
 | Phase 3 three-agent comparison, G4, H1-H4 | hours of GPU, not needed for the goal | before any public "beats Aider" claim |
 | MCP tools by trigger (4.1 second half), 4.2, Playwright MCP (4.3), serena | 0 model MCP calls in 432 sessions (D-101) | a live task needs a server's tool |
 | Self-improvement (Stage 5), experience recall (I-13), vault + handoff, I-31, I-33 | D-098: learning only user-started, from reviewed signals | E3 shows signals worth learning from |
-| Q15 path rules, Q16 debug journal, Q17 review angles, WSL tuning, Harness² lite run | no live failure points to them | a run record shows the failure each one fixes |
+| ~~Q15 path rules, Q16 debug journal, Q17 review angles, WSL tuning, Harness² lite run~~ | unparked by D-109 (above) | |
 | Diff review, request re-read, checklist | D-103 | D-103's triggers |
 | The build flow as a default | fits one-file tasks only | one-file tasks turn out common in your use |
 | E-048 empty block, the status line in the prompt frame, UI polish passes, `/theme`, full-screen app | cosmetic | you ask |

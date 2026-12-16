@@ -24,7 +24,7 @@ import re
 from pathlib import Path
 
 ORDER = ("no_work", "script_not_run", "environment", "tests_failed", "stale_tests", "missing_output", "task_files",
-         "named_unchanged", "broken_json", "recheck")
+         "named_unchanged", "broken_json", "recheck", "blocked")
 MAX_REFUSALS = 3            # per turn: the gate never deadlocks (Mingbird caps each check at 2-3)
 RECHECK_MIN_WORDS = 40      # a request this long, or with 3+ lines, gets the one re-read
 _NO_MODULE = re.compile(r"No module named ['\"]([A-Za-z0-9_][A-Za-z0-9_.]*)['\"]")
@@ -431,3 +431,61 @@ def count_tests(root: Path, files: list[str]) -> int:
 def earlier_note(task_id: str, command: str, summary: str, output: str) -> str:
     tail = "\n".join((output or "").splitlines()[-30:])
     return EARLIER_NOTE.format(task=task_id, command=command, summary=summary, output=tail)
+
+
+# ── D-109 C5 (Qwen Code Q9, goals/goal-runtime.ts): "blocked" only for a reason outside the model ────────────────
+# A small model gives up with "I'm blocked" / "I cannot proceed" while the next step is still in its hands. The claim
+# is accepted for a user decision (it asks the user to choose), an outside cause (a tool failed for a reason the code
+# cannot change: network, permission, credentials, quota, disk), or the same cause three turns running; otherwise
+# the reason goes back and the turn goes on.
+_BLOCKED = re.compile(
+    r"\b(i\s*(am|'m)\s+(blocked|stuck)|i\s*(can'?t|cannot|can not|am unable to|'m unable to)\s+(proceed|continue|"
+    r"complete|finish|go further|move forward|fix (this|it))|(this|it)\s+(is|seems)\s+(blocked|not possible)|"
+    r"(cannot|can'?t) be (done|fixed|completed))\b", re.I)
+_OUTSIDE = re.compile(
+    r"(connection ?(error|refused|reset)|getaddrinfo|name or service not known|could not resolve|network is "
+    r"unreachable|timed? ?out|\b40[13]\b|\b429\b|rate.?limit|quota|unauthori[sz]ed|forbidden|permission denied|"
+    r"access is denied|authentication|api[_ ]?key|credentials?|no space left|requires? (sudo|admin))", re.I)
+_DECISION = re.compile(r"\b(which (one|option|approach|do you)|do you want|would you (like|prefer)|should i|"
+                       r"shall i|your (choice|decision|call)|let me know (which|if|whether))\b", re.I)
+BLOCKED_STREAK = 3
+BLOCKED_NOTE = ("[CodeMitra: you said you are blocked, but no reason outside your control was found: no tool failed "
+                "for a network, permission, credential or quota reason, and you did not ask the user to choose. "
+                "{last}The next step is still yours: read the failing output again, try a different cause or "
+                "another way, and keep going. Say you are blocked only if the user must decide something or a cause "
+                "outside the code stops you.]")
+
+
+def says_blocked(text: str) -> bool:
+    return bool(_BLOCKED.search(text or ""))
+
+
+def asks_decision(text: str) -> bool:
+    """The answer hands the user a choice: a question with a choice word."""
+    return "?" in (text or "") and bool(_DECISION.search(text or ""))
+
+
+def outside_cause(tools: list[tuple[str, bool, str]]) -> str:
+    """The first line of a failed tool output this turn that shows a cause outside the code, or ''."""
+    for _name, ok, out in reversed(tools or []):
+        if ok:
+            continue
+        m = _OUTSIDE.search(out or "")
+        if m:
+            line = next((ln for ln in (out or "").splitlines() if m.group(0) in ln), m.group(0))
+            return line.strip()[:200]
+    return ""
+
+
+def blocked_cause(tools: list[tuple[str, bool, str]]) -> str:
+    """What the turn's last failure was (tool + first line, numbers dropped), to tell the same cause from a new one."""
+    for name, ok, out in reversed(tools or []):
+        if not ok:
+            first = next((ln.strip() for ln in (out or "").splitlines() if ln.strip()), "")
+            return f"{name}: " + re.sub(r"\d+", "#", first)[:160]
+    return ""
+
+
+def blocked_note(tools: list[tuple[str, bool, str]]) -> str:
+    cause = blocked_cause(tools)
+    return BLOCKED_NOTE.format(last=f"The last failure: {cause}. " if cause else "")

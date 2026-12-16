@@ -15,6 +15,12 @@ the top of the archived audit.
 
 **2026-12-16: D-107 built (not shipped):** at the compaction point CodeMitra asks to grow the context when a bigger one fits free memory; default stays 128K. 7 tests; full suite 1,955 green. Live session check today found E-271 (look-up answered without searching) and E-272/E-273 (musing and self-questions sent to the planner); fixed at the root (D-108, F-266/F-267), not shipped. Ornith-1.5 9B researched ([report](../reports/Ornith%201.5%209B%20model%20check.md)): user decided to keep qwen3.5:latest, no change.
 
+**2026-12-16: D-109 code items C1-C6 built (committed; not shipped):** path rules
+(`/rules`), debug journal, three-angle `/review`, fail-first for the chat's new tests, the "blocked" rule with `source`
+on record rows, specbench milestones with criteria and process. 26 new tests (23 fail on the old code; 3 cover the new G2 loop). CI for the
+pushed 5e5e44b is green (Linux, Windows, secrets). **Next:** G1 (3-trial specbench run, request re-read off vs on)
+and G2 (Harness² tuning run in WSL): GPU hours, asked before they start.
+
 ## Open
 - E-226 part 2: a recalled claim is now "recalled" (shown faint, not false); watch live use.
 - D2 step 5 (D-104) parked. USER_TESTS: the live checks for D-104 C and E-225.
@@ -28,7 +34,7 @@ the top of the archived audit.
 - Run tests from this folder: `../../.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider <files>`.
 - local-codex docs are history in `docs/archive/local-codex/` (not instructions).
 - Bench tools: `bench/benchlib.py` (tasks, grading), `bench/run.py`, `bench/proxy.py`, `bench/preflight.py`,
-  `bench/model_screen.py`, `bench/ollama_server.py`.
+  `bench/model_screen.py`, `bench/ollama_server.py`, `bench/h2lite.py` (D-109 G2: the lite tuning loop).
 
 ## Where things are
 | File | What it tracks |

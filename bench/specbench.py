@@ -337,10 +337,11 @@ def run_one(item: Item, repeat: int, home: Path, work: Path) -> dict:
     run_dir, result = _records(ws)
     g = grade(item, ws)
     claimed = claimed_done(result)
-    return {**row, **g, **process(run_dir), "claimed": claimed, "false_done": claimed and not g["passed"],
+    proc = process(run_dir)
+    return {**row, **g, **proc, "claimed": claimed, "false_done": claimed and not g["passed"],
             "exit": rc, "timed_out": rc == -9, "seconds": secs,
             "tasks": f"{result.get('passed_tasks', 0)}/{result.get('total_tasks', 0)}",
-            "milestones": milestones(result, g["passed"]),
+            "milestones": milestones(result, g["passed"], proc["process"]),
             "criteria": result.get("criteria_line", ""),
             "tokens": int(result.get("tokens_in", 0) or 0) + int(result.get("tokens_out", 0) or 0),
             "check_passes": result.get("check_passes", []), "needs_env": result.get("needs_env", {})}
@@ -354,12 +355,29 @@ def run_one(item: Item, repeat: int, home: Path, work: Path) -> dict:
 MILESTONE_WEIGHT, FINAL_WEIGHT = 4 / 7, 3 / 7
 
 
-def milestones(result: dict, passed: bool) -> float:
-    """The share of the plan's tasks that passed (a skill task is one task: the check itself)."""
+def criteria_share(result: dict) -> float | None:
+    """D-109 C6: the share of the spec's checkable criteria that passed (partial credit), or None without criteria.
+    Criteria you answer yourself ("yours") are not counted."""
+    rows = [r for r in (result or {}).get("criteria") or [] if isinstance(r, dict) and r.get("status") != "you"]
+    if rows:
+        return round(sum(r.get("status") == "passed" for r in rows) / len(rows), 3)
+    line = str((result or {}).get("criteria_line") or "")
+    good, bad = line.count("✓"), line.count("✗")
+    return round(good / (good + bad), 3) if good + bad else None
+
+
+def milestones(result: dict, passed: bool, process_share: float | None = None) -> float:
+    """The intermediate steps (Mingbird LRAB): the mean of the share of the plan's tasks that passed (a skill task is
+    one task: the check itself), the share of criteria that passed and the process share (started, ran, checked);
+    a part the run has no number for is left out (D-109 C6)."""
     total = int(result.get("total_tasks", 0) or 0) if result else 0
-    if not total:
-        return 1.0 if passed else 0.0
-    return round(int(result.get("passed_tasks", 0) or 0) / total, 3)
+    parts = [int(result.get("passed_tasks", 0) or 0) / total if total else (1.0 if passed else 0.0)]
+    crit = criteria_share(result)
+    if crit is not None:
+        parts.append(crit)
+    if process_share is not None:
+        parts.append(float(process_share))
+    return round(sum(parts) / len(parts), 3)
 
 
 def pass_at_k(rows: list[dict]) -> tuple[float | None, float | None]:

@@ -19,7 +19,8 @@ class TestReviewerAgent:
         )
 
         assert response.source == "current git diff"
-        assert response.summary == "No material issues found."
+        assert response.summary.startswith("No material issues found.\n\nAngles walked: Line by line")  # D-109 C3
+        assert response.summary.count("No material issues found.") == 1
 
     def test_render_returns_panel(self):
         response = reviewer.ReviewResponse(

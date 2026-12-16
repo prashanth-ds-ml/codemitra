@@ -10,6 +10,7 @@ Rules:
 3. If there are no material issues, say exactly: No material issues found.
 4. Keep the review concise and actionable.
 5. When possible, mention the affected file or change area.
+6. Every finding gives a failure scenario: the input or state, and the wrong result it leads to. No scenario, no finding.
 """
 
 
