@@ -40,6 +40,61 @@ as history, not compared against. The next spec benchmark, Polyglot and personal
 - **Metrics:** pass rate, fixed prompt tokens, broken tool calls, turns, wall time; from M3: frontier tokens, ₹, GPU Wh
 - **Rules:** same tasks, same model, same context and timeout for every agent; runs repeated N times; failures kept
 
+## D-109 G1: the self-checks before "done", off vs on, spec benchmark 23 items x 3 repeats (2026-12-16/17, Kaggle T4, qwen3.5:latest 9.7B at 256K, code a296aa7..3204737 (D-109 + E-275), `python -m bench.specbench run --home <scratch> --repeats 3`, arm A `CODEMITRA_LOOP_EXTRAS=0`, arm B `CODEMITRA_LOOP_EXTRAS=1`)
+**What the arms differ in:** `CODEMITRA_LOOP_EXTRAS` turns on both self-checks together: the long request shown
+again once (Mingbird check 7) and the model's own diff shown once to review before done (D-097). Everything else
+is the same: model, context, step limits, finish gate.
+
+**How it ran:** arm A round 1 ran alone; it stopped once on a network loss on the laptop (E-275, fixed; 2 builds
+cut off by the network were built again, not scored as fails) and once when Claude Code stopped the shell for low
+memory. After the restart the arms ran side by side on one notebook (arm A rounds 2-3, arm B rounds 1-2), then
+arm B alone (round 3). The server answers one request at a time (`OLLAMA_NUM_PARALLEL=1`), so sharing changed speed,
+not what the model saw; no build timed out.
+
+**Result** (`results/specbench/20261216-142226.jsonl` arm A, `results/specbench/20261216-151007.jsonl` arm B):
+
+| | Arm A: self-checks off | Arm B: self-checks on |
+|---|---|---|
+| Score (69 builds) | 0.493 (34 pass) | **0.507** (35 pass) |
+| By repeat | 0.609 / 0.522 / 0.348 | 0.478 / 0.609 / 0.435 |
+| Spread, stable | 0.261, no | 0.174, no |
+| Learn · held-out | 0.476 · 0.519 | 0.524 · 0.481 |
+| Projects · skills | 0.476 · 0.5 | 0.381 · 0.562 |
+| pass@3 · pass^3 | 0.652 · 0.304 | **0.696 · 0.348** |
+| False "done" | 10 of 41 claims (0.244) | 10 of 43 claims (0.233) |
+| Milestones · weighted | 0.749 · 0.639 | **0.787 · 0.667** |
+| Process | 0.976 | 0.952 |
+| Time · tokens | 4.5 h · 5.3M | 4.7 h · 5.6M |
+| Done line (>= 0.7, stable, false done ~0) | not met | not met |
+
+**Reading:** arm B is ahead on every summary number but by one build of 69 (35 vs 34), inside the spread between
+repeats of either arm (0.17-0.26). The self-checks cost about 6% more tokens. They did not lower false "done":
+- `skill-price-parser`: false done in 6 of 6 builds (both arms). The hidden input has a currency word (`INR 2,50,000`);
+  the model's own tests never had one, and "tests of other inputs" did not make it think of one.
+- `trip-validate` arm B r2: the diff review ran twice, the diff showed the existing totals now rounded to 2 decimals,
+  and the model let it through both times (arm A r3 made the same change).
+- Other false dones: a value returned as text instead of numbers (`skill-expenses`, both arms), a set where the spec
+  says a list (`neon-reachable` A r3), tests that missed 1 of 3 planted broken versions (`skill-discount` A r3),
+  totals broken in existing code (`trip-shares` A r3), an existing project test left failing (`trip-shares` B r3).
+
+**Compared with the Stage 3 rerun (0.604, 2026-11-24/25, same benchmark):** both arms score about 0.1 lower. Not
+investigated yet: the code has changed a lot since (D-097..D-109), and per-repeat spread is large.
+
+**What the failed builds show** (from the run records, both arms; candidates, not decisions):
+1. **Stuck at the 20-step limit, then everything rolled back.** Most honest fails. In `skill-leap-days` the model had
+   every test passing (6-7 passed) and later edits broke one; the step's rollback returned to the start, not to the
+   best point. Keeping the best passing point is the strongest candidate.
+2. **Spreadsheet tasks:** the model often writes its own copy of the input `.xlsx` (with a helper script) instead
+   of reading the file it was given. `skill-inventory-value` 0 of 6, `skill-add-rows` 0 of 6, `skill-delete-rows`
+   0 of 6, `skill-marks` 1 of 6.
+3. **Steps spent looking:** many stuck builds used half their 20 steps on `read_file` / `list_files`.
+4. **CodeMitra bugs seen (to log and fix):** a test written first that imports the module the task is about to
+   create (`from stats import GameStats`) was taken for a missing package and stopped the task as "not installed"
+   (`brick-stats` B r2, 68 s); a test filter that selected no tests ("1 deselected") counted as a failing run
+   (`skill-add-rows` A r2); done was accepted with an existing project test failing (`trip-shares` B r3).
+
+**Decision for `CODEMITRA_LOOP_EXTRAS`:** the evidence is within noise; open, to be agreed with the user.
+
 ## D-094 quick set, run 1 of 6, coding sampling + tool loop (2026-12-04 07:40-08:35, laptop GPU, qwen3.5 9B Q4_K_M, num_ctx 32768, code 7917a36, `python -m bench.polyglot run --arm codemitra --only forth,go-counting,connect,grade-school --sampling coding --engine loop`)
 **Stopped after run 1 by the user's choice** (direction changed to real tasks with real tests; the other 5 runs were
 not made). Raw: `results/polyglot/20261204-074050-codemitra.jsonl`.
