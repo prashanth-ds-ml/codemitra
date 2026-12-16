@@ -53,10 +53,45 @@ def _home(base: Path, tag: str, harness_toml: str) -> Path:
     return home
 
 
+RAM_NEEDED_GB = 3.5  # the step runner pauses a local build below 3 GB free (plan_lc.MIN_RUN_RAM_GB)
+RAM_WAIT_S = 30 * 60
+
+
+def wait_for_ram(say=print, sleep=time.sleep, free=None) -> None:
+    """Before a local build: wait (at most RAM_WAIT_S) until RAM_NEEDED_GB is free, so a pause is not a fail."""
+    from app.core import runinfo
+    free = free or runinfo.ram_free_gb
+    waited = 0
+    while waited < RAM_WAIT_S:
+        now = free()
+        if now is None or now >= RAM_NEEDED_GB:
+            return
+        if waited == 0:
+            say(f"  waiting for {RAM_NEEDED_GB} GB free RAM (now {now} GB)")
+        sleep(30)
+        waited += 30
+
+
+def paused(row: dict) -> bool:
+    """The build stopped at the RAM guard (nothing to grade: it never ran its tasks)."""
+    ws = Path(str(row.get("ws") or ""))
+    return bool(S._records(ws)[1].get("paused")) if ws.is_dir() else False
+
+
+def build_one(item, home: Path, work: Path, tries: int = 3) -> dict:
+    row = {}
+    for _ in range(tries):
+        wait_for_ram()
+        row = S.run_one(item, 0, home, work)
+        if not paused(row):
+            return row
+    return {**row, "passed": False, "paused": True}
+
+
 def build_all(items, home: Path, work: Path, out, tag: str) -> dict[str, dict]:
     rows = {}
     for item in items:
-        row = S.run_one(item, 0, home, work / tag)
+        row = build_one(item, home, work / tag)
         row = {"arm": tag, **{k: v for k, v in row.items() if k != "check_passes"}}
         out.write(json.dumps(row, default=str) + "\n")
         out.flush()
@@ -76,7 +111,8 @@ def record_files(rows: dict[str, dict]) -> list[Path]:
 
 
 def passed(rows: dict[str, dict]) -> int:
-    return sum(bool(r.get("passed")) for r in rows.values())
+    """Builds that paused on low memory every try are not counted either way (reported in the rows)."""
+    return sum(bool(r.get("passed")) for r in rows.values() if not r.get("paused"))
 
 
 def cmd_run(args) -> int:

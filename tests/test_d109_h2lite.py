@@ -26,6 +26,7 @@ def _run(monkeypatch, tmp_path, outcomes, changes):
                 "detail": "HIDDEN CHECK OUTPUT", "seconds": 1}
 
     monkeypatch.setattr(S, "run_one", run_one)
+    monkeypatch.setattr(L, "wait_for_ram", lambda: None)
     proposals = iter(changes)
     asked = []
     monkeypatch.setattr(I, "propose", lambda rep, h, llm, tools: (asked.append(rep), next(proposals))[1])
@@ -69,3 +70,22 @@ def test_the_proposer_reads_records_not_the_hidden_output(monkeypatch, tmp_path)
                                  encoding="utf-8")
     _, _, asked = _run(monkeypatch, tmp_path, {}, [(None, "no JSON")])
     assert "HIDDEN CHECK OUTPUT" not in repr(vars(asked[0]))
+
+
+def test_a_build_that_paused_on_low_memory_is_built_again(monkeypatch, tmp_path):
+    calls, waits = [], []
+    monkeypatch.setattr(L, "wait_for_ram", lambda: waits.append(1))
+    monkeypatch.setattr(S, "run_one", lambda item, r, home, work: (calls.append(1), {"passed": len(calls) == 2})[1])
+    monkeypatch.setattr(L, "paused", lambda row: len(calls) == 1)
+    assert L.build_one(SimpleNamespace(id="a"), tmp_path, tmp_path)["passed"] and len(calls) == 2 and len(waits) == 2
+    monkeypatch.setattr(L, "paused", lambda row: True)
+    calls.clear()
+    row = L.build_one(SimpleNamespace(id="a"), tmp_path, tmp_path)
+    assert row["paused"] and not row["passed"] and len(calls) == 3
+    assert L.passed({"a": row, "b": {"passed": True}}) == 1
+
+
+def test_waiting_for_memory_stops_when_enough_is_free():
+    frees, slept = iter([2.0, 2.5, 4.0, 4.0]), []
+    L.wait_for_ram(say=lambda m: None, sleep=slept.append, free=lambda: next(frees))
+    assert slept == [30, 30]
