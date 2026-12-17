@@ -15,12 +15,12 @@ the top of the archived audit.
 
 **2026-12-16: D-107 built (not shipped):** at the compaction point CodeMitra asks to grow the context when a bigger one fits free memory; default stays 128K. 7 tests; full suite 1,955 green. Live session check today found E-271 (look-up answered without searching) and E-272/E-273 (musing and self-questions sent to the planner); fixed at the root (D-108, F-266/F-267), not shipped. Ornith-1.5 9B researched ([report](../reports/Ornith%201.5%209B%20model%20check.md)): user decided to keep qwen3.5:latest, no change.
 
+**2026-12-17: G1 done, G2 stopped at 2 of 23 (nothing running; nothing shipped or pushed).** G1 (Kaggle, 23 items x 3): self-checks off 0.493, on 0.507, within noise; false done 10 and 10; findings and the 3 bugs it showed (E-278..E-280) in EVALS. E-276 fixed (`kaggle start` waits for a new notebook's address). G2 can now use a Kaggle remote (72a824e) and pause / resume (a24f8b5); Kaggle's queue was too long, so it ran on the laptop and Claude Code's low-memory guard stopped it after 2 builds (1 pass, 1 fail). **Next, your choices:** how to resume G2 (EVALS: reap guard off, close apps, 32K, or Kaggle); whether self-checks default on; then fix E-277..E-280 and try "keep the best passing point" instead of rolling back to the start. A queued Kaggle notebook from today may still sit in Kaggle's queue: CodeMitra cannot cancel it; remove it on kaggle.com (it stops itself 30 min after starting unused). Local commits since the last push: a296aa7..a24f8b5.
+
 **2026-12-16: D-109 code items C1-C6 built (committed; not shipped):** path rules
 (`/rules`), debug journal, three-angle `/review`, fail-first for the chat's new tests, the "blocked" rule with `source`
 on record rows, specbench milestones with criteria and process. 26 new tests (23 fail on the old code; 3 cover the new G2 loop). CI for the
-pushed 5e5e44b is green (Linux, Windows, secrets). **Running:** G1 on Kaggle (bench home `C:/Users/prash/codemitra-bench/g1home`, log `logs/g1.log`; arm A self-checks off, then
-arm B on; ~10 h). G2 (`bench/h2lite.py`, the lite loop you chose) runs on the laptop after G1: run together, free RAM fell to 1.7 GB.
-While G1 runs, do not `/kaggle start` in your daily CodeMitra: it would replace the bench's notebook.
+pushed 5e5e44b is green (Linux, Windows, secrets). G1 and G2: see the 2026-12-17 entry above.
 
 ## Open
 - E-226 part 2: a recalled claim is now "recalled" (shown faint, not false); watch live use.

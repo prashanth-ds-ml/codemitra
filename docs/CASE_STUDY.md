@@ -23,6 +23,12 @@ materially. Details live in [PROGRESS_LOG.md](PROGRESS_LOG.md) and [EVALS.md](EV
 
 ## Sprint log
 
+### 2026-12-17 · G1 measured, G2 started (D-109)
+- **Trigger:** "lets complete what are pending and what are partially built": the two GPU items G1 and G2.
+- **What worked:** running G1's two arms side by side on one Kaggle notebook (same model, queued requests); a 69-build run per arm said clearly that the self-checks change little (0.493 vs 0.507) and pointed at what does: false done, rolling back past a passing version, the model writing its own input files, and three CodeMitra bugs.
+- **What did not:** the laptop. G2 at 128K needs 7-8 GB of RAM beside the user's other apps, and Claude Code's low-memory guard killed it twice; Kaggle's queue held the notebook 45+ min. Claude also misread several interim counts during G1 and corrected them to the user.
+- **Built:** E-276 fix, Kaggle remote and pause/resume for the G2 loop; G1 in EVALS; E-277..E-280 logged open.
+
 ### 2026-12-16 · the parked reference items, built (D-109)
 - **Trigger:** "lets complete what are pending and what are partially built": 9 of 54 reference items were parked on triggers by D-104.
 - **What worked:** putting each item in the one place every path goes through: path rules in `loop.run_tool` (chat and solve share it), the debug journal beside the fix flow's existing "earlier attempts", fail-first on the undo journal the chat already keeps, the blocked rule as one more finish-gate check, `source` derived from the row kind (no caller changed).
