@@ -1,4 +1,4 @@
-"""D-109 G2: a lite Harness²-style tuning loop on the spec benchmark, local Ollama only.
+"""D-109 G2: a lite Harness²-style tuning loop on the spec benchmark, on this machine's Ollama or a Kaggle remote.
 
 Harness² (references/harness2) improves an agent by editing its harness, never the model. Its full loop runs 7-14
 builds and an LLM judge per task; this is the lite version the user chose (2026-12-16):
@@ -48,6 +48,9 @@ def seed_home(home: Path, model: str = MODEL) -> Path:
 
 def _home(base: Path, tag: str, harness_toml: str) -> Path:
     home = seed_home(base / tag)
+    remote = base / "proposer" / "remote.json"  # G2 on Kaggle: every arm's builds use the same remote model
+    if remote.is_file():
+        (home / "remote.json").write_text(remote.read_text(encoding="utf-8"), encoding="utf-8")
     if harness_toml:
         (home / "harness.toml").write_text(harness_toml, encoding="utf-8")
     return home
@@ -82,7 +85,10 @@ def build_one(item, home: Path, work: Path, tries: int = 3) -> dict:
     row = {}
     for _ in range(tries):
         wait_for_ram()
-        row = S.run_one(item, 0, home, work)
+        why = S.remote_wait(home)  # a dead remote would silently fall back to this machine (E-275)
+        if why:
+            raise SystemExit(f"stopped before {item.id}: {why}")
+        row = S.build_counted(item, 0, home, work)  # a build broken by the network is built again, never scored
         if not paused(row):
             return row
     return {**row, "passed": False, "paused": True}
@@ -111,8 +117,8 @@ def record_files(rows: dict[str, dict]) -> list[Path]:
 
 
 def passed(rows: dict[str, dict]) -> int:
-    """Builds that paused on low memory every try are not counted either way (reported in the rows)."""
-    return sum(bool(r.get("passed")) for r in rows.values() if not r.get("paused"))
+    """Builds that paused on low memory, or whose model calls kept failing on the network, are not counted."""
+    return sum(bool(r.get("passed")) for r in rows.values() if not r.get("paused") and not r.get("infra"))
 
 
 def cmd_run(args) -> int:
@@ -137,7 +143,10 @@ def cmd_run(args) -> int:
     RESULTS.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     path = RESULTS / f"{stamp}.jsonl"
-    llm = get_local_llm(args.proposer, num_ctx=32768, reasoning=False)
+    from app import remote
+    r = remote.active()  # the proposer home's remote.json (`kaggle start` with CODEMITRA_HOME=<home-base>/proposer)
+    print(f"model: {remote.shown(r['url']) if r else 'this machine'}", flush=True)
+    llm = get_local_llm(args.proposer, num_ctx=32768, reasoning=False, base_url=r["url"] if r else None)
     tools = {s["name"] for s in T.TOOL_SPECS}
     h = H.Harness()
     summary = {"stamp": stamp, "learn": len(learn), "held_out": len(held), "rounds": []}

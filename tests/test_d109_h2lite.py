@@ -27,6 +27,7 @@ def _run(monkeypatch, tmp_path, outcomes, changes):
 
     monkeypatch.setattr(S, "run_one", run_one)
     monkeypatch.setattr(L, "wait_for_ram", lambda: None)
+    monkeypatch.setattr(S, "remote_wait", lambda home: "")
     proposals = iter(changes)
     asked = []
     monkeypatch.setattr(I, "propose", lambda rep, h, llm, tools: (asked.append(rep), next(proposals))[1])
@@ -75,6 +76,7 @@ def test_the_proposer_reads_records_not_the_hidden_output(monkeypatch, tmp_path)
 def test_a_build_that_paused_on_low_memory_is_built_again(monkeypatch, tmp_path):
     calls, waits = [], []
     monkeypatch.setattr(L, "wait_for_ram", lambda: waits.append(1))
+    monkeypatch.setattr(S, "remote_wait", lambda home: "")
     monkeypatch.setattr(S, "run_one", lambda item, r, home, work: (calls.append(1), {"passed": len(calls) == 2})[1])
     monkeypatch.setattr(L, "paused", lambda row: len(calls) == 1)
     assert L.build_one(SimpleNamespace(id="a"), tmp_path, tmp_path)["passed"] and len(calls) == 2 and len(waits) == 2
@@ -89,3 +91,28 @@ def test_waiting_for_memory_stops_when_enough_is_free():
     frees, slept = iter([2.0, 2.5, 4.0, 4.0]), []
     L.wait_for_ram(say=lambda m: None, sleep=slept.append, free=lambda: next(frees))
     assert slept == [30, 30]
+
+
+def test_on_kaggle_every_arm_uses_the_proposer_homes_remote(monkeypatch, tmp_path):
+    """G2 on Kaggle: `kaggle start` writes <home-base>/proposer/remote.json; each arm's home gets the same one,
+    so no build falls back to this machine's model."""
+    base = tmp_path / "homes"
+    (base / "proposer").mkdir(parents=True)
+    (base / "proposer" / "remote.json").write_text('{"url": "https://x.example/tok", "name": "kaggle"}',
+                                                   encoding="utf-8")
+    for tag in ("base", "r1"):
+        assert json.loads((L._home(base, tag, "") / "remote.json").read_text())["url"] == "https://x.example/tok"
+    assert not (L._home(tmp_path / "other", "base", "") / "remote.json").exists()  # no remote: this machine
+
+
+def test_a_dead_remote_stops_the_loop_and_a_network_broken_build_is_not_scored(monkeypatch, tmp_path):
+    import pytest
+    monkeypatch.setattr(L, "wait_for_ram", lambda: None)
+    monkeypatch.setattr(S, "remote_wait", lambda home: "the remote does not answer: getaddrinfo failed")
+    with pytest.raises(SystemExit, match="remote does not answer"):
+        L.build_one(SimpleNamespace(id="a"), tmp_path, tmp_path)
+    monkeypatch.setattr(S, "remote_wait", lambda home: "")
+    monkeypatch.setattr(S, "build_counted", lambda item, n, home, work: {"passed": False, "infra": "timed out"})
+    monkeypatch.setattr(L, "paused", lambda row: False)
+    row = L.build_one(SimpleNamespace(id="a"), tmp_path, tmp_path)
+    assert row["infra"] and L.passed({"a": row, "b": {"passed": True}}) == 1
