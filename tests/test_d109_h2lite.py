@@ -116,3 +116,51 @@ def test_a_dead_remote_stops_the_loop_and_a_network_broken_build_is_not_scored(m
     monkeypatch.setattr(L, "paused", lambda row: False)
     row = L.build_one(SimpleNamespace(id="a"), tmp_path, tmp_path)
     assert row["infra"] and L.passed({"a": row, "b": {"passed": True}}) == 1
+
+
+def _fake(monkeypatch, tmp_path, outcomes, built, proposals, pause_after=None):
+    monkeypatch.setattr(S, "hash_problems", lambda: [])
+    monkeypatch.setattr(S, "load_items", lambda only, split: _items(split, ["a", "b"] if split == "learn" else ["h1", "h2"]))
+    monkeypatch.setattr(L, "RESULTS", tmp_path / "results")
+    monkeypatch.setattr(L, "wait_for_ram", lambda: None)
+    monkeypatch.setattr(S, "remote_wait", lambda home: "")
+
+    def run_one(item, repeat, home, work):
+        built.append((home.name, item.id))
+        if pause_after and len(built) == pause_after:
+            (tmp_path / "homes" / "PAUSE").write_text("", encoding="utf-8")
+        return {"item": item.id, "passed": outcomes.get((home.name, item.id), False), "ws": str(tmp_path / "nows"),
+                "seconds": 1}
+
+    monkeypatch.setattr(S, "run_one", run_one)
+    it = iter(proposals)
+    monkeypatch.setattr(I, "propose", lambda rep, h, llm, tools: next(it))
+    monkeypatch.setattr("app.llm.get_local_llm", lambda *a, **k: None)
+
+
+def test_pause_then_resume_keeps_finished_builds_and_the_recorded_proposal(monkeypatch, tmp_path):
+    """Pause: a PAUSE file stops the run before its next build. Resume: builds already in the file are not built
+    again, and a round's recorded proposal is reused (the model is not asked again)."""
+    out = {("base", "a"): True, ("base", "h1"): True, ("r1", "b"): True, ("r1", "h1"): True}
+    built = []
+    _fake(monkeypatch, tmp_path, out, built, [RULE], pause_after=5)  # base: 4 builds, then r1 b is build 5
+    homes = str(tmp_path / "homes")
+    assert L.main(["run", "--home-base", homes, "--rounds", "1"]) == 4
+    assert built == [("base", "a"), ("base", "b"), ("base", "h1"), ("base", "h2"), ("r1", "b")]
+    path = next((tmp_path / "results").glob("*.jsonl"))
+    assert sum("proposal" in json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()) == 1
+
+    built2 = []
+    _fake(monkeypatch, tmp_path, out, built2, [])  # an empty proposer: asking it again would fail
+    assert L.main(["run", "--home-base", homes, "--rounds", "1", "--resume", str(path)]) == 0
+    assert built2 == [("r1", "h1"), ("r1", "h2")]          # only what the paused run had not built
+    assert not (tmp_path / "homes" / "PAUSE").exists()
+    summary = json.loads(path.read_text(encoding="utf-8").splitlines()[-1])["summary"]
+    assert summary["base"] == {"learn": 1, "held_out": 1} and summary["rounds"][0]["kept"]
+    assert "Run the tests after every edit." in summary["final_harness"]
+
+
+def test_a_resume_builds_again_what_the_network_or_low_memory_stopped():
+    assert L.finished({"passed": False}) and L.finished({"passed": True})
+    assert not L.finished({"passed": False, "infra": "timed out"}) and not L.finished({"passed": False, "paused": True})
+    assert not L.finished({"error": "setup: boom"})

@@ -14,7 +14,11 @@ builds and an LLM judge per task; this is the lite version the user chose (2026-
 Each item is built once per arm (one repeat): a flip can be noise (the 3-repeat spread was 0.117, EVALS), so a kept
 change needs a fixed learn item AND no held-out loss, and the result says so.
 
-    python -m bench.h2lite run --home-base <dir> [--rounds 2] [--only a,b]
+    python -m bench.h2lite run --home-base <dir> [--rounds 2] [--only a,b] [--resume results/h2lite/<stamp>.jsonl]
+
+Pause and resume: create <home-base>/PAUSE and the run stops cleanly before its next build (or stop the process; the
+build it was on is lost). `--resume <file>` keeps every finished build in that file and each round's recorded
+proposal (asking the model again could propose something else), and goes on from there.
 """
 from __future__ import annotations
 
@@ -94,9 +98,26 @@ def build_one(item, home: Path, work: Path, tries: int = 3) -> dict:
     return {**row, "passed": False, "paused": True}
 
 
-def build_all(items, home: Path, work: Path, out, tag: str) -> dict[str, dict]:
+class Paused(Exception):
+    pass
+
+
+def finished(row: dict) -> bool:
+    """A build a resume keeps: graded, and not stopped by low memory or the network (those are built again)."""
+    return "passed" in row and not row.get("paused") and not row.get("infra")
+
+
+def build_all(items, home: Path, work: Path, out, tag: str, done: dict | None = None,
+              pause: Path | None = None) -> dict[str, dict]:
     rows = {}
     for item in items:
+        kept = (done or {}).get((tag, item.id))
+        if kept:
+            rows[item.id] = kept
+            print(f"  {tag} {item.id}: {'pass' if kept.get('passed') else 'fail'} (built before)", flush=True)
+            continue
+        if pause and pause.exists():
+            raise Paused(f"{tag} {item.id}")
         row = build_one(item, home, work / tag)
         row = {"arm": tag, **{k: v for k, v in row.items() if k != "check_passes"}}
         out.write(json.dumps(row, default=str) + "\n")
@@ -142,50 +163,70 @@ def cmd_run(args) -> int:
     work = Path(args.work).resolve() if args.work else base_dir / "work"
     RESULTS.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    path = RESULTS / f"{stamp}.jsonl"
+    path = Path(args.resume).resolve() if args.resume else RESULTS / f"{stamp}.jsonl"
+    old = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()] if args.resume else []
+    done = {(r["arm"], r["item"]): r for r in old if "item" in r and "arm" in r and finished(r)}
+    proposals = {r["proposal"]: r for r in old if "proposal" in r}
+    if args.resume:
+        print(f"resuming {path.name}: {len(done)} builds kept, {len(proposals)} proposals kept", flush=True)
+    pause = base_dir / "PAUSE"
+    if pause.exists():
+        pause.unlink()  # a run starts (or resumes) unpaused
     from app import remote
-    r = remote.active()  # the proposer home's remote.json (`kaggle start` with CODEMITRA_HOME=<home-base>/proposer)
-    print(f"model: {remote.shown(r['url']) if r else 'this machine'}", flush=True)
-    llm = get_local_llm(args.proposer, num_ctx=32768, reasoning=False, base_url=r["url"] if r else None)
+    rem = remote.active()  # the proposer home's remote.json (`kaggle start` with CODEMITRA_HOME=<home-base>/proposer)
+    print(f"model: {remote.shown(rem['url']) if rem else 'this machine'}", flush=True)
+    llm = get_local_llm(args.proposer, num_ctx=32768, reasoning=False, base_url=rem["url"] if rem else None)
     tools = {s["name"] for s in T.TOOL_SPECS}
     h = H.Harness()
     summary = {"stamp": stamp, "learn": len(learn), "held_out": len(held), "rounds": []}
-    with path.open("a", encoding="utf-8") as out:
-        print(f"base: {len(learn)} learn + {len(held)} held-out items -> {path}", flush=True)
-        home = _home(base_dir, "base", "")
-        base_learn = build_all(learn, home, work, out, "base")
-        base_held = build_all(held, home, work, out, "base")
-        summary["base"] = {"learn": passed(base_learn), "held_out": passed(base_held)}
-        failed = {k: v for k, v in base_learn.items() if not v.get("passed")}
-        held_best = passed(base_held)
-        for r in range(1, args.rounds + 1):
-            if not failed:
-                break
-            rep = A.analyze(record_files(failed))
-            change, why = I.propose(rep, h, llm, tools)
-            entry = {"round": r, "change": change.describe() if change else "", "why": (change.why if change else why)}
-            print(f"round {r}: {entry['change'] or 'no usable change: ' + why}", flush=True)
-            if not change:
-                summary["rounds"].append({**entry, "kept": False})
-                break
-            cand = change.apply(h)
-            home = _home(base_dir, f"r{r}", H.to_toml(cand))
-            again = build_all([i for i in learn if i.id in failed], home, work, out, f"r{r}")
-            fixed = [k for k, v in again.items() if v.get("passed")]
-            entry["fixed_learn"] = fixed
-            if not fixed:
-                summary["rounds"].append({**entry, "kept": False, "reason": "no failed learn item fixed"})
-                continue
-            cand_held = build_all(held, home, work, out, f"r{r}")
-            entry["held_out"] = passed(cand_held)
-            keep = passed(cand_held) >= held_best
-            entry.update(kept=keep, reason=f"held-out {passed(cand_held)} vs {held_best}")
-            summary["rounds"].append(entry)
-            if keep:
-                h, held_best = cand, passed(cand_held)
-                failed = {k: v for k, v in again.items() if not v.get("passed")}
-        summary["final_harness"] = H.to_toml(h)
-        out.write(json.dumps({"summary": summary}) + "\n")
+    try:
+        with path.open("a", encoding="utf-8") as out:
+            print(f"base: {len(learn)} learn + {len(held)} held-out items -> {path}", flush=True)
+            home = _home(base_dir, "base", "")
+            base_learn = build_all(learn, home, work, out, "base", done, pause)
+            base_held = build_all(held, home, work, out, "base", done, pause)
+            summary["base"] = {"learn": passed(base_learn), "held_out": passed(base_held)}
+            failed = {k: v for k, v in base_learn.items() if not v.get("passed")}
+            held_best = passed(base_held)
+            for r in range(1, args.rounds + 1):
+                if not failed:
+                    break
+                prop = proposals.get(r)
+                if prop is None:  # recorded before any build of the round, so a resume builds the same change
+                    rep = A.analyze(record_files(failed))
+                    change, why = I.propose(rep, h, llm, tools)
+                    cand = change.apply(h) if change else None
+                    prop = {"proposal": r, "change": change.describe() if change else "",
+                            "why": change.why if change else why, "toml": H.to_toml(cand) if cand else ""}
+                    out.write(json.dumps(prop) + "\n")
+                    out.flush()
+                entry = {"round": r, "change": prop["change"], "why": prop["why"]}
+                print(f"round {r}: {entry['change'] or 'no usable change: ' + prop['why']}", flush=True)
+                if not prop["toml"]:
+                    summary["rounds"].append({**entry, "kept": False})
+                    break
+                home = _home(base_dir, f"r{r}", prop["toml"])
+                cand = H.load(home / "harness.toml")
+                again = build_all([i for i in learn if i.id in failed], home, work, out, f"r{r}", done, pause)
+                fixed = [k for k, v in again.items() if v.get("passed")]
+                entry["fixed_learn"] = fixed
+                if not fixed:
+                    summary["rounds"].append({**entry, "kept": False, "reason": "no failed learn item fixed"})
+                    continue
+                cand_held = build_all(held, home, work, out, f"r{r}", done, pause)
+                entry["held_out"] = passed(cand_held)
+                keep = passed(cand_held) >= held_best
+                entry.update(kept=keep, reason=f"held-out {passed(cand_held)} vs {held_best}")
+                summary["rounds"].append(entry)
+                if keep:
+                    h, held_best = cand, passed(cand_held)
+                    failed = {k: v for k, v in again.items() if not v.get("passed")}
+            summary["final_harness"] = H.to_toml(h)
+            out.write(json.dumps({"summary": summary}) + "\n")
+    except Paused as where:
+        print(f"paused before {where}. Resume with: python -m bench.h2lite run --home-base {args.home_base} "
+              f"--rounds {args.rounds} --resume {path}", flush=True)
+        return 4
     print(json.dumps(summary, indent=1))
     return 0
 
@@ -199,6 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--only", default="")
     r.add_argument("--work", default="")
     r.add_argument("--proposer", default="qwen3.5:latest")
+    r.add_argument("--resume", default="", help="a results file of a stopped run: go on from it")
     return cmd_run(ap.parse_args(argv))
 
 
