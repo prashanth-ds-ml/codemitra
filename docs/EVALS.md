@@ -40,6 +40,73 @@ as history, not compared against. The next spec benchmark, Polyglot and personal
 - **Metrics:** pass rate, fixed prompt tokens, broken tool calls, turns, wall time; from M3: frontier tokens, ₹, GPU Wh
 - **Rules:** same tasks, same model, same context and timeout for every agent; runs repeated N times; failures kept
 
+## Benchmark check for v1.0, 2026-12-17 (no GPU; code on branch v1-prep)
+
+**What was checked**, for each of the 23 spec benchmark tasks (ABC checklist: a do-nothing run scores 0, a known good
+answer passes, tasks that always fail are read by hand):
+- **Do nothing scores 0:** the 7 project tasks with `python -m bench.specbench selftest` ("selftest ok"); the 16 skill
+  tasks with a small script that sets up each task and runs its hidden check on the untouched files (all 16 fail).
+- **Solvable:** the 7 project tasks have a reference solution in `bench/specs/reference/`, and the selftest shows it
+  passes the hidden check with the project's own tests still green. The 16 skill tasks have a correct answer in
+  `tests/test_builtin_skills_v090.py` (40 passed today); each test proves the hidden check fails the starting files
+  and passes the correct one.
+- **Hidden checks unchanged:** `hash_problems()` is empty (every hidden check matches `bench/specs/hidden.sha256`).
+- **Always failing in G1** (0 of 6 builds over both arms): read the task, its hidden check and the failed builds'
+  records.
+
+| Task | Do nothing = 0? | Solvable? (how proven) | G1 | Verdict |
+|---|---|---|---|---|
+| trip-summary | yes | yes (reference, selftest) | 0/6 | fair; agent weakness: 3-task feature, the `summary` command (T3) never added; once a dict where the project uses tuples |
+| trip-validate | yes | yes (reference) | 4/6 | fair |
+| trip-shares | yes | yes (reference) | 3/6 | fair |
+| neon-scores | yes | yes (reference) | 1/6 | fair |
+| neon-reachable | yes | yes (reference) | 2/6 | fair |
+| brick-stats | yes | yes (reference) | 4/6 | fair |
+| brick-levels | yes | yes (reference) | 4/6 | fair |
+| skill-greet-cli, stats-empty, csv-total | yes | yes (test reference) | 17/18 | fair |
+| **skill-price-parser** | yes | yes (test reference) | 0/6, all 6 false "done" | **broken: the task asks only that the 3 given tests pass; the hidden check also needs 3 inputs the task never names (`INR 2,50,000.25`, `Rs.0.75`, `' ₹ 12,345 '`). E-282** |
+| skill-discount, slugify, stack | yes | yes (good tests catch all 3 planted bugs) | 16/18 | fair |
+| skill-cart-coupon, config-keyerror | yes | yes (test fix) | 12/12 | fair |
+| skill-leap-days | yes | yes (test fix) | 1/6 | fair; agent weakness (stuck at the step limit, then rolled back) |
+| **skill-expenses** | yes | yes (test reference) | 0/6 | fair; agent weakness: amounts kept as text (`'1,250.50'`), or the SUM on the wrong column. The task asks for a SUM, which needs numbers |
+| skill-marks | yes | yes (test reference) | 1/6 | fair; harder because of E-284 |
+| **skill-inventory-value** | yes | yes (test reference) | 0/6 | fair check; the Value column never added (workbook unchanged in 5 of 6 builds, the sixth overwrote a header). **Tool gap (E-284)** |
+| skill-design-shop | yes | yes (test reference) | 4/6 | fair (passing builds ran a script through `run_tests`) |
+| **skill-add-rows** | yes | yes (test reference) | 0/6 | fair, a bit strict: the Total row must stay last and its formula must be `=SUM(C2:Cn)` (a working `=SUM(C2:C7)+C9+C10` would fail; no G1 build failed for that reason). Rows added below the Total, or the workbook not changed. **Tool gap (E-284)** |
+| **skill-delete-rows** | yes | yes (test reference) | 0/6 | fair check; no row deleted in 6 of 6 builds. **Tool gap (E-284)** |
+
+**Verdict:** 22 of 23 tasks are fair. **One task is broken: `skill-price-parser` (E-282).** It caused 6 of G1's 20
+false "done" claims. Without it, false "done" would be 7 of 38 claims (A) and 7 of 40 (B), about 0.18 instead of
+0.24, and pass@1 0.515 (A) and 0.530 (B). The headline numbers below keep it, because that is what ran. Fixing the
+task means changing its text (the hidden check can stay), which is a new benchmark version; a rerun of that one
+task needs the user's OK for Kaggle time.
+
+**Also found:** the four spreadsheet edit tasks are fair, but `solve` has no tool to run a script and `read_file`
+shows an `.xlsx` as bytes (E-284). So the spreadsheet scores say more about the tool set than about the model. And
+the run records hide the key name in a `KeyError` (E-283), which made the records harder to read.
+
+## G1 numbers with intervals (2026-12-17, `python -m bench.report_g1 results/specbench/20261216-142226.jsonl results/specbench/20261216-151007.jsonl`)
+
+The same G1 rows as the section below, counted the same way, with intervals added. The "tasks resampled" interval
+picks the 23 tasks again at random (10,000 times, seed 7), each with all its repeats, because the 3 builds of one task
+are not independent. It is the honest one; the Wilson interval treats all 69 builds as independent.
+
+| | A: self-checks off | B: self-checks on |
+|---|---|---|
+| Tasks x repeats (builds) | 23 x 3 (69) | 23 x 3 (69) |
+| pass@1 (builds passed) | 0.493 (34 of 69) | 0.507 (35 of 69) |
+| 95% Wilson interval | 38%-61% | 39%-62% |
+| 95% interval, tasks resampled | 32%-65% | 33%-67% |
+| pass@3 (task passed at least once) | 0.652 | 0.696 |
+| pass^3 (task passed every time) | 0.304 | 0.348 |
+| False "done" (of its done claims) | 10 of 41 (0.244; 14%-39%) | 10 of 43 (0.233; 13%-38%) |
+| Median time per build | 3.0 min | 3.1 min |
+| Median tokens per build | 74K | 64K |
+
+Task by task (23 tasks, passes out of 3): B better on 5, A better on 4, the same on 14; sign test p = 1.00.
+**Reading: the two arms are within noise.** The intervals are about ±12 (Wilson) to ±17 (tasks resampled) points wide: 23 tasks
+cannot show a difference of a few points.
+
 ## D-109 G2: the lite tuning loop, base round started (2026-12-17 09:23-10:10, laptop RTX 5050, qwen3.5:latest at 128K, code a24f8b5, `python -m bench.h2lite run --home-base <home>/codemitra-bench/g2k --rounds 2`) - stopped at 2 of 23
 
 Not a result yet: the base round stopped after 2 builds, both kept in `results/h2lite/20261217-092342.jsonl`.
