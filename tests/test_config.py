@@ -106,10 +106,10 @@ def test_list_user_gpu_processes_filters_to_current_user(monkeypatch):
             return self._name
 
     monkeypatch.setattr(config, "psutil", SimpleNamespace(Process=lambda pid: {
-        111: FakeProc(111, "python.exe", "PRASH\\prash", ["python", "serve.py"], 2 * 1024 ** 3),
+        111: FakeProc(111, "python.exe", "DESKTOP\\dev", ["python", "serve.py"], 2 * 1024 ** 3),
         222: FakeProc(222, "chrome.exe", "OTHER\\user", ["chrome"], 1 * 1024 ** 3),
     }[pid]))
-    monkeypatch.setattr(config, "_current_username", lambda: "prash")
+    monkeypatch.setattr(config, "_current_username", lambda: "dev")
     monkeypatch.setattr(config.os, "getpid", lambda: 9999)
     monkeypatch.setattr(
         config.subprocess,
@@ -136,14 +136,14 @@ def test_list_reclaimable_processes_merges_local_ai_and_gpu(monkeypatch):
     monkeypatch.setattr(
         config,
         "list_local_ai_processes",
-        lambda: [SimpleNamespace(pid=111, name="ollama.exe", memory_gib=2.0, cpu_pct=None, command="ollama serve", gpu_memory_gib=None, owner="prash", category="local-ai")],
+        lambda: [SimpleNamespace(pid=111, name="ollama.exe", memory_gib=2.0, cpu_pct=None, command="ollama serve", gpu_memory_gib=None, owner="dev", category="local-ai")],
     )
     monkeypatch.setattr(
         config,
         "list_user_gpu_processes",
         lambda: [
-            SimpleNamespace(pid=111, name="ollama.exe", memory_gib=2.0, cpu_pct=None, command="ollama serve", gpu_memory_gib=3.0, owner="prash", category="gpu"),
-            SimpleNamespace(pid=333, name="python.exe", memory_gib=1.0, cpu_pct=None, command="python train.py", gpu_memory_gib=1.5, owner="prash", category="gpu"),
+            SimpleNamespace(pid=111, name="ollama.exe", memory_gib=2.0, cpu_pct=None, command="ollama serve", gpu_memory_gib=3.0, owner="dev", category="gpu"),
+            SimpleNamespace(pid=333, name="python.exe", memory_gib=1.0, cpu_pct=None, command="python train.py", gpu_memory_gib=1.5, owner="dev", category="gpu"),
         ],
     )
 

@@ -22,7 +22,7 @@ class OfflineApi:
     """A KaggleApi with a key whose network calls fail like the live start without Wi-Fi."""
 
     def get_config_value(self, name):
-        return "prash" if name == "username" else None
+        return "kuser" if name == "username" else None
 
     def build_kaggle_client(self):
         raise DNS_FAIL
@@ -53,7 +53,7 @@ def test_readiness_without_network_is_a_problem_line(monkeypatch):
     monkeypatch.setattr(K, "has_key", lambda: True)
     r = K.readiness(api_factory=OfflineApi)                          # crashed with ConnectionError before
     assert r["ok"] is False and r["problem"] == "Kaggle cannot be reached (no internet?): working on this machine"
-    assert r["user"] == "prash"
+    assert r["user"] == "kuser"
 
 
 def test_readiness_never_raises(monkeypatch):
@@ -69,7 +69,7 @@ def test_the_chat_starts_offline_and_says_so(harness, monkeypatch, tmp_path, cap
     """The live start: a key on the machine, Kaggle wanted when needed, no Wi-Fi."""
     from app import backend
     key = tmp_path / "kaggle.json"
-    key.write_text('{"username": "prash", "key": "k"}', encoding="utf-8")
+    key.write_text('{"username": "kuser", "key": "k"}', encoding="utf-8")
     monkeypatch.setattr(K, "key_path", lambda: key)
     backend.save_prefs(kaggle_use="when-needed")
     monkeypatch.setattr(K, "client", OfflineApi)
@@ -83,7 +83,7 @@ def test_the_chat_starts_offline_and_says_so(harness, monkeypatch, tmp_path, cap
 def test_an_unexpected_error_in_the_kaggle_check_never_stops_the_start(harness, monkeypatch, tmp_path, capsys):  # noqa: F811
     from app import backend
     key = tmp_path / "kaggle.json"
-    key.write_text('{"username": "prash", "key": "k"}', encoding="utf-8")
+    key.write_text('{"username": "kuser", "key": "k"}', encoding="utf-8")
     monkeypatch.setattr(K, "key_path", lambda: key)
     backend.save_prefs(kaggle_use="when-needed")
 
