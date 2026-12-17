@@ -72,6 +72,12 @@ use and the live checks are mine. (Author: confirm or rewrite this line.)
 
 ## Sprint log
 
+### 2026-12-17 · v1.0 prep (D-110)
+- **Trigger:** "when can we call codemitra complete": research set a closed finish line of 12 items.
+- **What worked:** checking the benchmark itself (do nothing = 0, a known good answer per task, the always-failing tasks read by hand) found one unfair task behind 6 of 20 false "done" claims.
+- **What did not:** the spreadsheet tasks measure a tool gap (no way to run a script in `solve`) more than the model.
+- **Built:** README results and limitations, `bench/report_g1.py`, SECURITY / CONTRIBUTING, path clean-up, drafts for the changelog, release notes, this case study and the post.
+
 ### 2026-12-17 · G1 measured, G2 started (D-109)
 - **Trigger:** "lets complete what are pending and what are partially built": the two GPU items G1 and G2.
 - **What worked:** running G1's two arms side by side on one Kaggle notebook (same model, queued requests); a 69-build run per arm said clearly that the self-checks change little (0.493 vs 0.507) and pointed at what does: false done, rolling back past a passing version, the model writing its own input files, and three CodeMitra bugs.
