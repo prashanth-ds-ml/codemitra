@@ -58,6 +58,53 @@ Your next message already tells CodeMitra how the last answer went ("why don't y
 - **Tell me** in a [feedback issue](https://github.com/prashanth-ds-ml/codemitra/issues/new?template=feedback.yml)
   (2 minutes) or a [bug report](https://github.com/prashanth-ds-ml/codemitra/issues/new?template=bug.yml).
 
+## Results
+
+CodeMitra is measured on its own spec benchmark: 23 small tasks (7 features on 3 real projects, 16 one-file tasks).
+It builds each task alone, unattended, and **hidden tests it never sees decide pass or fail**. Each task ran 3 times,
+in two setups (its two self-checks before "done" off and on).
+
+| | Self-checks off | Self-checks on (default today: off) |
+|---|---|---|
+| Builds passed (pass@1) | **0.49** (34 of 69) | **0.51** (35 of 69) |
+| 95% interval (tasks resampled) | 0.32-0.65 | 0.33-0.67 |
+| Task passed at least once in 3 (pass@3) | 0.65 | 0.70 |
+| Task passed all 3 times (pass^3) | 0.30 | 0.35 |
+| False "done" (said done, hidden tests fail) | 10 of 41 claims (0.24) | 10 of 43 claims (0.23) |
+| Median time · tokens per build | 3.0 min · 74K | 3.1 min · 64K |
+
+- **Model:** qwen3.5 9B (`qwen3.5:latest`, Q4_K_M) through Ollama, 256K context.
+- **Hardware:** the model ran on a free Kaggle T4 GPU; CodeMitra and the tests ran on a laptop (RTX 5050, 8 GB).
+- **Code:** commits a296aa7 to 3204737 (2026-12-16/17). Raw rows: `results/specbench/20261216-142226.jsonl` (off)
+  and `results/specbench/20261216-151007.jsonl` (on).
+- **The two setups are within noise** (one build apart; better on 5 tasks, worse on 4).
+- **These are the tasks the harness was tuned on (a dev set), not a held-out test.** One task turned out to be unfair
+  (it asks less than its hidden test checks); it accounts for 6 of the 20 false "done" claims. Details and every other
+  run, including the ones that went badly: [docs/EVALS.md](docs/EVALS.md).
+
+Reproduce (from a clone with the dev install; the scratch folder is a copy of your CodeMitra config, with Ollama or a
+Kaggle remote set up in it; one setup is about 4.5 hours on a Kaggle T4; run it again with `CODEMITRA_LOOP_EXTRAS=1`
+for the other column):
+```
+CODEMITRA_LOOP_EXTRAS=0 python -m bench.specbench run --home <scratch folder> --repeats 3
+python -m bench.report_g1 results/specbench/<run A>.jsonl results/specbench/<run B>.jsonl
+```
+
+## Limitations
+
+- **It finishes about half of its own benchmark tasks** with a 9B model. Expect to check its work.
+- **It still says "done" when it is not, about 1 time in 4** (E-201 is open). It checks its work with tests, but the
+  tests it writes itself can be wrong. Your own tests are the best guard.
+- **It is slow on a laptop:** about 8-30 tokens a second. The free Kaggle GPU helps, within Kaggle's weekly hours.
+- **Small and medium projects only.** It is not built for large codebases.
+- **With an 8 GB GPU (or none)** the setup picks the smaller 4B model. The numbers above are for the 9B; the 4B was
+  not benchmarked.
+- **The margin is wide:** 23 tasks x 3 repeats cannot show small differences.
+- **Spreadsheet edit tasks are weak** (0 of 6 on three of them): in unattended builds it has no tool to run a script.
+
+Problems with setup, Ollama, memory or a missing model: [troubleshooting](docs/guide/SETUP.md#troubleshooting) and
+[Kaggle problems](docs/guide/KAGGLE.md#problems).
+
 ## Guides
 | | |
 |---|---|
