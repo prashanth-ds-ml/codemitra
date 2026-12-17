@@ -19,10 +19,48 @@ One image, ~200 words, no hype words.
 | 2 | v0.1 | Cutting the agent prompt from ~12K to ~3K tokens | planned | - | - |
 | 3 | v0.2 | Same model, five agents: the table | planned | - | - |
 | 4 | v0.3 | % solved on my GPU, and what the cloud cost for the rest | planned | - | - |
-| 5 | v1.0 | Article: method, results, honest limits | planned | - | - |
+| 5 | v1.0 | Article: method, results, honest limits | draft (2026-12-17) | - | - |
 | 6 | Stage 3 | My coding agent said "done" 12 times when it wasn't | draft | - | - |
 
 ## Drafts
+
+### v1.0 · draft (2026-12-17) · LinkedIn post · "My local coding assistant finishes half its tasks. Here is how I know."
+
+*DRAFT by Claude - rewrite in your own voice before posting.*
+
+My coding assistant, CodeMitra, runs on a 9B model on a free GPU. On its own 23-task benchmark it passes about
+half the builds (0.49-0.51). About 1 in 4 times it says "done", it is wrong.
+
+What I tried: a coding agent built for small local models instead of frontier ones. A small prompt, few tools, and
+a finish gate: "done" counts only when the tests pass. Every task is judged by hidden tests it never sees, 3 times.
+
+What happened: half is about what other 7-9B agents reach on harder public benchmarks. Two extra self-checks I was
+sure would help made no difference (one build in 69). When I checked the benchmark itself, one of my own 23 tasks
+was unfair: it caused 6 of the 20 false "done" claims.
+
+One lesson: on a small model, the checks outside the model do the work. Count false "done" on every run, and check
+your benchmark before you trust it.
+
+v1.0 is out: [link]. Results, limits and every run, including the bad ones, are in the repo.
+
+### v1.0 · draft (2026-12-17) · article outline · "Building a coding agent for a 9B model: method, results, limits"
+
+*DRAFT by Claude - an outline to write from; the case study ([CASE_STUDY.md](CASE_STUDY.md)) has the details.*
+
+1. **The problem:** frontier agents on a laptop model: 2.7K-12.2K tokens of prompt before any code, broken tool
+   calls, loops, false "done".
+2. **The method:** built for a small model (small prompt, few tools, tolerant parsing, a visible budget); a finish
+   gate on real tests; LangChain and LangGraph for the loop; local records of every step.
+3. **How it is measured:** 23 spec tasks on 3 real projects plus 16 small tasks; hidden, hashed tests; 3 repeats;
+   pass@1 with intervals, pass@3, pass^3, false "done". The benchmark check: do-nothing scores 0, every task has a
+   known good answer, the always-failing tasks read by hand (one task was unfair).
+4. **Results:** 0.49 and 0.51 (95% interval about 0.32-0.67); false "done" about 0.24; the self-checks within
+   noise. These are the tasks it was tuned on.
+5. **Honest limits:** half the tasks; 1 in 4 "done" claims wrong; 8-30 tokens a second on a laptop; small and
+   medium projects; the 4B model for 8 GB machines not benchmarked; no measured gain from learning yet.
+6. **What I would tell another engineer:** checks outside the model; count false "done"; check the benchmark; with
+   23 tasks, report intervals; write the finish line down.
+
 
 ### Stage 3 · draft (2026-11-24) · "My coding agent said 'done' 12 times when it wasn't"
 

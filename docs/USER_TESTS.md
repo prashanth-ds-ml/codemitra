@@ -10,9 +10,31 @@ machine or your judgment. Updated every release.
 | U-001 | Before starting | Write the GPU model, VRAM and current power cap in STATUS.md | Your machine settings | done by Claude via `nvidia-smi` (2026-10-24) |
 | U-002 | M0 | Log in to the stock agents used as baselines | Your accounts | not needed: all five run on Ollama without a login (2026-10-26) |
 | U-003 | M0 | Approve the release check, then the first push and the v0.0 post | Publishing is your call | open |
-| U-004 | M4 | Record the 2-minute demo video | Your voice and screen | open |
+| U-004 | M4 | Record the 15-30 s demo for the README (script below; the 2-minute video is optional, D-110) | Your voice and screen | open |
 | U-005 | M4 | Fresh-eyes read of README and CASE_STUDY | Needs someone who did not write them | open |
 | U-006 | M0 | Free RAM before model runs: close Edge, Chrome and the ChatGPT app, or reboot and open nothing else | Your apps and tabs | open again: done 2026-10-26 for the model check (~6 GB free), but the idle bench server was then stopped for low memory; needed before the baselines |
+
+### U-004: the demo script (15-30 s, for the top of the README)
+
+**What the viewer should see:** CodeMitra builds a small feature from a written spec, runs the tests, and does not
+say "done" while a test fails. Record the terminal only (for example with asciinema, or a screen recorder at a big
+font). Real time is a few minutes on the laptop: cut the waits, or speed them up, and say so in the caption.
+
+1. **Set up a tiny project** (before recording): a folder `demo-shop` with `cart.py` (a `Cart` with `add(item,
+   price)` and `total()`), `tests/test_cart.py` (2 passing tests), `git init` and one commit. Add
+   `specs/F-001-discount.md`: "Add `apply_discount(percent)` to Cart; 0-100 only, else ValueError; total rounds to
+   2 decimals", with one task whose "Done when" is `python -m pytest -q`. Ask Claude to write these files (the spec
+   must follow the spec format that `solve --plan` checks).
+2. **Recording, shot 1 (3-5 s):** `cd demo-shop` and `cat specs/F-001-discount.md` (the viewer sees the spec).
+3. **Shot 2 (10-15 s, sped up):** `codemitra solve --plan specs/F-001-discount.md`. The viewer sees it write a test
+   first, the test fail, then the change, then the tests run.
+4. **Shot 3 (5 s), the point of the demo:** the moment a test still fails and CodeMitra sends "done" back ("not done
+   yet", or the end line that says what was not verified). If it does not happen in the take, record again, or end
+   on the honest end line that lists what the final test run verified.
+5. **Shot 4 (3 s):** `python -m pytest -q` by hand: all green.
+6. **Caption:** "qwen3.5 9B on a laptop GPU (sped up 4x). It only says done when your tests pass."
+
+Claude embeds the file at the top of the README once you send it (B6).
 
 ## Still to check (2026-12-08)
 

@@ -3,23 +3,72 @@
 One page for outside readers (recruiters, clients, engineers). Written at M4 (v1.0); updated only when results change
 materially. Details live in [PROGRESS_LOG.md](PROGRESS_LOG.md) and [EVALS.md](EVALS.md).
 
+> **DRAFT - to be rewritten in the author's voice.** Claude drafted this from EVALS, DECISIONS and the sprint log
+> below (2026-12-17). Every number here is in [EVALS.md](EVALS.md).
+
 ## Problem
-(Coding agents are built for frontier models; on a small local model they break. Evidence from M0.)
+Coding agents like Claude Code, Codex and OpenCode can talk to local models, but they are built for frontier models.
+Their fixed prompt alone is 2.7K-12.2K tokens before any code is read (measured, EVALS M0), they offer many tools,
+and they expect strict tool-call formats. On a 4-9B model running on an 8 GB laptop GPU they often break: broken tool
+calls, loops, and "done" when nothing works. The user is me: I wanted a coding partner for my own projects that runs
+on my own machine, with no API key and no subscription.
 
 ## Approach
-(Harness built for small models; test-gated escalation; cost meter.)
+- **Built for a small model:** a small prompt, few tools, tolerant parsing of tool calls a small model writes as
+  text, a loop guard, and a step budget the model can see.
+- **A finish gate:** "done" is accepted only when the checks pass. Your tests decide, not the model's word.
+- **Standard parts where they exist:** the loop is LangChain's `create_agent` on LangGraph; CodeMitra adds only what
+  no component does, as its own middleware (finish gate, text tool calls, loop guard, local records).
+- **Local first:** the laptop GPU through Ollama, or a free Kaggle GPU when the laptop is too small.
+- **An honest benchmark:** 23 tasks from written specs, judged by hidden tests the agent never sees (hashed in the
+  repo), 3 repeats, false "done" counted on every run.
+
+**Constraints:** one person, an 8 GB GPU and 24 GB of RAM, a free Kaggle GPU with weekly hours, one model loaded at
+a time. **Key decisions:** build for small models instead of adapting a frontier agent (D-001); move to LangChain and
+LangGraph instead of a home-made loop (D-086, D-090); hidden, hashed tests decide pass or fail; learning from use
+only when the user starts it, from signals the user reviewed (D-098); a closed v1.0 list instead of an open plan
+(D-110).
 
 ## Results
-(Headline numbers from EVALS.md.)
+On its own benchmark with qwen3.5 9B, CodeMitra passes about half the builds: **0.49 and 0.51** in two setups
+(95% interval about 0.32-0.67), and **about 1 in 4 "done" claims is wrong** (10 of 41 and 10 of 43). A task passes
+at least once in 3 tries 65-70% of the time, and every time 30-35%. A median build takes about 3 minutes and 64-74K
+tokens. These are the tasks the harness was tuned on, not a held-out test.
+
+**Null results, reported as they came:**
+- Two extra self-checks before "done" (re-reading the request, reviewing its own diff) made no measurable difference:
+  one build apart out of 69, better on 5 tasks and worse on 4.
+- The project's own bar for this stage (a score of 0.7, stable, false "done" near 0) was never met. Its own rule says
+  a 9B model near 0.5 means the model is the limit.
+- A self-tuning experiment (G2) stopped at 2 of 23 builds when the laptop ran out of memory; it is parked.
+- There is no measured gain from "learning from use" yet, so the README no longer claims it.
 
 ## What did not work
-(Honest list.)
+- **The model's own tests:** most false "done" claims come from tests the model wrote that miss the real case
+  (E-201, still open).
+- **Rolling back too far:** when a build hit its step limit, it rolled back to the start, even when it had passed
+  every test on the way.
+- **Spreadsheet edits:** unattended builds have no tool to run a script, so editing an `.xlsx` was 0 of 6 on three
+  tasks (E-284).
+- **One unfair benchmark task:** a check of all 23 tasks found one that asks less than its hidden test checks
+  (E-282); it accounts for 6 of the 20 false "done" claims.
+- **The laptop as a lab:** long runs on 8 GB of GPU beside daily apps got killed for memory; Kaggle's queue was slow.
 
 ## Lessons
-(Top 3-5 from LESSONS.md that other engineers can use.)
+1. **On a small model, the checks outside the model do the work.** Tests, tool output and the user's "no" help; asking
+   the model to check itself helped little.
+2. **Count false "done" on every run.** It is the number that tells you whether you can trust the tool.
+3. **Check the benchmark, not only the agent.** A do-nothing run must score 0, every task needs a known good answer,
+   and tasks that always fail need reading by hand.
+4. **With 23 tasks, a difference of one or two builds is noise.** Report intervals, not single numbers.
+5. **Write the finish line down.** An open plan kept growing; a closed list of 12 items made the release possible.
 
 ## What's next
-(Phase 2 items chosen by impact.)
+After v1.0: maintenance only, root fixes from daily use. If one thing is picked up again, it is keeping the best
+passing point instead of rolling back to the start, or a larger model (Gemma 12B) to test "the model is the limit".
+
+**How AI was used:** the code and docs were written with Claude Code as a pair programmer; the decisions, the daily
+use and the live checks are mine. (Author: confirm or rewrite this line.)
 
 ## Sprint log
 
