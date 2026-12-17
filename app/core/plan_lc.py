@@ -81,7 +81,16 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
         if git:
             branch, why = L.start_branch(ws)
             emit(L.Event("note", {"text": f"working on branch {branch}" if branch else f"no git branch ({why})"}))
-        return {"idx": 0, "results": {}, "kept": [], "commits": {}, "branch": branch, "t0": time.time()}
+        kept = []
+        if full_test_command and any(t.test_command and t.test_command != full_test_command for t in tasks):
+            # E-280: tasks check only their own tests; the project's suite, if it passes now, must still pass
+            before = T.run_tests(ws, command=full_test_command)
+            emit(L.Event("note", {"text": f"project tests before the plan: {before.summary}"
+                                          + ("" if before.passed else " (failing already: not kept as a check)"),
+                                  "ok": before.passed}))
+            if before.passed:
+                kept.append(("the project", full_test_command))
+        return {"idx": 0, "results": {}, "kept": kept, "commits": {}, "branch": branch, "t0": time.time()}
 
     def task_node(state: PlanState) -> dict:
         idx = state["idx"]

@@ -51,6 +51,8 @@ Not a result yet: the base round stopped after 2 builds, both kept in `results/h
 
 Why it stopped: Kaggle's queue held the notebook 45+ min, so on the user's word G2 moved to the laptop. There the model takes 7-8 GB of RAM at 128K beside ~14 GB of other apps; free RAM fell to 2-3 GB and Claude Code's low-memory guard killed the run in build 3 (neon-scores; its orphan build was stopped by hand, not scored). The first local start (2026-12-17 02:43) was killed the same way before any build. E-277 made each build wait for RAM the idle model held.
 
+**Parked 2026-12-17 (user's call):** G2 is an experiment (can CodeMitra tune its own rules?); daily use does not depend on it. Pick it up when self-learning from use is the goal, on Kaggle so the laptop stays free.
+
 Resume: `python -m bench.h2lite run --home-base C:/Users/prash/codemitra-bench/g2k --rounds 2 --resume results/h2lite/20261217-092342.jsonl` (keeps both builds). Options open with the user: Claude Code started with `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1`, closing other apps, 32K context for all G2 arms, or Kaggle again.
 
 ## D-109 G1: the self-checks before "done", off vs on, spec benchmark 23 items x 3 repeats (2026-12-16/17, Kaggle T4, qwen3.5:latest 9.7B at 256K, code a296aa7..3204737 (D-109 + E-275), `python -m bench.specbench run --home <scratch> --repeats 3`, arm A `CODEMITRA_LOOP_EXTRAS=0`, arm B `CODEMITRA_LOOP_EXTRAS=1`)

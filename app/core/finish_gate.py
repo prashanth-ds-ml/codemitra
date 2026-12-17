@@ -225,9 +225,23 @@ def missing_module(output: str, root: Path | None = None, declared: str = "") ->
     for f in frames:
         name = Path(f).name
         if name.endswith(".py") and not (name.startswith("test_") or name.endswith("_test.py") or name == "conftest.py"):
-            if "site-packages" not in f.replace("\\", "/"):
+            if _own_source(f, r):
                 return top  # the project's own code imports it: a library to install
     return ""
+
+
+def _own_source(frame: str, root: Path) -> bool:
+    """E-278: a traceback frame in the project's own code, not Python's (importlib, from `..\\..\\AppData\\...`),
+    a venv or site-packages. pytest prints paths relative to the project root."""
+    if "site-packages" in frame.replace("\\", "/"):
+        return False
+    try:
+        p = Path(frame.replace("\\", "/"))
+        p = (p if p.is_absolute() else root / p).resolve()
+        rel = p.relative_to(root.resolve())
+    except (ValueError, OSError):
+        return False
+    return not (rel.parts and rel.parts[0].lower() in (".venv", "venv", "env", ".tox"))
 
 
 _LIB_PHRASE = re.compile(r"\b([A-Za-z][\w.-]*)\s+(?:library|package|module)\b|\b(?:pip install|install)\s+([A-Za-z][\w.-]*)",

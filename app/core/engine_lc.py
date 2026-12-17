@@ -914,6 +914,10 @@ class MitraControl(AgentMiddleware):
                         run.emit(L.Event("tests", {"passed": True, "summary": run.result.tests.summary}))
                     run.finish_with("passed", run.last_text or f"Tests pass: {test.summary}")
                 return reply
+            if test_counts(test.summary) == (None, None):  # E-279: the filter selected no test ("1 deselected")
+                return L.ToolMessage(content=str(reply.content) + "\n\n[CodeMitra: no test ran: that path or keyword "
+                                     "selects nothing. Check the test file and the test names, then run_tests again.]",
+                                     tool_call_id=tid, name=name)
             run.failing_runs += 1
             run.think_next = True  # B4
         stop = run.guard.after(name, output, ok)
