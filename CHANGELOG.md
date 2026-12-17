@@ -2,37 +2,42 @@
 
 All notable changes, newest first. Versions follow the plan in [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## [Unreleased]
+## [Unreleased] (draft for the next release)
+
+Everything since v0.8.9, the last published release. Version 0.9.0 (below) was never published as a release, so it is part of this one too.
+
+### Upgrading from 0.8.x
+- Run `codemitra update`. The dependencies changed (LangChain and LangGraph added, numpy gone, httpx declared), so then run `uv tool install --reinstall -e . --python 3.12` in your clone, or the setup script again.
+- Python 3.12 is now required (0.8.x ran on 3.11).
+- Your settings, notes and sessions in `~/.codemitra` stay as they are. Nothing to move.
+- `CODEMITRA_LOOP_EXTRAS=1` now turns on only the diff review and the request re-read. It is off by default.
+- The model no longer calls MCP servers itself (`mcp_find` / `mcp_call` are gone). `/mcp` still lists and tests them.
+
+### Added
 - **Project rules by path (D-109):** put a rule in `.codemitra/rules/<name>.md` with a first line `paths: app/**/*.py`; CodeMitra gives it to the model when it reads or edits a matching file. `/rules` lists them.
 - **A repair remembers what it tried (D-109):** after a failed fix, each attempt's cause, change and result go to `.codemitra/debug.md` and into the next attempt; after three, the next one must step back and look for another cause.
 - **`/review` looks three ways (D-109):** line by line, what the change removed, and Python pitfalls, one pass each; every finding names how it fails, and the review says which passes it made.
+- **Grow the context instead of summarising (D-107):** when a chat fills its 128K and a bigger context fits the free memory comfortably, CodeMitra asks: grow for this session, or summarise as usual. Never on Kaggle, at most once a session; the next start is back at 128K.
+- **`/undo` takes back a shell command (D-104 B4):** before a command that may write, CodeMitra snapshots the project; files the command changed, created or deleted go into the undo journal with their exact old bytes. A project over 2,000 files or 20 MB gets no backup, and the result says so.
+- **`/try` starts your real apps (E-218):** a script named after the folder, scripts with a `__main__` block, and apps one folder down (`gui/`, `html/`); asks once when an app starts more than one way.
+- **Web pages are checked in a headless browser (E-220):** page errors, failed requests, a blank page, a screenshot. Optional: the `ui` extra (Playwright).
+- **A running app's later errors come back (E-219):** shown with your next message, with the debug flow offered.
+- **`/fix <cmd>` uses the fix flow for failing tests (E-217).**
+- **Kaggle starts show their stage timings (E-222)** and keep them in `kaggle-starts.jsonl`.
+- **GitHub, debug flow, quick commands (D-099, D-100):** `/github`, `/push`, `/pull` as your GitHub account; a reported bug is reproduced as a test, then fixed; "undo that", "run the tests", "run it" run at once.
+- **`codemitra solve --flow` fixes a failing test in a real project (D-096):** the traceback and the failing test lead to the functions to change; the model writes them whole; CodeMitra puts them back, runs the tests, and tries up to 4 fixes. A one-file task still gets the build flow. The tool loop stays the default.
+- **Failing test output in a few lines (D-096):** each failing test's id, the line it failed on, the error lines and the frames it went through.
+
+### Changed
 - **New tests must test the change (D-109):** when a chat turn changes code and adds a test that also passes on the old code, the model is told that test checks nothing new.
 - **"I'm blocked" needs a reason (D-109):** accepted when you must decide something, a cause outside the code stops it (network, permission, keys, quota), or the same failure repeats three turns; otherwise CodeMitra sends it back to keep going. Record rows now say whether they came from you, a tool or the model.
-- **`kaggle start` waits for a new address (E-276):** a ready notebook's tunnel name can take minutes to reach your computer's DNS; start now waits up to 5 minutes for it instead of 30 seconds, so it no longer gives up on a notebook that is running and using GPU hours.
-- **The G2 tuning loop can use Kaggle (D-109):** `bench.h2lite` copies `<home-base>/proposer/remote.json` (written by `kaggle start` with that home) into every arm's home and sends the proposer there too; it waits for a remote that stops answering and stops if it stays gone, and a build broken by the network is built again and never scored (as the spec bench does, E-275).
-- **The G2 tuning loop can pause and resume (D-109):** create `<home-base>/PAUSE` and it stops cleanly before its next build; `--resume <results file>` keeps every finished build and each round's recorded proposal (the model is not asked again) and goes on from there. A build stopped by low memory or the network is built again.
-- **Benchmark milestones count criteria and process (D-109):** specbench's milestone score is the mean of tasks passed, criteria passed and the process share.
 - **Thinking out loud is not a build order (D-108):** "i am just thinking if you can …" or a question about CodeMitra is talked through, ending with an offer; only an instruction ("build …", "can you add …") or your yes to the offer starts the planner.
 - **A look-up always searches (D-108):** asking CodeMitra to look something up runs the web search itself before the answer, so it can no longer answer from memory as if it had searched.
-- **Grow the context instead of summarising (D-107):** when a chat fills its 128K and a bigger context fits the free memory comfortably, CodeMitra asks: grow for this session, or summarise as usual. Never on Kaggle, at most once a session; the next start is back at 128K.
-- **The audit of 2026-12-10, five batches (E-226..E-270):** every file was read against the code; the findings and their fixes are in `docs/archive/AUDIT_2026-12-10.md`.
-- **CI is green again (E-227):** `bench/bench.py` shadowed the `bench` package; it is `bench/benchlib.py` now.
-- **Secrets stay secret (E-228..E-232, E-251, E-252):** doctor, `/status` and the config view never print the Kaggle token; `cat` refuses `.env` and key files; `python -m X` asks when X was written this turn; MCP servers imported from a project's own files stay untrusted; the scrubber knows Kaggle, Slack, Hugging Face, Google and more GitHub key formats; a token in OLLAMA_HOST never reaches child processes; the automatic Kaggle notebook no longer prints its token into the Kaggle log.
 - **A faster, calmer start (E-241, E-242):** the model list comes from Ollama's API (no `ollama list` subprocess, the likely cause of a blank start); the Kaggle check waits 8 s at most; the header keeps the folder's name, shows roles only when they differ and the dashboard only when it runs; the tips line is last; migration notes show after the header.
-- **Kaggle in the chat (E-236..E-238):** ctrl+c during `/kaggle start` keeps following the run in the background and switches when it is ready; hints say `/kaggle …`; an unknown subcommand shows usage; a hung API call never keeps the command open; step 5 of the checklist remembers the first run that got ready; a re-followed queued run counts the time it already waited.
-- **Keys and menus (E-235, E-239, E-240, E-243..E-247):** ctrl+c stops a slash command, not CodeMitra; `+`/`-` rates only as the whole message; the `/` menu inserts just the command; Esc on an edit approval is a plain no; `/commit` flags are whole words; `/clear` resets the context counters; `kaggle status` typed without a slash goes into the input box as `/kaggle status`; ctrl+c at the exit questions leaves cleanly, each waits 10 s; `/quit` exits.
-- **What the records say (E-226, E-248..E-250, E-253..E-267):** the screen's "Unverified" and the claim record use one rule set; a claim recalled from an earlier session shows as a faint ↺ line, not false; an empty decide or reviewer reply is an error, never a pass; phased turns count every call's tokens; bug reports without a change verb reach the debug flow; a refused run_tests is no test run; the fix flow's Changed line leaves out attempts taken back; `/undo` keeps line endings and undoes flow writes; judge runs are not stored as sessions; offline model calls have a wall-clock timeout; the engine names its own bugs instead of blaming Ollama.
-- **Smaller fixes:** a broken `codemitra.toml` is named and skipped; policy files read as UTF-8; the update's git pull never waits for a password and says when it pulled commits; commit drafting states when it cut a big diff; `/mcp call` with non-object JSON is an error message; fit and `/think` wording; theme colours everywhere.
-- **Removed (Batch 5):** `test/`, `misc/` (and the numpy dependency), `templates/`, `app/events.py`, the old SYSTEM_PROMPT, filesystem.py's test-only tools and their approval previews, the shell's never-used background tasks. `httpx` is declared; `requires-python` is 3.12, as CI tests.
-- **Docs:** STATUS holds only the current state (its history is in PROGRESS_LOG); done and parked plans moved to `docs/archive/` with an index; the release list is `docs/RELEASE.md`; CLAUDE.md reads ROADMAP and pushes with GH_TOKEN.
-- **A Kaggle run stuck in the queue no longer blocks Kaggle (E-225):** `kaggle start` (and the background start) replaces a run queued for more than 2 hours instead of waiting on it; `kaggle stop` and `kaggle status` say plainly that a queued run cannot be cancelled from CodeMitra and name its page.
 - **The build flow's end line says what was verified (D-104 B2):** like `solve` and the fix flow, from its final test run.
-- **A number in an XML tool call keeps its written form (E-223):** "1.50" passed to a text parameter stays "1.50".
 - **The prompts ask to tell checked from assumed (D-105, Qwen Code Q6).**
-- **`main.py` split (D-104 D2):** the CLI commands, git, status/model, and approval code now live in `app/commands/`; no behaviour change.
 - **A smaller chat prompt (D-104 C):** "About you" and the mail-drafting rules are sent only with a message that asks for them ("what can you do", "draft a mail"), not on every call.
 - **The fix flow's end line says what was verified (D-104 B2):** the final test run, and the files it kept when it got stuck.
-- **`/undo` takes back a shell command (D-104 B4):** before a command that may write, CodeMitra snapshots the project; files the command changed, created or deleted go into the undo journal with their exact old bytes. A project over 2,000 files or 20 MB gets no backup, and the result says so.
 - **No "done" about files that did not change (D-104 B1):** a file the task names must exist, and a file the answer says it changed or created must show a change; otherwise the answer goes back once.
 - **An honest end line in `solve` (D-104 B2):** under Done, what a test run after the last change verified, and which files changed after it. The prompts ask the model to say plainly what failed or was not run.
 - **Wrong-type tool arguments fixed in code (D-104 B3):** "5" for a number, "true" for a yes/no, a list written as a string: converted by the tool's schema before the call, and recorded.
@@ -43,31 +48,46 @@ All notable changes, newest first. Versions follow the plan in [docs/ROADMAP.md]
 - **Cut-off tool calls in `solve` (D-102):** a call cut at the output limit is told to write in parts; an unreadable one is told the same call will fail again; no blind retry.
 - **Tool calls written as text (D-102):** `read_file(path="a.py")` as the whole reply runs; XML calls inside a code fence are examples, not calls; `&lt;` in a value is decoded.
 - **Long command output (D-102):** the model sees the first 1/5 and the last 4/5, and the full output is saved in `.codemitra/output/` for it to read.
-- **A missed edit says when only the spaces differ (D-102).**
-- **Benchmark numbers (D-102):** `bench.specbench` reports milestones (tasks passed), a weighted score (4/7 milestones + 3/7 final), pass@k and pass^k. A fault-injection model tests `solve` against errors, timeouts, empty and cut-off replies.
-- **`/try` starts your real apps (E-218):** a script named after the folder, scripts with a `__main__` block, and apps one folder down (`gui/`, `html/`); asks once when an app starts more than one way.
-- **Web pages are checked in a headless browser (E-220):** page errors, failed requests, a blank page, a screenshot. Optional: the `ui` extra (Playwright).
-- **A running app's later errors come back (E-219):** shown with your next message, with the debug flow offered.
-- **`/fix <cmd>` uses the fix flow for failing tests (E-217).**
 - **Context from free memory (E-221):** estimates follow the measured points; with no context chosen, the start takes the largest that fits.
-- **Kaggle starts show their stage timings (E-222)** and keep them in `kaggle-starts.jsonl`.
-- **Removed (E-216, D-101):** the model's `mcp_find` / `mcp_call` and the per-role MCP server lists.
-- **GitHub, debug flow, quick commands (D-099, D-100):** `/github`, `/push`, `/pull` as your GitHub account; a reported bug is reproduced as a test, then fixed; "undo that", "run the tests", "run it" run at once.
-- **Fixes from the review before daily use (E-206, E-207):** a fix-flow attempt that does not help is taken back, so a stuck run never leaves your code worse; `solve --flow` fixes a failing test only when the task asks for a fix; a fix that needs a new import keeps it; tsconfig/.vscode JSON with comments and YAML with tags (`!Ref`) can be edited; long chat reasoning is no longer cut; a crash says whether it is Ollama or a CodeMitra bug.
 - **The chat stops a looping or over-long answer (D-097):** the same stream guard as `solve`, and an answer cap that fits the room left in the context.
 - **Edits never break JSON, TOML or YAML files (D-097):** refused like a broken Python edit; so is a whole-file write over a file that parses.
 - **Tool-loop extras to measure (D-097):** with `CODEMITRA_LOOP_EXTRAS=1`, only the last 5 tool outputs stay, a repeat read of an unchanged file gets a note, the model reviews its diff before done, and a failing run starts with a short summary.
-- **`codemitra solve --flow` fixes a failing test in a real project (D-096):** the traceback and the failing test lead to the functions to change; the model writes them whole; CodeMitra puts them back, runs the tests, and tries up to 4 fixes. A one-file task still gets the build flow. The tool loop stays the default.
-- **Failing test output in a few lines (D-096):** each failing test's id, the line it failed on, the error lines and the frames it went through.
-- **`bench.personal run --tests visible --engine flow` (D-096):** the failing test stays in the folder, read-only; the fixed flows instead of the tool loop.
-- **Removed unused code (D-096):** `app/agents/response.py` and 15 functions and properties nothing called.
 - **Edits that fail say why and never break a file (D-095):** an edit that changes nothing is an error instead of "Edited"; an edit that would make a Python file stop parsing is refused, the file kept, with how it would have looked; an edit whose `old` text is not found shows the closest real lines with line numbers.
-- **Double indentation fixed (E-203):** `old` without its indentation and `new` with it no longer doubles the line's indentation.
 - **Thinking that runs long is not lost (D-095):** the thinking cap is 2048 tokens (was 4000) and what was thought so far goes into the re-ask with thinking off.
 - **The model sees its budget (D-095):** after each tool result in `solve`: "N model calls left".
 - **No silent context overflow (D-095):** each solve call's answer cap is lowered when the prompt leaves less room in the context, and the record says so.
-- **`bench.polyglot run --tests visible` (D-095):** the real tests stay in the workspace, read-only, and decide done; results go to a separate `-visible` file.
 - **Harness fixes against loops and false done (D-094):** Qwen's coding sampling, a stream guard that stops repeating or over-long thinking, a stuck guard with a report, a 20-call budget per solve, `codemitra solve --flow` (opt-in fixed flow), and new numbers per Polyglot run.
+
+### Fixed
+- **`kaggle start` waits for a new address (E-276):** a ready notebook's tunnel name can take minutes to reach your computer's DNS; start now waits up to 5 minutes for it instead of 30 seconds, so it no longer gives up on a notebook that is running and using GPU hours.
+- **Secrets stay secret (E-228..E-232, E-251, E-252):** doctor, `/status` and the config view never print the Kaggle token; `cat` refuses `.env` and key files; `python -m X` asks when X was written this turn; MCP servers imported from a project's own files stay untrusted; the scrubber knows Kaggle, Slack, Hugging Face, Google and more GitHub key formats; a token in OLLAMA_HOST never reaches child processes; the automatic Kaggle notebook no longer prints its token into the Kaggle log.
+- **Kaggle in the chat (E-236..E-238):** ctrl+c during `/kaggle start` keeps following the run in the background and switches when it is ready; hints say `/kaggle …`; an unknown subcommand shows usage; a hung API call never keeps the command open; step 5 of the checklist remembers the first run that got ready; a re-followed queued run counts the time it already waited.
+- **Keys and menus (E-235, E-239, E-240, E-243..E-247):** ctrl+c stops a slash command, not CodeMitra; `+`/`-` rates only as the whole message; the `/` menu inserts just the command; Esc on an edit approval is a plain no; `/commit` flags are whole words; `/clear` resets the context counters; `kaggle status` typed without a slash goes into the input box as `/kaggle status`; ctrl+c at the exit questions leaves cleanly, each waits 10 s; `/quit` exits.
+- **What the records say (E-226, E-248..E-250, E-253..E-267):** the screen's "Unverified" and the claim record use one rule set; a claim recalled from an earlier session shows as a faint ↺ line, not false; an empty decide or reviewer reply is an error, never a pass; phased turns count every call's tokens; bug reports without a change verb reach the debug flow; a refused run_tests is no test run; the fix flow's Changed line leaves out attempts taken back; `/undo` keeps line endings and undoes flow writes; judge runs are not stored as sessions; offline model calls have a wall-clock timeout; the engine names its own bugs instead of blaming Ollama.
+- **Smaller fixes:** a broken `codemitra.toml` is named and skipped; policy files read as UTF-8; the update's git pull never waits for a password and says when it pulled commits; commit drafting states when it cut a big diff; `/mcp call` with non-object JSON is an error message; fit and `/think` wording; theme colours everywhere.
+- **A Kaggle run stuck in the queue no longer blocks Kaggle (E-225):** `kaggle start` (and the background start) replaces a run queued for more than 2 hours instead of waiting on it; `kaggle stop` and `kaggle status` say plainly that a queued run cannot be cancelled from CodeMitra and name its page.
+- **A number in an XML tool call keeps its written form (E-223):** "1.50" passed to a text parameter stays "1.50".
+- **A missed edit says when only the spaces differ (D-102).**
+- **Fixes from the review before daily use (E-206, E-207):** a fix-flow attempt that does not help is taken back, so a stuck run never leaves your code worse; `solve --flow` fixes a failing test only when the task asks for a fix; a fix that needs a new import keeps it; tsconfig/.vscode JSON with comments and YAML with tags (`!Ref`) can be edited; long chat reasoning is no longer cut; a crash says whether it is Ollama or a CodeMitra bug.
+- **Double indentation fixed (E-203):** `old` without its indentation and `new` with it no longer doubles the line's indentation.
+
+### Removed
+- **Removed (Batch 5):** `test/`, `misc/` (and the numpy dependency), `templates/`, `app/events.py`, the old SYSTEM_PROMPT, filesystem.py's test-only tools and their approval previews, the shell's never-used background tasks. `httpx` is declared; `requires-python` is 3.12, as CI tests.
+- **Removed (E-216, D-101):** the model's `mcp_find` / `mcp_call` and the per-role MCP server lists.
+- **Removed unused code (D-096):** `app/agents/response.py` and 15 functions and properties nothing called.
+
+### For developers (benchmark, CI, docs)
+- **The G2 tuning loop can use Kaggle (D-109):** `bench.h2lite` copies `<home-base>/proposer/remote.json` (written by `kaggle start` with that home) into every arm's home and sends the proposer there too; it waits for a remote that stops answering and stops if it stays gone, and a build broken by the network is built again and never scored (as the spec bench does, E-275).
+- **The G2 tuning loop can pause and resume (D-109):** create `<home-base>/PAUSE` and it stops cleanly before its next build; `--resume <results file>` keeps every finished build and each round's recorded proposal (the model is not asked again) and goes on from there. A build stopped by low memory or the network is built again.
+- **Benchmark milestones count criteria and process (D-109):** specbench's milestone score is the mean of tasks passed, criteria passed and the process share.
+- **The audit of 2026-12-10, five batches (E-226..E-270):** every file was read against the code; the findings and their fixes are in `docs/archive/AUDIT_2026-12-10.md`.
+- **CI is green again (E-227):** `bench/bench.py` shadowed the `bench` package; it is `bench/benchlib.py` now.
+- **Docs:** STATUS holds only the current state (its history is in PROGRESS_LOG); done and parked plans moved to `docs/archive/` with an index; the release list is `docs/RELEASE.md`; CLAUDE.md reads ROADMAP and pushes with GH_TOKEN.
+- **`main.py` split (D-104 D2):** the CLI commands, git, status/model, and approval code now live in `app/commands/`; no behaviour change.
+- **Benchmark numbers (D-102):** `bench.specbench` reports milestones (tasks passed), a weighted score (4/7 milestones + 3/7 final), pass@k and pass^k. A fault-injection model tests `solve` against errors, timeouts, empty and cut-off replies.
+- **`bench.personal run --tests visible --engine flow` (D-096):** the failing test stays in the folder, read-only; the fixed flows instead of the tool loop.
+- **`bench.polyglot run --tests visible` (D-095):** the real tests stay in the workspace, read-only, and decide done; results go to a separate `-visible` file.
+- **v1.0 prep (D-110):** SECURITY.md and CONTRIBUTING.md; README results and limitations from `bench/report_g1.py`; no personal paths in tracked files; a benchmark check of every task (EVALS).
 
 ## [0.9.0] - 2026-12-02 · LangGraph engine, project memory, safer auto mode
 - **Project memory (I-41, E-188, E-196):** `.codemitra/memory.md` is read at every chat start, so "let's continue" works on the first turn. It holds where the work stands (task, next, decisions, and what the last turn really did, from the records), each changed file with its own test verdict, and facts you asked it to remember. Your own sections in it are kept. Notes from the old `context.md` move in once.
