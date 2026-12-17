@@ -19,7 +19,7 @@ You need git, Python 3.12 and [uv](https://docs.astral.sh/uv/).
 ```
 git clone https://github.com/prashanth-ds-ml/codemitra.git
 cd codemitra
-uv venv
+uv venv --python 3.12
 uv pip install -e ".[dev]"
 ```
 
