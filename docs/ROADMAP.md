@@ -19,6 +19,42 @@ the spec benchmark, on **qwen3.5:9b** (the model CodeMitra uses), 3 repeats.
 D-090), git tag `baseline-2026-11-30`. Every stage's number is measured against its first runs; results from before
 2026-11-30 (classic loop) are history.
 
+## v1.0 finish line (D-110, 2026-12-17)
+
+v1.0 is done when the 12 items below are done. Nothing else blocks it. The nice-to-haves (PyPI, the rest of Polyglot,
+a new held-out set, G2, Gemma 12B, D2 step 5, badges, the person-only checks, a 2-minute video, package clean-up)
+come after, in 1.0.x. New ideas go to SCOPE "Ideas to test", not here. State as of branch `v1-prep` (not pushed).
+
+| # | Item | State | Owner |
+|---|---|---|---|
+| B1 | This finish line in the plan; stale milestone issues #1-#8 closed | partial: written here; issues still open (U5) | Claude, user |
+| B2 | Results in the README (G1, with intervals, pass@3, pass^3, false done, model, hardware, commit) | done on the branch | Claude |
+| B3 | Benchmark check: empty start scores 0, each task solvable, always-failing tasks read by hand | done on the branch (EVALS) | Claude |
+| B4 | Honest "Limitations" section in the README | done on the branch | Claude |
+| B5 | No unproven claims ("learns from its mistakes", `self-improving` topic) | partial: README fixed; topic is the user's (U5) | Claude, user |
+| B6 | A 15-30 s demo at the top of the README | open: script in USER_TESTS U-004 | user records, Claude embeds |
+| B7 | A fresh install by another person, from the README | partial: Claude's own fresh-clone test done; a friend's is open | user (U10) |
+| B8 | One-page CASE_STUDY | partial: draft written; the author rewrites it | Claude drafts, user |
+| B9 | Repo clean: no personal paths, no dead links, STATUS current | done on the branch | Claude |
+| B10 | SECURITY.md, CONTRIBUTING.md, private vulnerability reporting on | partial: files written; the setting is the user's (U5) | Claude, user |
+| B11 | The release: stable surface stated, CHANGELOG, tag, GitHub release (not pre-release), update check sees it | partial: drafts ready; tag and release wait for U2, U12 | Claude prepares, user approves |
+| B12 | One published article and post (method, results, limits) | partial: draft in POSTS.md | Claude drafts, user posts |
+
+**Needs the user:**
+- **U1** The `CODEMITRA_LOOP_EXTRAS` default (G1: on and off are within noise; today it is off).
+- **U2** The version path: release 0.9.0 now and 1.0.0 later, or go straight to 1.0.0.
+- **U3** Leave the old git history (it has old personal paths) as it is. Rewriting history is not planned.
+- **U4** Maintenance only after v1.0 (root fixes from daily use, no new milestones).
+- **U5** GitHub actions only you take: close stale issues #1-#8, remove the `self-improving` topic, turn on private
+  vulnerability reporting, publish the releases.
+- **U6** The security contact is GitHub private reporting only (no email address).
+- **U7** The contribution policy ("please open an issue before a pull request").
+- **U8** Kaggle time for a benchmark rerun, only if the benchmark check finds broken tasks.
+- **U9** Record the 15-30 s demo (script: USER_TESTS U-004).
+- **U10** A friend's fresh install from the README.
+- **U11** The case study and article: where to post, and rewriting them in your own voice.
+- **U12** The final release check approval (U-003).
+
 ## Final plan (D-104, agreed 2026-12-08)
 
 **How it was made:** three read-only audits of every plan in the folder (PLAN, ROADMAP, STATUS, SCOPE ideas, DECISIONS

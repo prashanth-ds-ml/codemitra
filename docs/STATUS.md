@@ -3,6 +3,8 @@
 Current state only; the history of this file is at the end of [PROGRESS_LOG.md](PROGRESS_LOG.md). The plan is
 [ROADMAP.md](ROADMAP.md), "Final plan (D-104)"; the release list is [RELEASE.md](RELEASE.md).
 
+**2026-12-17 (v1.0 prep): the v1.0 finish line is set (D-110, ROADMAP "v1.0 finish line").** a5aa245 is pushed, CI green, and shipped to stable. v1.0 = the 12 items B1-B12; nothing else blocks it. Claude's part is on the local branch `v1-prep` (not pushed). **Next, yours:** the U1-U12 list in that ROADMAP section.
+
 **2026-12-10: the full audit is done ([AUDIT_2026-12-10.md](archive/AUDIT_2026-12-10.md)), all five batches.**
 42 fixes with tests (E-226..E-270): CI green again (E-227), secrets never printed or passed on, a faster start
 (no `ollama list` subprocess, Kaggle check 8 s at most), Kaggle in the chat follows a run after ctrl+c, keys and menus
@@ -17,7 +19,7 @@ the top of the archived audit.
 
 **2026-12-17 (later): G2 parked; E-278..E-280 fixed (F-271..F-273).** G2 is not needed for daily use; its resume command stays in EVALS. The three G1 bugs are fixed with 4 tests (3 fail on the old code). E-277 (G2 only) waits with G2. `LOOP_EXTRAS` default unchanged (off) until the user decides.
 
-**2026-12-17: G1 done, G2 stopped at 2 of 23 (nothing running; nothing shipped or pushed).** G1 (Kaggle, 23 items x 3): self-checks off 0.493, on 0.507, within noise; false done 10 and 10; findings and the 3 bugs it showed (E-278..E-280) in EVALS. E-276 fixed (`kaggle start` waits for a new notebook's address). G2 can now use a Kaggle remote (72a824e) and pause / resume (a24f8b5); Kaggle's queue was too long, so it ran on the laptop and Claude Code's low-memory guard stopped it after 2 builds (1 pass, 1 fail). **Next, your choices:** how to resume G2 (EVALS: reap guard off, close apps, 32K, or Kaggle); whether self-checks default on; then fix E-277..E-280 and try "keep the best passing point" instead of rolling back to the start. A queued Kaggle notebook from today may still sit in Kaggle's queue: CodeMitra cannot cancel it; remove it on kaggle.com (it stops itself 30 min after starting unused). Local commits since the last push: a296aa7..a24f8b5.
+**2026-12-17: G1 done, G2 stopped at 2 of 23 (nothing running).** G1 (Kaggle, 23 items x 3): self-checks off 0.493, on 0.507, within noise; false done 10 and 10; findings and the 3 bugs it showed (E-278..E-280) in EVALS. E-276 fixed (`kaggle start` waits for a new notebook's address). G2 can now use a Kaggle remote (72a824e) and pause / resume (a24f8b5); Kaggle's queue was too long, so it ran on the laptop and Claude Code's low-memory guard stopped it after 2 builds (1 pass, 1 fail). **Next, your choices:** how to resume G2 (EVALS: reap guard off, close apps, 32K, or Kaggle); whether self-checks default on; then fix E-277..E-280 and try "keep the best passing point" instead of rolling back to the start. A queued Kaggle notebook from today may still sit in Kaggle's queue: CodeMitra cannot cancel it; remove it on kaggle.com (it stops itself 30 min after starting unused). (Since then pushed: a5aa245 is on GitHub, CI green, and shipped to stable.)
 
 **2026-12-16: D-109 code items C1-C6 built (committed; not shipped):** path rules
 (`/rules`), debug journal, three-angle `/review`, fail-first for the chat's new tests, the "blocked" rule with `source`
