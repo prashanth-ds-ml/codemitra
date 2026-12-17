@@ -3,7 +3,7 @@
 **This is the one plan.** It replaces the "Next up" list in [PLAN.md](archive/PLAN.md) (2026-11-07) and puts the other plans
 in order: [SPEC_DRIVEN.md](archive/SPEC_DRIVEN.md) (I-37), [BUILD_V09.md](archive/BUILD_V09.md) (skills, MCP, logging, dashboard,
 friends' logs), [SELF_IMPROVEMENT.md](archive/SELF_IMPROVEMENT.md) §14-15. Nothing in them is dropped; each has its stage.
-Evidence behind it: `reports/Proper coding partner research 2026-11-18.md`, [MINGBIRD_REFERENCE.md](MINGBIRD_REFERENCE.md),
+Evidence behind it: a research report of 2026-11-18 (kept locally, not in the repo), [MINGBIRD_REFERENCE.md](MINGBIRD_REFERENCE.md),
 EVALS.md (2026-11-18 skill runs).
 
 **The goal (unchanged):** a coding assistant and partner for my own projects that runs on local models (8 GB laptop,

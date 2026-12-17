@@ -170,8 +170,8 @@ def _tb(*frames):
 
 
 @pytest.mark.parametrize("stdlib", [
-    r"C:\Users\prash\AppData\Local\Programs\Python\Python312\Lib\json\decoder.py",
-    r"C:\Users\prash\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\json\decoder.py",
+    r"C:\Users\dev\AppData\Local\Programs\Python\Python312\Lib\json\decoder.py",
+    r"C:\Users\dev\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\json\decoder.py",
     "/usr/lib/python3.12/json/decoder.py",
     r"C:\proj\.venv\Lib\site-packages\pygame\x.py",
     "<frozen runpy>",

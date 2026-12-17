@@ -340,7 +340,7 @@ posted on #13). Items 1-2 below are done; saran now verifies his phone and runs 
 
 **Earlier (2026-11-16):** issue #13 (saran743, new tester: `/kaggle start` stuck at "installing Ollama") fixed as E-136/F-128: install time limits + retry, a `still installing · N min` line, and a 45-minute not-ready watchdog in the notebook so a stuck run cannot burn GPU hours. v0.8.6 (everything below + E-136) is ready, release check shown, waiting for the user's OK to push; then saran runs `codemitra update` and tries again. The live Kaggle check of the new notebook is still to do. Self-improvement proof plan (learning curve on 52+ held-out tasks, verified lessons memory) proposed, waiting for the user's go.
 
-**Before (2026-11-15):** v0.8.4 published; v0.8.5 (E-132, issue #12) + threads/coach/practice/live fixes + the six research quick wins (E-133/F-125, `reports/CodeMitra next features research.md`) + skills and MCP servers from the CLI (E-134/F-126: `skills add|remove|import claude`, `mcp add|remove|import cursor|vscode`, short skill index + `use_skill`; 1,245 tests) are committed locally, **not pushed** (plan agreed: live checks, then release v0.8.6 on the user's OK). Live checks pending (Kaggle started 2026-11-15 evening, stayed queued for over 1.5 h): practice `--repeats 3` before/after E-133, and qwen3.5 vs qwen3.5-coderparse (laptop had 5.4 GB free RAM; Kaggle not started; the SearXNG uv fix on Kaggle is also unproven). Next from the research (medium): best-of-N on Kaggle with tests as the judge, 4B→9B on failing tests, verified lessons memory (ReMe rules), the D-082 replay + "same mistake twice". · **Last updated:** 2026-11-16 · **Repo:** https://github.com/prashanth-ds-ml/codemitra
+**Before (2026-11-15):** v0.8.4 published; v0.8.5 (E-132, issue #12) + threads/coach/practice/live fixes + the six research quick wins (E-133/F-125, from a local research report, not in the repo) + skills and MCP servers from the CLI (E-134/F-126: `skills add|remove|import claude`, `mcp add|remove|import cursor|vscode`, short skill index + `use_skill`; 1,245 tests) are committed locally, **not pushed** (plan agreed: live checks, then release v0.8.6 on the user's OK). Live checks pending (Kaggle started 2026-11-15 evening, stayed queued for over 1.5 h): practice `--repeats 3` before/after E-133, and qwen3.5 vs qwen3.5-coderparse (laptop had 5.4 GB free RAM; Kaggle not started; the SearXNG uv fix on Kaggle is also unproven). Next from the research (medium): best-of-N on Kaggle with tests as the judge, 4B→9B on failing tests, verified lessons memory (ReMe rules), the D-082 replay + "same mistake twice". · **Last updated:** 2026-11-16 · **Repo:** https://github.com/prashanth-ds-ml/codemitra
 
 **Before (2026-11-14):** v0.8.4 ready (every must-have of D-077 built: 7-13; two code reviews fixed: E-130, E-131; E-106 closed); v0.8.3 published for friends (`codemitra update` + a daily new-release notice, D-084; issue #11 fixed: installs land in the project's Python, E-128; v0.8.2 fixed issue #10)
 **Plan:** [PLAN.md](archive/PLAN.md) · **Scope:** [SCOPE.md](SCOPE.md) · **Decisions:** [DECISIONS.md](DECISIONS.md) ·
@@ -377,8 +377,8 @@ installed `codemitra` runs from ~/projects/codemitra-stable (0.8.1). Owner and p
    (a CodeMitra-written test document, not the `### T1:` format): nothing ran. Fixed (D-054): plan check, background
    run, live view in the chat, `/night`. Verified with a real 1-minute background run in brick-breaker-night
    (cleaned up afterwards: branch deleted, project back on master).
-1. **Read the night:** `C:\Users\prash\projects\brick-breaker-night\NIGHT_REPORT.md` (started by the user with
-   `/run C:\Users\prash\projects\brick-breaker-night\plan.md 4`, qwen3.5:latest 256K, CodeMitra writes its own tests).
+1. **Read the night:** `<home>\projects\brick-breaker-night\NIGHT_REPORT.md` (started by the user with
+   `/run <home>\projects\brick-breaker-night\plan.md 4`, qwen3.5:latest 256K, CodeMitra writes its own tests).
    Score it with the hidden judge (`brick-breaker-night-judge\JUDGE.md`, 25 tests, proven against a reference
    kept out of the project); compare with CodeMitra's own tests (test quality). Look at the night in the dashboard.
 2. **PLAN block X** ([EXPERIMENTS.md](archive/EXPERIMENTS.md), I-20): first registry entry, `codemitra judge`, Experiments
@@ -392,7 +392,7 @@ installed `codemitra` runs from ~/projects/codemitra-stable (0.8.1). Owner and p
 ## Next
 2026-11-08 night: A1-A3 + E4 built (append_file, check_code also after every .py write, run_tests targets, crash
 hint); E-047 fixed (/model vs /mode, lost Ollama → wait + retry, real pytest summary, no input gap); overnight
-stopgap `codemitra night` / `/run` (D-053). First night: C:\Users\prash\projects\brick-breaker-night (plan.md,
+stopgap `codemitra night` / `/run` (D-053). First night: <home>\projects\brick-breaker-night (plan.md,
 tests-first, CodeMitra writes tests; hidden judge in brick-breaker-night-judge). Ollama updated to 0.40.15 by the user;
 mimo-v2.6:9b downloaded; model screen re-run stopped so the brick-breaker night gets the machine (user chose); re-run tomorrow (daytime). A6 adaptive
 thinking and E-045 still open.

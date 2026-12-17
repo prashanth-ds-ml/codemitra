@@ -115,7 +115,7 @@ def test_plans_without_tasks_or_tests_are_refused(tmp_path):
     bad.write_text("### T1: a\n- Done when: tests pass\n", encoding="utf-8")
     n, problem = N.check_plan(bad)
     assert n == 1 and "T1" in problem and "backticks" in problem
-    good = N.Path(r"C:\\Users\\prash\\projects\\brick-breaker-night\\plan.md")
+    good = N.Path(r"C:\\Users\\dev\\projects\\brick-breaker-night\\plan.md")
     if good.exists():
         assert N.check_plan(good) == (7, "")
 

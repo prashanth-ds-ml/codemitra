@@ -49,7 +49,7 @@ Each item keeps its date and decision in brackets, so you can find where it came
 
 ### Install and setup
 
-- [ ] With CodeMitra closed: `uv tool install --reinstall -e C:\Users\prash\projects\langchain\portfolio\05-codemitra`
+- [ ] With CodeMitra closed: `uv tool install --reinstall -e <path to your clone>`
       (adds the kaggle package) (2026-11-10, D-061)
 - [ ] A friend (or a spare Windows user account) clones and runs `setup.ps1`: Ollama, the model, Kaggle guidance,
       "Ready" at the end, without your help (2026-11-14, D-083)

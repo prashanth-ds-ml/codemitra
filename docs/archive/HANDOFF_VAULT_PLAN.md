@@ -12,7 +12,7 @@ understand easily".
 ## What exists today
 - Memory per project in `.codemitra/`: `context.md` (topics), `plan.md`, `activity.md`, `session_log.md`,
   `memory.sqlite`; loaded into the system prompt at start. **Obsidian ignores dot-folders**, so none of this shows
-  in Obsidian, even though `C:\Users\prash\projects` is already one of your 11 vaults.
+  in Obsidian, even though `<home>\projects` is already one of your 11 vaults.
 - Compaction (E-046): at 80% of the context the whole history is summarised by the model into one message. A
   second compaction summarises a summary, so detail is lost each time; at 256K it also re-reads ~205K tokens.
 - `codemitra solve` already has a handoff for fresh rounds (`loop.handoff_note`): task, files changed, last test
@@ -139,7 +139,7 @@ Each step is usable on its own; I-7 (session gains) does not touch these and can
 | Question | Decision |
 |---|---|
 | Role of Obsidian | **Central** for memory and context (I-10 above); code stays in the projects |
-| Vault | **A new dedicated vault**, `C:\Users\prash\MitraVault` (setting `vault_path`; CodeMitra creates it with the `CodeMitra/` layout; you open it in Obsidian once as a vault) |
+| Vault | **A new dedicated vault**, `<home>\MitraVault` (setting `vault_path`; CodeMitra creates it with the `CodeMitra/` layout; you open it in Obsidian once as a vault) |
 | Fresh session | **Pop-up, you choose**: Enter = fresh from the handoff · c = continue here · v = view |
 | Trigger | **At the 2nd compaction**, or when one compaction still leaves the prompt over half full; `/handoff` any time |
 | recall scope | **Only CodeMitra's own notes** for now; your other notes are never read (can be turned on later) |

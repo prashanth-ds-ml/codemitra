@@ -15,7 +15,7 @@ core items. Pushed d799d84. **Shipped 2026-12-16:** stable fast-forwarded to d8b
 **Next:** your live checks (USER_TESTS, "The audit of 2026-12-10"); the items the audit left on purpose are listed at
 the top of the archived audit.
 
-**2026-12-16: D-107 built (not shipped):** at the compaction point CodeMitra asks to grow the context when a bigger one fits free memory; default stays 128K. 7 tests; full suite 1,955 green. Live session check today found E-271 (look-up answered without searching) and E-272/E-273 (musing and self-questions sent to the planner); fixed at the root (D-108, F-266/F-267), not shipped. Ornith-1.5 9B researched ([report](../reports/Ornith%201.5%209B%20model%20check.md)): user decided to keep qwen3.5:latest, no change.
+**2026-12-16: D-107 built (not shipped):** at the compaction point CodeMitra asks to grow the context when a bigger one fits free memory; default stays 128K. 7 tests; full suite 1,955 green. Live session check today found E-271 (look-up answered without searching) and E-272/E-273 (musing and self-questions sent to the planner); fixed at the root (D-108, F-266/F-267), not shipped. Ornith-1.5 9B researched (a local research note, not in the repo): user decided to keep qwen3.5:latest, no change.
 
 **2026-12-17 (later): G2 parked; E-278..E-280 fixed (F-271..F-273).** G2 is not needed for daily use; its resume command stays in EVALS. The three G1 bugs are fixed with 4 tests (3 fail on the old code). E-277 (G2 only) waits with G2. `LOOP_EXTRAS` default unchanged (off) until the user decides.
 

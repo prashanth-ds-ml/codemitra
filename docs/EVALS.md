@@ -40,7 +40,7 @@ as history, not compared against. The next spec benchmark, Polyglot and personal
 - **Metrics:** pass rate, fixed prompt tokens, broken tool calls, turns, wall time; from M3: frontier tokens, ₹, GPU Wh
 - **Rules:** same tasks, same model, same context and timeout for every agent; runs repeated N times; failures kept
 
-## D-109 G2: the lite tuning loop, base round started (2026-12-17 09:23-10:10, laptop RTX 5050, qwen3.5:latest at 128K, code a24f8b5, `python -m bench.h2lite run --home-base C:/Users/prash/codemitra-bench/g2k --rounds 2`) - stopped at 2 of 23
+## D-109 G2: the lite tuning loop, base round started (2026-12-17 09:23-10:10, laptop RTX 5050, qwen3.5:latest at 128K, code a24f8b5, `python -m bench.h2lite run --home-base <home>/codemitra-bench/g2k --rounds 2`) - stopped at 2 of 23
 
 Not a result yet: the base round stopped after 2 builds, both kept in `results/h2lite/20261217-092342.jsonl`.
 
@@ -53,7 +53,7 @@ Why it stopped: Kaggle's queue held the notebook 45+ min, so on the user's word 
 
 **Parked 2026-12-17 (user's call):** G2 is an experiment (can CodeMitra tune its own rules?); daily use does not depend on it. Pick it up when self-learning from use is the goal, on Kaggle so the laptop stays free.
 
-Resume: `python -m bench.h2lite run --home-base C:/Users/prash/codemitra-bench/g2k --rounds 2 --resume results/h2lite/20261217-092342.jsonl` (keeps both builds). Options open with the user: Claude Code started with `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1`, closing other apps, 32K context for all G2 arms, or Kaggle again.
+Resume: `python -m bench.h2lite run --home-base <home>/codemitra-bench/g2k --rounds 2 --resume results/h2lite/20261217-092342.jsonl` (keeps both builds). Options open with the user: Claude Code started with `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1`, closing other apps, 32K context for all G2 arms, or Kaggle again.
 
 ## D-109 G1: the self-checks before "done", off vs on, spec benchmark 23 items x 3 repeats (2026-12-16/17, Kaggle T4, qwen3.5:latest 9.7B at 256K, code a296aa7..3204737 (D-109 + E-275), `python -m bench.specbench run --home <scratch> --repeats 3`, arm A `CODEMITRA_LOOP_EXTRAS=0`, arm B `CODEMITRA_LOOP_EXTRAS=1`)
 **What the arms differ in:** `CODEMITRA_LOOP_EXTRAS` turns on both self-checks together: the long request shown

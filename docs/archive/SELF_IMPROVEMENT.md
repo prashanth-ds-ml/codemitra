@@ -100,7 +100,7 @@ To add (with item 0, A4, A5 and trends):
 ## 7. The dashboard link
 - Live: **`http://127.0.0.1:8765/`**, always the same, while `codemitra dashboard` runs (Refresh button). If the port is
   taken it says so; `--port` picks another.
-- File: **`C:\Users\prash\.codemitra\dashboard.html`**, always the same, rebuilt when a CodeMitra session ends.
+- File: **`<home>\.codemitra\dashboard.html`**, always the same, rebuilt when a CodeMitra session ends.
 - Option (not decided): start `codemitra dashboard` at Windows login (a scheduled task, a few MB of RAM).
 
 ## 10. Breaking work down is the key differentiator (user, 2026-11-07)

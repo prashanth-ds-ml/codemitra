@@ -8,6 +8,7 @@ again.
 
 | ID | Date | Fixes | Title | Files | Regression test | Result |
 |---|---|---|---|---|---|---|
+| F-274 | 2026-12-17 | E-281 | `h2lite.ws_path` turns a leading `<home>` back into the home folder; `paused` and `record_files` use it | bench/h2lite.py | tests/test_d109_h2lite.py::test_e281_a_committed_row_with_home_placeholder_still_finds_its_records | fixed |
 | F-273 | 2026-12-17 | E-280 | A plan run checks the project's whole suite once before the first task; if it passes, it is kept like an earlier task's check, so no task is done while an older project test it broke fails (a suite failing already is not kept) | app/core/plan_lc.py | tests/test_g1_fixes.py (2 tests) | fixed |
 | F-272 | 2026-12-17 | E-279 | A test run that ran nothing ("1 deselected", "no tests ran") is not a failing run: it does not count toward a fresh round, and the model is told its path or keyword selects nothing | app/core/engine_lc.py | tests/test_g1_fixes.py::test_e279_a_run_that_selects_no_test_is_not_a_failing_run | fixed |
 | F-271 | 2026-12-17 | E-278 | `missing_module` counts a traceback frame as the project's code only when its file is inside the project and not in a venv: Python's own importlib frame no longer turns a module the task will create into "not installed" | app/core/finish_gate.py | tests/test_g1_fixes.py::test_e278_a_module_the_task_will_create_is_not_a_missing_library | fixed |

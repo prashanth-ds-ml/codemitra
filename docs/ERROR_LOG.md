@@ -8,6 +8,7 @@ that fails without it. Before fixing anything, search this file and [LESSONS.md]
 
 | ID | Date | Milestone | Severity | Found by | Title | Status | Fix |
 |---|---|---|---|---|---|---|---|
+| E-281 | 2026-12-17 | v1.0 prep (B9) | Low | Claude, while removing personal paths from `results/` | The committed results name the home folder as `<home>` now (no personal paths); `bench.h2lite` read each row's `ws` folder as written, so a G2 resume would find no records for the 2 builds it keeps | closed | F-274 |
 | E-280 | 2026-12-17 | D-109 G1 benchmark | Medium | Claude's reading of G1 (trip-shares B r3) | `solve` accepted done while one of the project's existing tests failed: the finish gate checked the task's own tests, not the suite the task started with | fixed | F-273 |
 | E-279 | 2026-12-17 | D-109 G1 benchmark | Low | Claude's reading of G1 (skill-add-rows A r2) | A test run whose filter selected nothing ("1 deselected", 0 run) counted as a failing run, toward the 3 that start a fresh round | fixed | F-272 |
 | E-278 | 2026-12-17 | D-109 G1 benchmark | Medium | Claude's reading of G1 (brick-stats B r2) | A test written first that imports the module the task is about to create (`from stats import GameStats`) was read as "not installed" and stopped the task | fixed | F-271 |

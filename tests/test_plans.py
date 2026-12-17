@@ -82,6 +82,6 @@ def test_write_note_uses_the_plans_folder(tmp_path):
 
 def test_the_prepared_night_plan_still_passes():
     from app.core import night as N
-    p = N.Path(r"C:\Users\prash\projects\brick-breaker-night\plan.md")
+    p = N.Path(r"C:\Users\dev\projects\brick-breaker-night\plan.md")
     if p.exists():
         assert N.check_plan(p) == (7, "")

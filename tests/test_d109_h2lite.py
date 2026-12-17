@@ -164,3 +164,13 @@ def test_a_resume_builds_again_what_the_network_or_low_memory_stopped():
     assert L.finished({"passed": False}) and L.finished({"passed": True})
     assert not L.finished({"passed": False, "infra": "timed out"}) and not L.finished({"passed": False, "paused": True})
     assert not L.finished({"error": "setup: boom"})
+
+
+def test_e281_a_committed_row_with_home_placeholder_still_finds_its_records(monkeypatch, tmp_path):
+    """Committed results write the home folder as <home>; a G2 resume must still find the build's records."""
+    runs = tmp_path / "codemitra-bench" / "g2k" / "work" / "base" / "trip-r0" / ".codemitra" / "runs" / "s1"
+    runs.mkdir(parents=True)
+    (runs / "rec.jsonl").write_text("{}\n", encoding="utf-8")
+    monkeypatch.setattr(L.Path, "home", classmethod(lambda cls: tmp_path))
+    row = {"ws": "<home>\\codemitra-bench\\g2k\\work\\base\\trip-r0".replace("\\", "/")}
+    assert L.record_files({"trip": row}) == [runs / "rec.jsonl"]

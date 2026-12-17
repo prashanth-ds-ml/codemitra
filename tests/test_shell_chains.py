@@ -30,7 +30,7 @@ def test_split_chain():
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Git Bash paths are a Windows thing")
 def test_git_bash_paths_become_windows_paths():
-    assert shell.unix_to_windows_path("/c/Users/prash/x") == "C:/Users/prash/x"
+    assert shell.unix_to_windows_path("/c/Users/dev/x") == "C:/Users/dev/x"
     assert shell.unix_to_windows_path("/tmp") == "/tmp"
 
 

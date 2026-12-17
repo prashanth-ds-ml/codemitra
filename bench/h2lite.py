@@ -79,9 +79,17 @@ def wait_for_ram(say=print, sleep=time.sleep, free=None) -> None:
         waited += 30
 
 
+def ws_path(row: dict) -> Path:
+    """The build's folder. Committed results write the home folder as `<home>` (no personal paths, E-281)."""
+    ws = str(row.get("ws") or "")
+    if ws.startswith("<home>"):
+        ws = str(Path.home()) + ws[len("<home>"):]
+    return Path(ws)
+
+
 def paused(row: dict) -> bool:
     """The build stopped at the RAM guard (nothing to grade: it never ran its tasks)."""
-    ws = Path(str(row.get("ws") or ""))
+    ws = ws_path(row)
     return bool(S._records(ws)[1].get("paused")) if ws.is_dir() else False
 
 
@@ -132,7 +140,7 @@ def record_files(rows: dict[str, dict]) -> list[Path]:
     """CodeMitra's own step records of these builds (never the grader's output)."""
     files = []
     for row in rows.values():
-        ws = Path(str(row.get("ws") or ""))
+        ws = ws_path(row)
         files += sorted((ws / ".codemitra" / "runs").glob("*/*.jsonl")) if ws.is_dir() else []
     return files
 

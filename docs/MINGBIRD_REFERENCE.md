@@ -8,7 +8,7 @@ Read on 2026-11-18 at **db9897f (v3.1.11, 2026-11-11)**, 117 commits, still acti
 
 Why it matters: it is CodeMitra's thesis, measured. At 4B it scored 0.876 against goose 0.801 and opencode 0.465;
 turning off five of six completion checks cost 0.152; a "verify your work" prompt did not help (our verify skill: same).
-See `reports/Proper coding partner research 2026-11-18.md`.
+See the research report of 2026-11-18 (kept locally, not in the repo).
 
 How to borrow: port ideas and small functions with credit (Apache-2.0: keep the notice, say what changed, list it in
 THIRD_PARTY_NOTICES.md). Its core is one 5,249-line file (`ollama_agent.py`), so we port pieces, not the loop.
