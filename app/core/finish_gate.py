@@ -223,7 +223,7 @@ def missing_module(output: str, root: Path | None = None, declared: str = "") ->
         return top
     frames = [a or b for a, b in _FRAME.findall(output or "")]
     for f in frames:
-        name = Path(f).name
+        name = Path(f.replace("\\", "/")).name  # a Windows path read on Linux too
         if name.endswith(".py") and not (name.startswith("test_") or name.endswith("_test.py") or name == "conftest.py"):
             if _own_source(f, r):
                 return top  # the project's own code imports it: a library to install
