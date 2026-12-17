@@ -53,7 +53,7 @@ quits. After an answer, press **+** or **-** to say how it went. Everything: [do
 
 Your next message already tells CodeMitra how the last answer went ("why don't you…", a pasted error = wrong;
 "thanks", "works" = right), so feedback costs you nothing. To help more:
-- **Share your sessions** so CodeMitra learns from your mistakes too: `codemitra share --push` (light and scrubbed,
+- **Share your sessions** so I can see where it goes wrong: `codemitra share --push` (light and scrubbed,
   with a preview first; [docs/guide/SHARING.md](docs/guide/SHARING.md)).
 - **Tell me** in a [feedback issue](https://github.com/prashanth-ds-ml/codemitra/issues/new?template=feedback.yml)
   (2 minutes) or a [bug report](https://github.com/prashanth-ds-ml/codemitra/issues/new?template=bug.yml).
@@ -72,7 +72,9 @@ Your next message already tells CodeMitra how the last answer went ("why don't y
 Coding agents like Claude Code, Codex and OpenCode can talk to local models, but they are built for frontier models:
 many tools, strict tool-call formats and a large fixed prompt (2.7K-12.2K tokens before reading any code;
 [measured](docs/EVALS.md)). On a 4-9B model they often break. CodeMitra is built the other way round: a small prompt,
-few tools, tolerant parsing, every change checked by your tests, and it learns from its mistakes.
+few tools, tolerant parsing, and every change checked by your tests. It records every run on your machine so you
+can review what happened. Learning from those records is something you start by hand, and it has not yet been
+shown to make it better.
 
 > On an 8 GB consumer GPU, how much everyday coding work can a small model do when the agent is built for it?
 

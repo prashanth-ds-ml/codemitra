@@ -1,7 +1,7 @@
 # Sharing sessions
 
-CodeMitra learns from its mistakes. Your sessions show it mistakes it never makes for anyone else, so sharing them
-is the most useful feedback you can give. Sharing is optional, and you choose every time.
+Your sessions show mistakes CodeMitra never makes for anyone else, so sharing them is the most useful feedback
+you can give: they show me what to fix. Sharing is optional, and you choose every time.
 
 ## What a shared session holds (light and scrubbed)
 - your messages and CodeMitra's answers
