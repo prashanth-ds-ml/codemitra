@@ -360,7 +360,9 @@ _COMMAND_HELP = [
         ("/undo [all]",    "Undo CodeMitra's last change (all: every change this session)"),
         ("/copy",          "Copy CodeMitra's last answer (e.g. a drafted mail) to the clipboard"),
         ("/commit [msg]",  "Commit staged changes (--generate drafts the message); never pushes"),
-        ("/try",           "Start the app the way it starts, watch it for errors (\"run it\", \"open the app\")"),
+        ("/try [args]",    "Start the app the way it starts, watch it for errors (\"run it\", \"run it with data.csv\"; - = no args)"),
+        ("/new <name>",    "Make a new project: script, Streamlit app or package; git, .venv, a passing test, first commit"),
+        ("/add <library>", "Install a library into the project's .venv (uv) and list it in pyproject/requirements"),
         ("/push · /pull",  "Push your commits to GitHub / pull new ones (asks first; never forces; pull fast-forwards)"),
         ("/github [use <account>]", "Your GitHub account: who CodeMitra is signed in as (GitHub's MCP), switch it"),
         ("/review [staged]", "Review the current or staged diff for real problems"),
@@ -374,6 +376,9 @@ _COMMAND_HELP = [
         ("/clear",         "Clear the conversation (saved files are kept)"),
         ("exit / quit",    "Exit CodeMitra"),
 ]
+# W7 (D-111): `/help` shows these 12 most used; `/help all` shows every command
+_HELP_TOP = ("/help", "/plan <task>", "/try [args]", "/fix <cmd>", "/test [cmd]", "/diff", "/undo [all]",
+             "/commit [msg]", "/push · /pull", "/new <name>", "/add <library>", "/status")
 _LAST_SHELL_COMMAND: str | None = None
 
 
@@ -1136,6 +1141,21 @@ def _chat():
 
     def _chat_working(label):
         return console.status(f"[m.dim]{label}…[/m.dim]", spinner="dots", spinner_style="m.accent")
+
+    def _asker():
+        """W6 / W7: y/n, typed answers and picks for /try, /new, /add; with no terminal nothing is asked."""
+        from rich.markup import escape as _esc
+
+        from app.commands.run_new import Asker
+        try:
+            _tty = bool(sys.stdin.isatty())
+        except (AttributeError, ValueError, OSError):
+            _tty = False
+        return Asker(_tty,
+                     yes_no=lambda q, d: ui.menu.choose(console, q, [("yes", "Yes"), ("no", "No")],
+                                                        default="yes" if d else "no") == "yes",
+                     text=lambda q: console.input(f"[m.accent]  {_esc(q)} ›[/m.accent] "),
+                     pick=lambda q, opts, d: ui.menu.choose(console, q, opts, default=d))
 
     def _chat_confirm(title, detail, question):
         choice = _choose_approval_option(title, f"{detail}\n\n{question}",
@@ -1980,6 +2000,12 @@ def _chat():
             _apply_session_mode(cfg, session_mode)
 
         if user_input.strip() in ["/exit", "exit", "quit", "/quit"]:  # audit: help says "exit / quit"
+            try:  # W6: "<name> is still running. Stop it? y/n" (default no; unattended: never asked, kept)
+                from app.commands import run_new as _rn
+                _rn.stop_at_exit(try_running, _asker(), record=chat.rec.write,
+                                 line=lambda t: console.print(Text("  " + t, style="m.faint")))
+            except KeyboardInterrupt:
+                pass
             _rebuild_dashboard(quiet=True)  # the page always shows every session so far (D-041)
             if signals_mod.unlabelled_pairs(chat.rec.path):  # must-have 9: what the rules left open, one call
                 console.print(Text("  noting how the answers went (ctrl+c skips) …", style="m.faint"))
@@ -2070,7 +2096,8 @@ def _chat():
 
             # ── Slash commands ────────────────────────────────────────────────────
             user_input = _strip_sentence_dot(user_input)
-            _git_cmd = intent_mod.quick_command(user_input)
+            from app.core import try_app as _try_words
+            _git_cmd = _try_words.args_request(user_input) or intent_mod.quick_command(user_input)  # W6: "run it with x"
             if _git_cmd:  # D-099 / D-100: "push it to github", "undo that", "run it": one command, done by code
                 console.print(Text(f"  → {_git_cmd}", style="m.faint"))
                 user_input = _git_cmd
@@ -2084,8 +2111,8 @@ def _chat():
                 force_kind, user_input = "small", user_input.strip()[len("/do "):].strip()
                 cmd = user_input.lower()
 
-            if cmd in ("/help", "help"):
-                _print_help()
+            if cmd in ("/help", "help", "/help all"):
+                _print_help(show_all=cmd == "/help all")
                 continue
 
             if cmd in ("/clear", "clear", "/reset"):
@@ -2351,55 +2378,54 @@ def _chat():
                 memory.update_context(cfg["workspace"], user_input)
                 continue
 
-            if cmd == "/try":  # D-100: start the app, watch it, say what happened; an error can go to the debug flow
+            if cmd == "/try" or cmd.startswith("/try "):  # D-100, W6: start the app, watch it, say what happened
                 from langchain_core.messages import AIMessage as _AIMessage
 
-                from app.core import try_app as try_mod
-                _root = pathlib.Path(cfg["workspace"])
+                from app.commands import run_new as _rn
                 _focus = chat.focus if chat.focus and chat._projects() else ""
-                _starts = try_mod.entries(_root / _focus)
-                if not _starts:
-                    _say("I can't tell how this project starts (no main.py, app.py, a script with a `__main__` block, "
-                         "package.json script or index.html" + (f" in `{_focus}`" if _focus else "") + "). Run it "
-                         "yourself with `! <command>`, e.g. `! python my_app.py`.")
-                    continue
-                _start = _starts[0]
-                _key = str(_root / _focus)
-                if _key in try_choice:  # E-218: the way you picked last time in this session
-                    _start = next((s for s in _starts if s.label == try_choice[_key]), _start)
-                elif len(_starts) > 1 and session_mode != "auto":
-                    _pick = ui.menu.choose(console, "This project starts more than one way. Which one?",
-                                           [(s.label, s.label) for s in _starts[:6]], default=_starts[0].label)
-                    _start = next((s for s in _starts if s.label == _pick), _start)
-                    try_choice[_key] = _start.label
-                console.print(Text(f"  ▶ {_start.label}" + (f"  (in {_focus})" if _focus else ""), style="m.tool"))
-                _w = try_mod.watch(_start, _root / _focus,
-                                   _root / ".codemitra" / "runs" / f"app-{time.strftime('%Y%m%d-%H%M%S')}.log")
-                ai_reply = _w.text + (f"\n```\n{_w.output}\n```" if _w.output else "")
-                try_running = try_mod.follow(_w, _start.label)
-                _page = None
-                if _w.url and not _w.traceback:  # E-220: a web page: what a person would see go wrong
-                    from app.core import page_check as page_mod
-                    console.print(Text(f"  ◌ checking the page in a headless browser: {_w.url}", style="m.faint"))
-                    _page = page_mod.run(_w.url, _root / ".codemitra" / "runs" / f"page-{time.strftime('%Y%m%d-%H%M%S')}.png")
-                    ai_reply += "\n\n" + _page.text()
-                    if try_running is not None:  # loading the page can make the server fail (a 500 with a traceback)
-                        _w.traceback = try_mod.new_traceback(try_running)
-                        if _w.traceback:
-                            ai_reply += "\n\nThe server printed an error while the page loaded:\n```\n" + \
-                                "\n".join(_w.traceback.splitlines()[-12:]) + "\n```"
-                _say(ai_reply)
-                chat.note_request(user_input, "run", "try_app", _w.state,
-                                  **({"page_ok": _page.ok, "page_errors": len(_page.errors) + len(_page.failed)}
-                                     if _page and not _page.skipped else {}))
-                messages.append(HumanMessage(content=user_input))
-                messages.append(_AIMessage(content=ai_reply))
-                if _w.traceback and session_mode != "auto" and ui.menu.choose(
-                        console, "It printed an error. Fix it with the debug flow?",
-                        [("yes", "Yes: reproduce it as a test, fix, run the tests"), ("no", "No")],
-                        default="yes") == "yes":
-                    if not _debug_first(f"Running `{_start.label}` fails:\n{_w.traceback}"):
-                        _say("The debug flow does not fit this project: describe the error and I'll work on it.")
+
+                def _try_report(res, _user=user_input):
+                    _page = res.page
+                    chat.note_request(_user, "run", "try_app", res.state,
+                                      **({"page_ok": _page.ok, "page_errors": len(_page.errors) + len(_page.failed)}
+                                         if _page is not None and not _page.skipped else {}))
+                    messages.append(HumanMessage(content=_user))
+                    messages.append(_AIMessage(content=res.reply))
+
+                _res = _rn.cmd_try(pathlib.Path(cfg["workspace"]), _focus, user_input.strip()[len("/try"):], _asker(),
+                                   choice=try_choice, say=_say, line=lambda t: console.print(Text("  " + t, style="m.tool")),
+                                   record=chat.rec.write, on_report=_try_report, debug=_debug_first,
+                                   offer_fix=session_mode != "auto", can_pick=session_mode != "auto")
+                if _res.state != "no_entry":
+                    try_running = _res.running
+                continue
+
+            if cmd.startswith("/new") and cmd.split()[0] == "/new":  # W7: a new project, then the chat moves into it
+                from app.commands import run_new as _rn
+                _made = _rn.cmd_new(pathlib.Path(cfg["workspace"]), user_input.strip()[len("/new"):].strip(), _asker(),
+                                    record=chat.rec.write, line=lambda t: console.print(Text("  " + t, style="m.tool")))
+                _reply = _made.text
+                if _made.ok and _made.folder is not None:
+                    _ws = pathlib.Path(cfg["workspace"]).resolve()
+                    if _made.folder.resolve().parent == _ws and _made.folder.name in chat._projects():
+                        chat.focus = _made.folder.name  # the same switch a spec's folder makes (E-208)
+                        chat.rec.write("focus", turn=chat.turn_no, folder=_made.folder.name, by="new")
+                        _reply += f"\n\nThe chat works on `{_made.folder.name}/` now: `/try` starts it."
+                    else:
+                        _reply += (f"\n\nIt is outside this chat's folder: to work on it, start CodeMitra there "
+                                   f"(`cd {_made.folder}` then `codemitra`).")
+                _say(_reply)
+                chat.note_request(user_input, "command", "new", "made" if _made.ok else "not_made")
+                continue
+
+            if cmd.startswith("/add") and cmd.split()[0] == "/add":  # W7: a library into the project's .venv
+                from app.commands import run_new as _rn
+                _focus = chat.focus if chat.focus and chat._projects() else ""
+                _reply = _rn.cmd_add(pathlib.Path(cfg["workspace"]), _focus, user_input.strip()[len("/add"):].strip(),
+                                     _asker(), record=chat.rec.write,
+                                     line=lambda t: console.print(Text("  " + t, style="m.tool")))
+                _say(_reply)
+                chat.note_request(user_input, "command", "add", "added" if _reply.startswith("✓") else "not_added")
                 continue
 
             if cmd in ("/push", "/pull") or cmd == "/github" or cmd.startswith("/github "):
@@ -3058,15 +3084,18 @@ def _compact(
     return out
 
 
-def _print_help(extra_commands=None):
+def _print_help(extra_commands=None, show_all: bool = False):
     table = Table.grid(padding=(0, 2))
     table.add_column(style="m.accent", no_wrap=True)
     table.add_column(style="m.dim")
-    commands = list(_COMMAND_HELP)
+    commands = [c for c in _COMMAND_HELP if show_all or c[0] in _HELP_TOP]  # W7: the 12 most used first
     for cmd, desc in commands:
-        table.add_row(cmd, desc)
+        table.add_row(Text(cmd), Text(desc))  # "/undo [all]" is not Rich markup (it was dropped)
     console.print()
     console.print(table)
+    if not show_all:
+        console.print(Text(f"  `/help all` shows all {len(_COMMAND_HELP)} commands · `! <command>` runs a shell command "
+                           "· exit quits", style="m.faint"))
     keys = Table.grid(padding=(0, 2))
     keys.add_column(style="m.accent", no_wrap=True)
     keys.add_column(style="m.dim")
