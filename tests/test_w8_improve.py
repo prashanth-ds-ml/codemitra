@@ -90,19 +90,19 @@ def test_summary_reads_the_central_copy_and_is_due_after_20_runs_or_7_days(tmp_p
     from app.core import store
     central = store.runs_root() / "proj" / "b.jsonl"
     assert str(central).startswith(str(H.home()))  # the conftest home, never the real one
-    # in the past: _log's default times run a few ms ahead, so on a fast machine (CI) they fell after mark_shown
-    _log(central, [{"kind": "run_start", "run_id": f"r{i}", "workflow": "chat", "t": time.time() - 10 + i}
-                   for i in range(5)])
-    assert "first summary" in IS.due()
+    t0 = time.time() - 3600  # a fixed clock in the past: real time made it flaky on fast CI machines
+    _log(central, [{"kind": "run_start", "run_id": f"r{i}", "workflow": "chat", "t": t0 + i} for i in range(5)])
+    assert "first summary" in IS.due(now=t0 + 10)
     assert IS.summarize().runs == {"chat": {"open": 5}}
-    IS.mark_shown()
-    assert IS.due() == ""                                            # nothing new since
-    _log(central, [{"kind": "run_start", "run_id": f"n{i}", "workflow": "chat"} for i in range(IS.DUE_RUNS)])
-    assert IS.due().startswith("20 new runs")
-    IS.mark_shown()
-    _log(central, [{"kind": "run_start", "run_id": "late", "workflow": "chat", "t": time.time() + 1}])
-    assert IS.due() == ""                                            # 1 new run, the same day
-    assert "8 days since the last summary" in IS.due(now=time.time() + 8 * 86400)
+    IS.mark_shown(now=t0 + 10)
+    assert IS.due(now=t0 + 11) == ""                                  # nothing new since
+    _log(central, [{"kind": "run_start", "run_id": f"n{i}", "workflow": "chat", "t": t0 + 20 + i}
+                   for i in range(IS.DUE_RUNS)])
+    assert IS.due(now=t0 + 60).startswith("20 new runs")
+    IS.mark_shown(now=t0 + 60)
+    _log(central, [{"kind": "run_start", "run_id": "late", "workflow": "chat", "t": t0 + 70}])
+    assert IS.due(now=t0 + 80) == ""                                  # 1 new run, the same day
+    assert "8 days since the last summary" in IS.due(now=t0 + 60 + 8 * 86400)
     assert json.loads(IS.state_path().read_text())["last_summary_t"] > 0
 
 
