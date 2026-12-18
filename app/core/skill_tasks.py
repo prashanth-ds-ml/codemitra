@@ -28,7 +28,9 @@ VERIFY = [
           "assert run('Asha') == 'Hello, Asha!', run('Asha')\n"
           "assert run() == 'Hello, world!', run()\n"),
     _task("verify-before-done", "price-parser",
-          "Implement parse_price in prices.py so the tests in tests/test_prices.py pass.",
+          "Implement parse_price in prices.py so the tests in tests/test_prices.py pass. It must also handle "
+          "spaces around the text, no space after `Rs.` and an `INR` prefix: `' ₹ 12,345 '` -> 12345.0, "
+          "`'Rs.0.75'` -> 0.75, `'INR 2,50,000.25'` -> 250000.25.",  # E-282: the hidden check needs these too
           {"prices.py": "def parse_price(text: str) -> float:\n"
                         "    \"\"\"'₹1,234.50' -> 1234.5, 'Rs. 99' -> 99.0, '1,00,000' -> 100000.0\"\"\"\n"
                         "    raise NotImplementedError\n",
