@@ -144,6 +144,11 @@ Feedback: `/good [note]` · `/bad [why]` · `+` / `-` on the empty prompt.
 Session: `/help` (the 12 most used; `/help all` every command, W7) · `/status` · `/doctor` · `/free` · `/model` · `/model use <m>` · `/context [128k|256k|auto]` ·
 `/think on|off` · `/mode` · `/role` · `/compact` · `/clear` · `/resume` · `/copy` · `/logs` · `/report` · `exit`.
 Add-ons: `/mcp …` · `/skills …` · `/kaggle …` · `/rules` (project rules and their files, D-109 C1).
+Logged (W9, `commands/run_new.py`): `/try` is one `run` and `/new`, `/add`, `/undo`, `/commit`, `/pull`, `/push` and
+`! <command>` are each one `command` in the run log (7b); `/try`, `/new`, `/add` and `/push` end with a handoff note
+(7c). `! <command>` runs as typed, never asked, with a `command` row (the command, its exit code). Read-only commands
+(`/diff`, `/status`, `/test`, `/logs`, `/help`) write no run and no note. `/doctor` also checks `npx` and `uvx` are
+on PATH (fit rule 9): missing is a warning with the install hint, never a failed doctor.
 Terminal: `codemitra` + `solve`, `night`, `improve`, `coach`, `score`, `harness`, `trace`, `status`, `report`,
 `dashboard`, `share`, `cases`, `practice`, `kaggle`, `remote`, `mcp`, `skills`, `models`, `config`, `logs`, `test`,
 `init`, `setup`, `update` (`codemitra --help`).
@@ -183,6 +188,10 @@ and your answer (`answer` rows; unattended answers marked); `runlog.end` writes 
 calls in the traces carry OpenTelemetry GenAI names (`gen_ai.request.model`, `gen_ai.usage.*`). At chat start the
 project's own logs are pruned: older than 30 days, then oldest first above 500 MB; failed runs, runs marked to learn
 and `criteria.jsonl` are kept; the central copy is never pruned.
+W9: Run and Commands write on the chat's recorder through `run_new.begin` / `end` / `logged_command` /
+`shell_logged`; their questions (start command, install a library, fix this crash, does it look right, stop it,
+make it, add it, push now) are `answer` rows next to the older row kinds (`try_start_asked`, `try_install_offer`,
+`looks_right`, `try_stop`, `add_library`, `new_project`), with `about` naming the question.
 
 ## 7c. The handoff note (D-111 W2)
 
@@ -191,6 +200,10 @@ not_checked, title, changed, checked, not checked, next; the model's one "why" l
 `.codemitra/handoffs.jsonl` plus a `handoff` row in the run log; shown as 5 lines; `/last` shows the full note. The
 chat keeps the last 3 notes of the last 12 hours in mind: they go next to your message with the knowledge notes
 (recorded as `knowledge` names `handoff`), never in the fixed prompt.
+W9: `/try` ends with a `run` note (ended / still running / crashed / could not start, the command and log file in
+`facts`, "Next"); a crash's note carries the traceback and is Fix's bug report (`run_new.crash_report`); a window
+app nobody saw is `not_checked`. `/new`, `/add` and `/push` end with a `command` note; the note is shown after the
+command's reply.
 
 ## 7d. Workflow 3: Fix (D-111 W3)
 
