@@ -125,3 +125,12 @@ def test_scrub_obj_passes_other_types_through():
     assert scrub_obj(None) is None
     assert scrub_obj(3.5) == 3.5
     assert scrub_obj(True) is True
+
+
+def test_exception_names_are_not_secret_names():
+    """E-283: a traceback's KeyError keeps its value in the records; real keys are still masked."""
+    assert scrub("KeyError: 'quantity'") == "KeyError: 'quantity'"
+    assert scrub("builtins.KeyError: 'qty'") == "builtins.KeyError: 'qty'"
+    assert scrub("TokenError: 'EOF in multi-line statement'") == "TokenError: 'EOF in multi-line statement'"
+    assert scrub("API_KEY: 'abc123secretvalue'") == "API_KEY: '***'"
+    assert scrub("monkey_key = 'hunter2'") == "monkey_key = '***'"

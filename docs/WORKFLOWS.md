@@ -329,6 +329,38 @@ kept change, with the dropped changes listed.
 
 ---
 
+## How it fits today's CodeMitra (agreed 2026-12-18)
+
+1. **Unattended runs** (`codemitra solve`, `/run`, `codemitra night`, the benchmark): plans approved automatically,
+   every y/n answered no (never pushes or installs), "does it look right?" recorded as "not checked", all logged.
+2. **Change is built on today's step runner** (`plan_lc`: checkpoints, resume, the low-RAM pause, spec criteria
+   re-checked, "you check" criteria), with the new parts added.
+3. **Every model step keeps today's guards:** finish gate, argument type fixes, anti-loop ladder, stream guard,
+   refused broken edits, output cap, compaction, project rules, the "blocked" rule, fail-first.
+4. **Tools per step:** Chat: read, search, web, `package_info`, skills, no writes. Change: Chat's + write, edit,
+   `check_code`, `run_tests`, `run_command` (the "run a script" tool). Fix: read + whole-function rewrites. Run and
+   Commands: no model tools.
+5. **`/do`** = Change with the plan approved automatically (logged). **Roles** stay only as the model and tool choice
+   inside a step. The `router` / `one` architectures are removed. The one-file build flow is Change's path for a
+   one-file task.
+6. **Modes:** ask = this design; auto = plans approved automatically, push / install / delete still ask; plan = read
+   only.
+7. **Undo:** on a work branch `/undo` drops the last task's commit and `/undo all` the branch (after asking);
+   outside one, as today.
+8. **No git:** offer `git init` once; if no, work without branches on today's snapshots.
+9. **MCP:** the model still calls none (D-101). Code may use Context7 docs in Change's context step and Semgrep in
+   `/review`; `/doctor` checks `npx` and `uvx`.
+10. **Skills:** Change's context step adds a matching skill; Chat keeps `use_skill`.
+11. **Kaggle:** every workflow runs the same on the laptop and on Kaggle; the run log records the backend.
+12. **Docs and tests:** each workflow updates FLOWS_AND_TOOLS.md in the same commit, has its own tests, and keeps
+    the prompt budget test green.
+
+## Build plan
+
+One item at a time, in ROADMAP order (W1-W9). For each: read the code it replaces, build, test (the item's tests
+fail on the old code), run the suite, update FLOWS_AND_TOOLS and STATUS, commit. Run (W6) and Commands (W7) touch
+the least shared code, so a helper builds them in parallel on its own branch.
+
 ## Ideas for later (after v1.0, not part of D-111)
 
 - **CodeMitra as a data analyst:** give it a file and a question; it writes and runs analysis code and answers with

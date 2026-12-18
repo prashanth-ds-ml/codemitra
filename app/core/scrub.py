@@ -58,8 +58,14 @@ def _is_secret_name(name: str) -> bool:
     return any(word in low for word in _SECRET_WORDS)
 
 
+# E-283: an exception's name is not a secret's name (`KeyError: 'quantity'`, `KeyboardInterrupt: ...`).
+_EXCEPTION_NAME = re.compile(r"[A-Za-z_.]*(?:Error|Exception|Warning|Interrupt)")
+
+
 def _mask_assign(m: re.Match) -> str:
     value = m.group(3)
+    if _EXCEPTION_NAME.fullmatch(m.group(1)):
+        return m.group(0)
     # Keep quotes so the line still parses the same way.
     if value[:1] in "\"'" and len(value) >= 2:
         return m.group(1) + m.group(2) + value[0] + MASK + value[0]
