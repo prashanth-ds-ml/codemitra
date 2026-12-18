@@ -26,6 +26,7 @@ from typing import Annotated, Any, Callable, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from app.core import change as CH
 from app.core import loop as L
 from app.core import tools as T
 
@@ -92,6 +93,103 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
                 kept.append(("the project", full_test_command))
         return {"idx": 0, "results": {}, "kept": kept, "commits": {}, "branch": branch, "t0": time.time()}
 
+    def _tries(task, kind: str, start_j: int) -> tuple[L.RunResult, list[dict]]:
+        """D-111 W4: retries follow progress (keep a better try, undo a worse one; stop after 2 without progress,
+        max 5), then the done check (nothing changed outside the task's Files; a cosmetic task may not change
+        logic). A task that still fails is undone (as before) and leaves a report."""
+        tries: list[dict] = []
+        best, no_prog, hint, res = None, 0, "", None
+        for n in range(CH.MAX_TRIES):
+            j0 = len(ws.journal)
+            res = L.solve(f"{task.id}: {task.title}\n{task.body}{hint}", ws, llm, max_steps=max_steps,
+                          on_event=on_event, record_path=rec_of(task), context=f"The plan's shared notes:\n{header}",
+                          num_ctx=num_ctx, rollback=False, harness=harness,
+                          record_ctx={**(record_ctx or {}), "task_id": task.id, "try": n + 1},
+                          edge_cases=fail_first and kind == "behaviour",
+                          keep_checks=[(k, c) for k, c in kept_now(task) if c != task.test_command],
+                          fallback_llm=fallback_llm, fallback_ctx=fallback_ctx)
+            sc = CH.score(res.tests)
+            if res.status in ("passed", "needs_env"):
+                tries.append({"summary": res.summary[:200], "passed": sc[0], "failed": sc[1], "best": True})
+                break
+            if CH.better(sc, best):
+                best, no_prog = sc, 0
+                tries.append({"summary": res.summary[:200], "passed": sc[0], "failed": sc[1], "best": True})
+                for t in tries[:-1]:
+                    t["best"] = False
+                hint = (f"\n\n(An earlier try got this far and is kept: {(res.tests.summary if res.tests else res.status)}. "
+                        "Build on it; do not start over.)")
+            else:
+                T.rollback(ws.journal[j0:])  # worse: undone, the best so far stays on disk
+                del ws.journal[j0:]
+                no_prog += 1
+                tries.append({"summary": res.summary[:200], "passed": sc[0], "failed": sc[1], "best": False})
+                hint = f"\n\n(The last try did not get further and was undone: {res.summary[:200]}. Try another way.)"
+            emit(L.Event("note", {"text": f"{task.id} try {n + 1}: {res.tests.summary if res.tests else res.status}"
+                                          f" ({'kept' if tries[-1]['best'] else 'undone'})", "ok": False}))
+            if no_prog >= CH.NO_PROGRESS_STOP:
+                break
+        if res.status == "passed":
+            res = _done_check(task, kind, start_j, res)
+        if res.status not in ("passed", "needs_env"):
+            changed = CH.touched(ws, start_j)
+            best_diff = ""
+            try:
+                firsts = {}
+                for e in ws.journal[start_j:]:
+                    firsts.setdefault(e["path"], e.get("before") if e.get("existed") else "")
+                best_diff = "\n".join(T.short_diff(old, T.Path(pth).read_text(encoding="utf-8", errors="replace")
+                                                   if T.Path(pth).exists() else "", pth) or "" for pth, old in firsts.items())
+            except Exception:  # noqa: BLE001 - the diff is a help, not a must
+                pass
+            if rollback:
+                T.rollback(ws.journal[start_j:])
+                del ws.journal[start_j:]
+            check_rel = CH.check_file(task.test_command)
+            check_text = ""
+            if check_rel and ws.path(check_rel).is_file():
+                check_text = ws.path(check_rel).read_text(encoding="utf-8", errors="replace")
+            path = CH.report(ws, task, tries=tries, check=task.test_command or full_test_command,
+                             check_text=check_text, best_diff=best_diff)
+            res.needs = res.needs or str(path)
+            res.changed = changed
+            emit(L.Event("note", {"text": f"{task.id} stopped: report in {path.relative_to(ws.root).as_posix()}",
+                                  "ok": False}))
+        return res, tries
+
+    def _done_check(task, kind: str, start_j: int, res: L.RunResult) -> L.RunResult:
+        changed = CH.touched(ws, start_j)
+        out = CH.outside(changed, CH.task_files(task.body))
+        if out:  # D-111: nothing outside the task: those files are put back, then the check runs again
+            T.rollback([e for e in ws.journal[start_j:] if CH.rel(ws, e) in out])
+            emit(L.Event("note", {"text": f"{task.id} changed files outside the task, put back: {', '.join(out)}",
+                                  "ok": False}))
+            again = T.run_tests(ws)
+            if not again.passed:
+                return L.RunResult("failed", f"It passed only with changes outside the task ({', '.join(out)}); "
+                                             f"without them: {again.summary}", tests=again, changed=changed)
+            res.tests = again
+        if kind == "cosmetic":
+            firsts: dict[str, str | None] = {}
+            for e in ws.journal[start_j:]:
+                firsts.setdefault(e["path"], e.get("before") if e.get("existed") else None)
+            for pth, old in firsts.items():
+                rel = T.Path(pth).resolve().relative_to(ws.root.resolve()).as_posix()
+                now = T.Path(pth).read_text(encoding="utf-8", errors="replace") if T.Path(pth).exists() else None
+                if not rel.startswith("tests/") and CH.logic_changed(rel, old, now):
+                    return L.RunResult("failed", f"A cosmetic task changed the logic of {rel}: it is a behaviour "
+                                                 "change, so it needs a test that fails first.", tests=res.tests,
+                                       changed=changed)
+        return res
+
+    def rec_of(task):
+        return (record_dir / f"{task.id}.jsonl") if record_dir else None
+
+    _kept_box: dict = {}
+
+    def kept_now(task):
+        return _kept_box.get("kept", [])
+
     def task_node(state: PlanState) -> dict:
         idx = state["idx"]
         task = tasks[idx]
@@ -103,6 +201,7 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
                              f"model runs here); paused before {task.id}")
         results = dict(state.get("results") or {})
         kept = [tuple(x) for x in state.get("kept") or []]
+        _kept_box["kept"] = kept
         commits = dict(state.get("commits") or {})
         out: dict[str, Any] = {"idx": idx + 1}
         if any(results.get(n) is None or results[n]["status"] != "passed" for n in task.needs):
@@ -111,7 +210,10 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
         emit(L.Event("task", {"id": task.id, "title": task.title}))
         ws.test_command = task.test_command or full_test_command
         rec = (record_dir / f"{task.id}.jsonl") if record_dir else None
-        if fail_first and task.test_command:
+        kind = CH.task_kind(task.body)  # D-111 W4: test first only for behaviour changes
+        if kind == "cosmetic":
+            ws.test_command = full_test_command or task.test_command  # the existing tests are the check
+        if fail_first and task.test_command and kind == "behaviour":
             before = T.run_tests(ws)
             emit(L.Event("note", {"text": f"{task.id} check before the work: "
                                           f"{'passes already' if before.passed else 'fails, as it should'}",
@@ -126,12 +228,8 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
                     f"### {task.id}: {task.title}: its check passes before the work\n- Check: "
                     f"`{task.test_command}` ({before.summary})\n"]}
         start_j = len(ws.journal)
-        res = L.solve(f"{task.id}: {task.title}\n{task.body}", ws, llm, max_steps=max_steps, on_event=on_event,
-                      record_path=rec, context=f"The plan's shared notes:\n{header}", num_ctx=num_ctx,
-                      rollback=rollback, harness=harness, record_ctx={**(record_ctx or {}), "task_id": task.id},
-                      edge_cases=fail_first, keep_checks=[(k, c) for k, c in kept if c != task.test_command],
-                      fallback_llm=fallback_llm, fallback_ctx=fallback_ctx)
-        results[task.id] = {**res.to_json(), "status": res.status}
+        res, tries = _tries(task, kind, start_j)
+        results[task.id] = {**res.to_json(), "status": res.status, "kind": kind, "tries": len(tries)}
         if res.status == "passed" and task.test_command:
             kept.append((task.id, task.test_command))
         files = sorted({T.Path(e["path"]).resolve().relative_to(ws.root).as_posix() for e in ws.journal[start_j:]}
@@ -143,7 +241,7 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
             helps.append(f"### {task.id}: {task.title}: needs `{res.needs}` installed\n- {res.summary}\n"
                          f"- Its work is kept: {', '.join(files) or 'no files'}\n")
         elif res.status != "passed":
-            helps.append(L.needs_help(task, res, files))
+            helps.append(L.needs_help(task, res, files) + (f"- Report: {res.needs}\n" if res.needs.endswith(".md") else ""))
         return {**out, "results": results, "kept": [list(k) for k in kept], "commits": commits, "helps": helps}
 
     def final(state: PlanState) -> dict:

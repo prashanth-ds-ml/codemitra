@@ -210,6 +210,20 @@ nothing to fix; anything the flow cannot take still goes to loop 4) all go throu
 CodeMitra lessons (`~/.codemitra/lessons.jsonl`) are only proposed (`pending`); they count only after your review,
 with a reminder at 5 waiting (D-098).
 
+## 7e. Workflow 2: Change (D-111 W4)
+
+Flow C / C1 with the Change rules (`core/change.py`, used by `plan_lc`): every plan task has `- Kind: behaviour`
+(its check is written first and must fail; fail-first as before) or `cosmetic` (the project's whole test command is
+the check; no fail-first). Each task gets up to 5 tries of the solve loop (now without its own rollback): a try that
+passes more of the check is kept and the next one builds on it; a worse one is undone (`T.rollback` of that try);
+2 tries in a row without progress stop the task. Done check: files changed outside the task's `- Files:` are put
+back and the check runs again; a cosmetic task that changed the logic of a non-test `.py` file (AST compared with
+text blanked) is not done. A task that still fails is undone as before and leaves
+`.codemitra/reports/change-<task>-<time>.md`: the tries (facts), the best try's diff, the test under "Is this test
+right?", and 4 choices (fix plan through Change, fix the test, a one-line hint, drop). Solve has a new tool
+`run_script` (a project `.py` file, the project's Python, 120 s, its file changes backed up into the journal;
+E-284). The planner asks for the Kind line and a Files line that lists every file.
+
 ## 8. Gaps found while writing this (2026-12-06)
 
 | # | Gap | Why it matters | Next |

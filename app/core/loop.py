@@ -285,6 +285,8 @@ def _run_tool(ws: T.Workspace, name: str, args: dict) -> tuple[str, T.TestRun | 
             return T.append_file(ws, args.get("path", ""), args.get("content", "")), None
         if name == "check_code":
             return T.check_code(ws, args.get("path", ".") or "."), None
+        if name == "run_script":  # D-111 W4 / E-284
+            return T.run_script(ws, str(args.get("path", "")), str(args.get("args", "") or "")), None
         if name == "run_tests":
             folder, path = str(args.get("folder") or "").strip("/\\"), str(args.get("path") or "")
             if folder and path:  # E-126: a path inside the project folder is given relative to it

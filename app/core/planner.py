@@ -29,11 +29,14 @@ context. Write a plan of 2-6 tasks for the request, in exactly this format and n
 
 ### T1: <small piece>
 - Files: `tests/test_<name>.py`, `<path>.py`
+- Kind: behaviour
 - Do: first write the test, then the code. <one or two sentences>
 - Done when: `python -m pytest -q tests/test_<name>.py` passes
 - Needs: -
 
-Rules: each task touches at most 3 files and can be done in a few edits; every task has ONE Done-when command in
+Rules: Kind is behaviour (it changes what the code does: its test is written first and fails now) or cosmetic
+(only text, colours, comments or names: Done when is the project's whole test command, no new test). Each task
+touches at most 3 files, all listed on its Files line, and can be done in a few edits; every task has ONE Done-when command in
 backticks (no && or pipes; python -m pytest ...); paths are relative to the project folder (as in the file tree);
 reuse existing files and names from the outlines; Needs names earlier tasks or -. No text outside the plan."""
 
@@ -60,6 +63,7 @@ request and the project's context. Write the spec in exactly this format and not
 
 ### T1: <small piece>
 - Files: `tests/test_ac1_<name>.py`, `<path>.py`
+- Kind: behaviour
 - Criteria: AC-1
 - Do: first write the test for AC-1 (it must fail now), then the code. <one or two sentences>
 - Done when: `python -m pytest -q tests/test_ac1_<name>.py` passes

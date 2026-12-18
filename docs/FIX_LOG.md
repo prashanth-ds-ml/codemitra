@@ -8,6 +8,7 @@ again.
 
 | ID | Date | Fixes | Title | Files | Regression test | Result |
 |---|---|---|---|---|---|---|
+| F-276 | 2026-12-18 | E-284 | `solve` gets `run_script`: a project `.py` file run with the project's Python (120 s), its file changes backed up into the journal, so a build can change a workbook with a script | app/core/tools.py, app/core/loop.py | tests/test_w4_change.py::test_run_script_runs_a_project_file_and_backs_up_its_changes | fixed (the G1 rerun shows the effect) |
 | F-275 | 2026-12-18 | E-283 | The scrub leaves an exception's name and value alone (`KeyError: 'quantity'`): a name ending in Error / Exception / Warning / Interrupt is not a secret's name; real keys are still masked | app/core/scrub.py | tests/test_scrub.py::test_exception_names_are_not_secret_names (fails on the old code) | fixed |
 | F-274 | 2026-12-17 | E-281 | `h2lite.ws_path` turns a leading `<home>` back into the home folder; `paused` and `record_files` use it | bench/h2lite.py | tests/test_d109_h2lite.py::test_e281_a_committed_row_with_home_placeholder_still_finds_its_records | fixed |
 | F-273 | 2026-12-17 | E-280 | A plan run checks the project's whole suite once before the first task; if it passes, it is kept like an earlier task's check, so no task is done while an older project test it broke fails (a suite failing already is not kept) | app/core/plan_lc.py | tests/test_g1_fixes.py (2 tests) | fixed |

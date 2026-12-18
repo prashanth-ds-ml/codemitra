@@ -1161,6 +1161,35 @@ def run_tests(ws: Workspace, command: str | None = None, extra: list[str] | None
     return TestRun(ok, last, shown, full_path, secs, raw=out)
 
 
+SCRIPT_TIMEOUT_S = 120
+
+
+def run_script(ws: Workspace, path: str, args: str = "") -> str:
+    """D-111 W4 / E-284: run a project .py file with the project's Python, in the project folder, with a time limit.
+    Files it changes are backed up into the journal (so a failed task is undone, as with any edit)."""
+    full = ws.path(path)
+    if full.suffix != ".py" or not full.is_file():
+        raise ToolError(f"{path} is not a Python file of the project. Write the script first, then run it.")
+    from app.core import proc as P
+    from app.core import shell_backup
+    from app.core.scrub import child_env
+    py = ws.python or project_python(ws.root)
+    argv = [py, str(full), *split_command(args or "")]
+
+    def _run(_command: str) -> tuple[str, bool]:
+        try:
+            r = P.run(argv, cwd=str(ws.root), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                      timeout=SCRIPT_TIMEOUT_S, env=child_env(PYTHONIOENCODING="utf-8"))
+        except subprocess.TimeoutExpired:
+            return f"✗ {path} ran longer than {SCRIPT_TIMEOUT_S}s and was stopped.", False
+        out = (r.stdout + r.stderr).strip()
+        tail = "\n".join(out.splitlines()[-60:])
+        return (f"{'✓' if r.returncode == 0 else '✗'} {path} exit {r.returncode}\n{tail}").strip(), r.returncode == 0
+
+    out, _ok = shell_backup.run_with_backup(ws, f"python {path} {args}".strip(), _run)
+    return out
+
+
 # ── tool specs for the model (kept short: the whole prompt stays under ~3K tokens) ──────────────────────────
 
 TOOL_SPECS = [
@@ -1195,6 +1224,10 @@ TOOL_SPECS = [
      "first failure, with its traceback). Returns pass/fail and output.",
      "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "keyword": {"type": "string"},
                                                      "first_failure": {"type": "boolean"}}}},
+    {"name": "run_script", "description": "Run a Python file of the project (e.g. a script that changes a workbook); "
+     "its changes are backed up. Returns its output.",
+     "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "args": {"type": "string"}},
+                    "required": ["path"]}},
     {"name": "finish", "description": "Call when the tests pass, with a one-line summary of what you did.",
      "parameters": {"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]}},
 ]
