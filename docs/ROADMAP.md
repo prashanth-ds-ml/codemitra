@@ -68,8 +68,8 @@ tests, and measured where it can change results.
 | W3 | Fix: one workflow for the debug flow, fix flow, `/fix` and chat edits with failing tests; evidence step; fix memory (project, automatic) and lessons (user-reviewed) | open |
 | W4 | Change: context by code, plan with behaviour / cosmetic tasks, test first for behaviour, retries by progress (max 5), failure report, a commit per task on a work branch, the "run a script" tool (E-284), the one done check | open |
 | W5 | Chat + router: 3 tiers, Chat never edits, ask until clear, two jobs in priority order, small-edit trial logging | open |
-| W6 | Run: ask for the start and remember it, missing-library offer, watch 8 s / servers until ready (max 30 s), "does it look right?", stop on exit, arguments | open |
-| W7 | Commands: `/new`, `/add`, `/help` with the 12 most used, preview + risk levels | open |
+| W6 | Run: ask for the start and remember it, missing-library offer, watch 8 s / servers until ready (max 30 s), "does it look right?", stop on exit, arguments | built (branch worktree-agent-a34637f317446e52b) |
+| W7 | Commands: `/new`, `/add`, `/help` with the 12 most used, preview + risk levels | built (branch worktree-agent-a34637f317446e52b; `/last` waits for W2) |
 | W8 | Improvement loop: summary every 20 runs or weekly, one change per round, before/after test, kept only above the noise, README progress chart | open |
 | W9 | Measurement: G1 on Kaggle, 0.9.0 vs 1.0.0 (E-282's task fixed first); the one done check off vs on | open |
 
