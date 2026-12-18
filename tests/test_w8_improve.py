@@ -90,7 +90,9 @@ def test_summary_reads_the_central_copy_and_is_due_after_20_runs_or_7_days(tmp_p
     from app.core import store
     central = store.runs_root() / "proj" / "b.jsonl"
     assert str(central).startswith(str(H.home()))  # the conftest home, never the real one
-    _log(central, [{"kind": "run_start", "run_id": f"r{i}", "workflow": "chat"} for i in range(5)])
+    # in the past: _log's default times run a few ms ahead, so on a fast machine (CI) they fell after mark_shown
+    _log(central, [{"kind": "run_start", "run_id": f"r{i}", "workflow": "chat", "t": time.time() - 10 + i}
+                   for i in range(5)])
     assert "first summary" in IS.due()
     assert IS.summarize().runs == {"chat": {"open": 5}}
     IS.mark_shown()
