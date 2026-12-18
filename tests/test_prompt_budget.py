@@ -59,7 +59,8 @@ def test_a_full_harness_stays_under_budget(monkeypatch):
         shortest = sorted(specs, key=lambda s: len(s["description"]))[:H.MAX_TOOL_TEXTS]
         h = H._clean(H.Harness(rules=["x" * H.MAX_RULE_CHARS] * H.MAX_RULES,
                                tools={s["name"]: "y" * H.MAX_TOOL_CHARS for s in shortest}))
-        total = (model_view.estimate_tokens(H.apply_prompt(prompt, h))
+        lessons = ["z" * H.MAX_LESSON_CHARS] * H.MAX_LESSONS  # W8: the approved lessons at their longest
+        total = (model_view.estimate_tokens(H.apply_prompt(prompt, h, lessons))
                  + model_view.estimate_tokens(model_view._specs_text(H.apply_tools(specs, h))))
         assert total <= model_view.BUDGET_TOKENS, f"{name}: {total} tokens with a full harness"
 

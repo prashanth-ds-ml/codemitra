@@ -192,7 +192,9 @@ def test_one_bad_run_of_a_passing_case_is_not_a_loss():
     worse_once = {**BETTER, "explain": [2, 4]}                                       # explain2 fails once
     scores = Scores(BASE, worse_once, repeats={"candidate": [{"explain2": True}, {"explain2": False}]})
     entry = _run(Proposer(_rule("In small talk, never bring up the project.")), scores, _row(BASE, FAILED))
-    assert entry["result"] == "kept" and entry["gate"]["losses"] == []
+    assert entry["gate"]["losses"] == []
+    # W8: not a loss, but the pass rate moved less than the run-to-run noise it showed, so it is not kept either
+    assert entry["result"] == "dropped" and "not above the noise band" in entry["reason"]
 
 
 def test_no_change_at_all_runs_nothing_again():

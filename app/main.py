@@ -862,6 +862,11 @@ def _learning_notices(harness) -> None:
         line = coach_mod.reminder(st.stored_files())
         if line:
             console.print(Text("  ✻ " + line, style="m.faint"))
+        from app.core import fix_memory as _fm, improve_summary as _isum  # W8: lessons waiting, a summary due
+        _due = _isum.due()
+        for line in (_fm.reminder(), _due and f"{_due}: `codemitra improve summary`"):
+            if line:
+                console.print(Text("  ✻ " + line, style="m.faint"))
     except Exception:  # noqa: BLE001 - notices must never block the start
         pass
 

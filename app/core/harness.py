@@ -33,6 +33,8 @@ DEFAULT_LIMITS = {
 MAX_RULES = 4               # keeps the prompt small (the 3K budget); 12 -> 4 (E-106: the phased loop measured over budget)
 MAX_TOOL_TEXTS = 1          # learned tool descriptions kept (the newest); with MAX_RULES the phased worst case fits 3K
 MAX_RULE_CHARS = 240
+MAX_LESSONS = 2             # W8: approved CodeMitra lessons in the prompt (the newest); measured in the budget test
+MAX_LESSON_CHARS = 200
 MAX_TOOL_CHARS = 220          # with MAX_RULES full rules, the worst case stays in the budget (CI); 300 -> 250 when append_file and check_code were added, 250 -> 220 with package_info (must-have 11)
 
 
@@ -128,10 +130,36 @@ def save(h: Harness, note: str, path: Path | None = None) -> Path:
     return copy_path
 
 
-def apply_prompt(base: str, h: Harness) -> str:
-    if not h.rules:
-        return base
-    return base + "\n\nRules learned from earlier runs:\n" + "\n".join(f"- {r}" for r in h.rules)
+_SAID: set[str] = set()
+
+
+def approved_lessons() -> list[str]:
+    """W8: the CodeMitra lessons you approved in `codemitra improve` (fix_memory), newest MAX_LESSONS, each cut to
+    MAX_LESSON_CHARS (said, never silent). A broken file means none."""
+    try:
+        from app.core import fix_memory
+        rows = fix_memory.approved_lessons()
+    except Exception:  # noqa: BLE001 - the prompt never breaks because of this file
+        return []
+    cut: list[str] = []
+    out = [_cut(r.get("lesson", ""), MAX_LESSON_CHARS, f"lesson {i + 1}", cut)
+           for i, r in enumerate(rows) if str(r.get("lesson", "")).strip()]
+    said = ", ".join(cut)
+    if cut and said not in _SAID:  # once per process: the judge builds this prompt for every case
+        _SAID.add(said)
+        import sys
+        print(f"codemitra: approved lessons shortened to fit the prompt budget: {said}", file=sys.stderr)
+    return out[-MAX_LESSONS:]
+
+
+def apply_prompt(base: str, h: Harness, lessons: list[str] | None = None) -> str:
+    """The fixed prompt + the kept rules + the lessons you approved (W8; None = read them from ~/.codemitra)."""
+    lessons = approved_lessons() if lessons is None else lessons[-MAX_LESSONS:]
+    if h.rules:
+        base += "\n\nRules learned from earlier runs:\n" + "\n".join(f"- {r}" for r in h.rules)
+    if lessons:
+        base += "\n\nLessons you approved:\n" + "\n".join(f"- {x[:MAX_LESSON_CHARS]}" for x in lessons)
+    return base
 
 
 def apply_tools(specs: list[dict], h: Harness) -> list[dict]:

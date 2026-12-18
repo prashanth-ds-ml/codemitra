@@ -411,7 +411,7 @@ def drop_queued(text: str) -> None:
 def improve_chat(*, proposer, make_runner: Callable[[H.Harness, Path], S.Runner], model: str, arch: str,
                  score_row: dict | None, files: list[Path], instructions: Callable[[H.Harness], str],
                  min_gain: int = MIN_GAIN, dry_run: bool = False, cwd: Path | None = None, run_score=S.run,
-                 say=print) -> dict:
+                 say=print, problem: str = "") -> dict:
     """One round. Returns the logged entry; entry["next_row"] is the judge row of the harness now active (the
     evidence for a next round)."""
     current = H.load()
@@ -441,7 +441,8 @@ def improve_chat(*, proposer, make_runner: Callable[[H.Harness, Path], S.Runner]
             say(f"Using the coach's guidance #{guide['id']}: {guide['problem']}")
         say(f"Evidence: {len(failures)} failed case(s) from the score of {entry['evidence']['score'] or '-'}, "
             f"{len(signals)} signal(s) from your conversations. Asking {entry['proposer']} for a rule ...")
-        change, why = propose_rule(evidence_text(failures, signals) + (guidance_text(guide) if guide else ""),
+        picked = f"\n\nThe problem the user picked from the run-log summary: {problem}" if problem else ""
+        change, why = propose_rule(evidence_text(failures, signals) + (guidance_text(guide) if guide else "") + picked,
                                    current, proposer, instructions(current), tried=tried_rules())
     if not change:
         entry.update(result="no_proposal", reason=why)
@@ -485,6 +486,13 @@ def improve_chat(*, proposer, make_runner: Callable[[H.Harness, Path], S.Runner]
     # the failures the rule was proposed from, among the cases the judge runs; a queued coach rule has none (review)
     targets = set() if queued else {f["id"] for f in failures if f.get("category") in cats}
     keep, reason, detail = decide(base_runs, cand_runs, categories, targets, min_gain)
+    # W8: the after - before gain must also beat the run-to-run noise (WORKFLOWS.md "Shared part 4")
+    from app.core import improve_rounds as R
+    b_rates, c_rates = R.run_rates(base_runs), R.run_rates(cand_runs)
+    before, after = R.mean(b_rates), R.mean(c_rates)
+    noise = R.noise_band(b_rates, c_rates)
+    if keep and not R.beats_noise(before, after, noise):
+        keep, reason = False, f"gain {after - before:+.3f} is not above the noise band {noise:.3f} ({reason})"
     entry.update(base=base["score"], candidate=cand["score"], result="kept" if keep else "dropped", reason=reason,
                  gate=detail, records=str(runs))
     stats, retire = count_rules(current.rules, base_runs)  # quick win 6: the kept rules' own cases, scored again
@@ -502,9 +510,12 @@ def improve_chat(*, proposer, make_runner: Callable[[H.Harness, Path], S.Runner]
     if retire:
         entry["retired"] = retire
         entry["new_version"] = retire_rules(retire, say) or entry.get("new_version")
+    entry["round"] = R.record(problem=problem, change=change.describe(), by=R.by_of(entry.get("source")),
+                              before=before, after=after, repeats=len(base_runs), noise=noise, kept=keep,
+                              reason=reason, kind="chat", records=str(runs))["round"]
     _record_guidance(entry)
     I.log_attempt(entry)
-    say(f"{'Kept' if keep else 'Dropped'}: {reason}")
+    say(f"{'Kept' if keep else 'Dropped'}: {reason}  (before {before:.3f}, after {after:.3f}, noise {noise:.3f})")
     if keep:
         say(f"  undo: codemitra harness revert {current.version}")
     entry["next_row"] = cand if keep else base

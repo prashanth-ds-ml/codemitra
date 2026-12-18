@@ -70,7 +70,7 @@ tests, and measured where it can change results.
 | W5 | Chat + router: 3 tiers, Chat never edits, ask until clear, two jobs in priority order, small-edit trial logging | open |
 | W6 | Run: ask for the start and remember it, missing-library offer, watch 8 s / servers until ready (max 30 s), "does it look right?", stop on exit, arguments | built (branch worktree-agent-a34637f317446e52b) |
 | W7 | Commands: `/new`, `/add`, `/help` with the 12 most used, preview + risk levels | built (branch worktree-agent-a34637f317446e52b; `/last` waits for W2) |
-| W8 | Improvement loop: summary every 20 runs or weekly, one change per round, before/after test, kept only above the noise, README progress chart | open |
+| W8 | Improvement loop: summary every 20 runs or weekly, one change per round, before/after test, kept only above the noise, README progress chart | built (branch worktree-agent-a0f93f02e2d986108): `core/improve_summary.py`, `improve_rounds.py`; lessons review in `codemitra improve`; `improve summary` / `improve rounds`; `results/improvement.csv` |
 | W9 | Measurement: G1 on Kaggle, 0.9.0 vs 1.0.0 (E-282's task fixed first); the one done check off vs on | open |
 
 ## Final plan (D-104, agreed 2026-12-08)
