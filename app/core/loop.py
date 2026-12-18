@@ -101,7 +101,8 @@ def _fp(d: dict) -> str:
 # run returned (evidence); model: what the model said or chose (a claim, never evidence); harness: CodeMitra's own
 # steps. A check that counts evidence reads only `tool` rows.
 SOURCES = {
-    "user": ("turn_start", "user_edit", "feedback", "session_rating", "declined", "signal", "approval", "stopped"),
+    "user": ("turn_start", "user_edit", "feedback", "session_rating", "declined", "signal", "approval", "stopped",
+             "answer"),
     "tool": ("tool", "tests", "reproduce", "fail_first", "write", "change", "outside_read", "evidence"),
     "model": ("model", "text_tool_calls", "bad_tool_call", "empty_answer", "claim", "cannot", "promise", "phase",
               "unclosed_think", "model_labels", "criteria_answers", "blocked", "fix_refused"),
@@ -185,13 +186,14 @@ class Recorder:
                 out["thinking"] = thinking  # the chat streams thinking separately from the reply
             self._calls += 1
             meta_in, meta_out = _tokens(reply) if reply is not None else (0, 0)
-            from app.core import runinfo
+            from app.core import runinfo, runlog
             self._append(self.trace_path, {
                 "t": time.time(), "kind": "call", "id": self._calls, "base": self._calls - 1 if grew else None,
                 "author": "mitra", "model": model, "num_ctx": num_ctx, "prompt": prompt, "new": new, "reply": out,
                 "seconds": round(seconds, 2) if seconds is not None else None, "tokens_in": meta_in,
                 "tokens_out": meta_out, "code_version": runinfo.code_version(), "v": SCHEMA_VERSION, **self.ctx,
-                **(runinfo.ollama_timings(reply) if reply is not None else {}), **meta})
+                **(runinfo.ollama_timings(reply) if reply is not None else {}),
+                **runlog.gen_ai_fields(model=model, tokens_in=meta_in, tokens_out=meta_out), **meta})
             self._last = fps + ([_fp(out)] if out else [])
         except Exception:
             pass

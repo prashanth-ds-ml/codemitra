@@ -804,6 +804,12 @@ class ChatSession:
         import uuid
         self.session_id = uuid.uuid4().hex[:12]  # Stage 1.2: on every row and call of this session
         self.rec.ctx["session_id"] = self.session_id
+        from app.core import runlog  # D-111 W1: the backend on every row; old project logs pruned (central copy kept)
+        self.rec.ctx["backend"] = runlog.backend_name()
+        try:
+            runlog.prune(self.ws.root / ".codemitra" / "runs")
+        except Exception:
+            pass
         self.work = {"spec": "", "feature": "", "task_id": ""}  # Stage 1.2: what the turn belongs to (filled in Stage 2)
         self._used = {"skills": [], "lessons": []}  # Stage 1.6, per turn
         self._gate_done: set = set()  # Stage 2.4, per turn (reset at turn start)

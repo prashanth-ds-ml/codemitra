@@ -120,6 +120,9 @@ def known_projects() -> list[Path]:
 def append(record: Path, line: str) -> None:
     """Mirror one record line. A failing store never breaks the run."""
     try:
+        from app.core import runlog
+        if not runlog.copy_enabled():
+            return
         target = mirror_path(record)
         if target is None:
             return

@@ -171,6 +171,18 @@ A skill is a folder with a `SKILL.md` (Claude Code's format): `~/.codemitra/skil
 `.codemitra/skills/`. The model sees one line per skill (~230 tokens for the list) and opens one with `use_skill`;
 a skill is text only, nothing in it runs.
 
+## 7b. The run log (D-111 W1)
+
+Every flow writes through one recorder (`core/loop.Recorder`): one JSON line per event in `.codemitra/runs/`, with
+`source` (user / tool / model / harness), the schema version, secrets scrubbed (exception names and values kept,
+E-283) and a copy in `~/.codemitra/data/runs` (`CODEMITRA_COPY_LOGS=0` turns the copy off). `core/runlog.py` adds
+the shared fields: `runlog.begin` puts `run_id`, `workflow` (chat / change / fix / run / command / improve) and
+`backend` (laptop / the remote's name) on every row and writes `run_start`; `runlog.answer` records each question
+and your answer (`answer` rows; unattended answers marked); `runlog.end` writes `run_end` with the outcome. Model
+calls in the traces carry OpenTelemetry GenAI names (`gen_ai.request.model`, `gen_ai.usage.*`). At chat start the
+project's own logs are pruned: older than 30 days, then oldest first above 500 MB; failed runs, runs marked to learn
+and `criteria.jsonl` are kept; the central copy is never pruned.
+
 ## 8. Gaps found while writing this (2026-12-06)
 
 | # | Gap | Why it matters | Next |
