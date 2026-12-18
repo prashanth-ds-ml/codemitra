@@ -8,7 +8,7 @@ from tests.test_backend_chat import Inputs, harness  # noqa: F401 - the driven c
 def test_ctrl_c_in_a_bang_command_keeps_the_chat(harness, monkeypatch, capsys):  # noqa: F811
     ran = []
 
-    def cmd_run(command, folded=False):
+    def cmd_run(command, folded=False, **kw):  # W9: the chat passes its recorder
         ran.append(command)
         if len(ran) == 1:
             raise KeyboardInterrupt

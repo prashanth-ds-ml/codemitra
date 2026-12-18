@@ -1162,6 +1162,10 @@ def _chat():
                      text=lambda q: console.input(f"[m.accent]  {_esc(q)} ›[/m.accent] "),
                      pick=lambda q, opts, d: ui.menu.choose(console, q, opts, default=d))
 
+    def _show_note(text):
+        """W9: a workflow's handoff note, 5 lines in Chat."""
+        console.print(Text(text, style="m.info"))
+
     def _chat_confirm(title, detail, question):
         choice = _choose_approval_option(title, f"{detail}\n\n{question}",
                                          [("approve", "Yes"), ("deny", "No")], fallback_default="approve")
@@ -2081,7 +2085,7 @@ def _chat():
             if _is_bang_command(user_input):
                 bang_command = _extract_bang_command(user_input)
                 _set_current_task(f"Running {bang_command}")
-                _cmd_run(bang_command, folded=ui_state.folded)
+                _cmd_run(bang_command, folded=ui_state.folded, rec=chat.rec)  # W9: logged, run as typed
                 continue
 
             if try_running is not None and not user_input.strip().startswith("/"):
@@ -2363,7 +2367,8 @@ def _chat():
                 elif session_changes:
                     session_changes.pop()
                 chat.signal("undo", all=cmd == "/undo all")  # D-068: you took CodeMitra's change back
-                ai_reply = filesystem.undo_last_change_set(cfg["workspace"])
+                from app.commands import run_new as _rn
+                ai_reply = _rn.logged_command(chat.rec, cmd, lambda: filesystem.undo_last_change_set(cfg["workspace"]))
                 _say(ai_reply)
                 memory.append_activity(cfg["workspace"], user_input, ai_reply)
                 memory.update_context(cfg["workspace"], user_input)
@@ -2377,7 +2382,9 @@ def _chat():
                 if generate:
                     rest = " ".join(w for w in words if w not in ("--generate", "-g"))
                 message = rest if rest and not generate else None
-                ai_reply = _cmd_commit(cfg["workspace"], local_llm, message=message, staged=True, generate=generate)
+                from app.commands import run_new as _rn
+                ai_reply = _rn.logged_command(chat.rec, "/commit", lambda: _cmd_commit(
+                    cfg["workspace"], local_llm, message=message, staged=True, generate=generate), generate=generate)
                 _say(ai_reply)
                 memory.append_activity(cfg["workspace"], user_input, ai_reply)
                 memory.update_context(cfg["workspace"], user_input)
@@ -2399,7 +2406,7 @@ def _chat():
 
                 _res = _rn.cmd_try(pathlib.Path(cfg["workspace"]), _focus, user_input.strip()[len("/try"):], _asker(),
                                    choice=try_choice, say=_say, line=lambda t: console.print(Text("  " + t, style="m.tool")),
-                                   record=chat.rec.write, on_report=_try_report, debug=_debug_first,
+                                   on_report=_try_report, debug=_debug_first, rec=chat.rec, show_note=_show_note,
                                    offer_fix=session_mode != "auto", can_pick=session_mode != "auto")
                 if _res.state != "no_entry":
                     try_running = _res.running
@@ -2408,7 +2415,8 @@ def _chat():
             if cmd.startswith("/new") and cmd.split()[0] == "/new":  # W7: a new project, then the chat moves into it
                 from app.commands import run_new as _rn
                 _made = _rn.cmd_new(pathlib.Path(cfg["workspace"]), user_input.strip()[len("/new"):].strip(), _asker(),
-                                    record=chat.rec.write, line=lambda t: console.print(Text("  " + t, style="m.tool")))
+                                    rec=chat.rec, show_note=(_notes := []).append,
+                                    line=lambda t: console.print(Text("  " + t, style="m.tool")))
                 _reply = _made.text
                 if _made.ok and _made.folder is not None:
                     _ws = pathlib.Path(cfg["workspace"]).resolve()
@@ -2420,6 +2428,8 @@ def _chat():
                         _reply += (f"\n\nIt is outside this chat's folder: to work on it, start CodeMitra there "
                                    f"(`cd {_made.folder}` then `codemitra`).")
                 _say(_reply)
+                for _t in _notes:  # W9: the handoff note after the reply
+                    _show_note(_t)
                 chat.note_request(user_input, "command", "new", "made" if _made.ok else "not_made")
                 continue
 
@@ -2427,17 +2437,31 @@ def _chat():
                 from app.commands import run_new as _rn
                 _focus = chat.focus if chat.focus and chat._projects() else ""
                 _reply = _rn.cmd_add(pathlib.Path(cfg["workspace"]), _focus, user_input.strip()[len("/add"):].strip(),
-                                     _asker(), record=chat.rec.write,
+                                     _asker(), rec=chat.rec, show_note=(_notes := []).append,
                                      line=lambda t: console.print(Text("  " + t, style="m.tool")))
                 _say(_reply)
+                for _t in _notes:  # W9: the handoff note after the reply
+                    _show_note(_t)
                 chat.note_request(user_input, "command", "add", "added" if _reply.startswith("✓") else "not_added")
                 continue
 
             if cmd in ("/push", "/pull") or cmd == "/github" or cmd.startswith("/github "):
-                ai_reply = _cmd_github(cfg["workspace"], user_input.strip(),
-                                       ask=lambda q: ui.menu.choose(console, q, [("yes", "Yes"), ("no", "No")],
-                                                                    default="no") == "yes")
+                from app.commands import run_new as _rn
+
+                def _gh_ask(q):  # W9: every y/n is an `answer` row
+                    said = ui.menu.choose(console, q, [("yes", "Yes"), ("no", "No")], default="no") == "yes"
+                    _rn.answered(chat.rec.write, q, "yes" if said else "no", default="no", about=cmd.split()[0])
+                    return said
+
+                if cmd in ("/push", "/pull"):  # change something: logged; /push ends with a handoff note
+                    ai_reply = _rn.logged_command(chat.rec, cmd, lambda: _cmd_github(
+                        cfg["workspace"], user_input.strip(), ask=_gh_ask), root=pathlib.Path(cfg["workspace"]),
+                        note=_rn.push_note if cmd == "/push" else None, show=(_notes := []).append)
+                else:
+                    ai_reply, _notes = _cmd_github(cfg["workspace"], user_input.strip(), ask=_gh_ask), []
                 _say(ai_reply)
+                for _t in _notes:  # W9: the handoff note after the reply
+                    _show_note(_t)
                 chat.note_request(user_input, "git", cmd.split()[0].lstrip("/"), "answered")
                 memory.append_activity(cfg["workspace"], user_input, ai_reply)
                 continue
@@ -2487,7 +2511,7 @@ def _chat():
                 continue
 
             if cmd == "/doctor":
-                from app.doctor import ollama_report
+                from app.doctor import launchers_report, ollama_report
                 ollama_url = cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434"
                 from app import fit as fit_mod
                 ai_reply = "\n\n".join([
@@ -2496,7 +2520,8 @@ def _chat():
                     "## Run data\n\n- **Central store (never deleted, back it up yourself):** " + _store.size_text(),
                     "## Ollama\n\n" + ollama_report(model, num_ctx, base_url=ollama_url),
                     _build_permissions_reply(cfg, session_mode),
-                    "## MCP\n\n" + mcp_registry.summarize(mcp_registry.discover(cfg["workspace"])),
+                    "## MCP\n\n" + mcp_registry.summarize(mcp_registry.discover(cfg["workspace"]))
+                    + "\n" + launchers_report(),  # fit rule 9: npx and uvx, a warning when missing
                 ])
                 _say(ai_reply)
                 continue
@@ -2922,15 +2947,18 @@ def _chat():
 # ── Guided Builder (/create) ──────────────────────────────────────────────────
 
 
-def _cmd_run(command: str, workspace: str | None = None, *, folded=None) -> None:
-    """`! <command>`: run a command the user typed, in their shell, inside the workspace."""
+def _cmd_run(command: str, workspace: str | None = None, *, folded=None, rec=None) -> None:
+    """`! <command>`: run a command the user typed, in their shell, inside the workspace. W9: logged on `rec` (a
+    `command` run with a `command` row: the command and its exit code)."""
     if not command:
         console.print("[m.dim]Usage: [m.info]! <command>[/m.info]  e.g. ! pytest -q[/m.dim]")
         return
     global _LAST_SHELL_COMMAND
     _LAST_SHELL_COMMAND = command
     console.print(ui.shell_start(command))
-    result = shell_agent.execute(command=command, cwd=workspace, console=console, typed_by_user=True)
+    from app.commands.run_new import shell_logged
+    result = shell_logged(rec, command, lambda c: shell_agent.execute(command=c, cwd=workspace, console=console,
+                                                                       typed_by_user=True))
     console.print(ui.shell_done(result))
     if folded is not None:
         folded.remember(f"Output of {command}", result.output)

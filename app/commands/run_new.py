@@ -12,7 +12,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from app.core import handoff_note as HN
 from app.core import libs
+from app.core import runlog
 from app.core import try_app as TA
 
 GIT_TIMEOUT_S = 30
@@ -50,6 +52,125 @@ def _noop(*a, **k) -> None:
     return None
 
 
+# ── W9: the run log and the handoff note for Run and Commands (WORKFLOWS "Shared part 1" and "Shared part 2") ────────
+
+class _Writer:
+    """Lets `runlog.answer` write through a plain record function."""
+
+    def __init__(self, record: Callable[..., None]):
+        self.write = record
+
+
+def answered(record: Callable[..., None], question: str, choice: str, *, unattended: bool = False, **data) -> None:
+    """Every question and its answer also as the shared `answer` row (next to the older row kinds). Never raises."""
+    try:
+        runlog.answer(_Writer(record), question, choice, unattended=unattended, **data)
+    except Exception:
+        pass
+
+
+def begin(rec, workflow: str, **data) -> str:
+    """Start a `run` / `command` run on the chat's recorder; '' when there is none. Never raises."""
+    if rec is None or not hasattr(rec, "ctx"):
+        return ""
+    try:
+        return runlog.begin(rec, workflow, **data)
+    except Exception:
+        return ""
+
+
+def end(rec, outcome: str, **data) -> None:
+    """Close the run `begin` started (nothing when none was started). Never raises."""
+    if rec is None or not getattr(rec, "ctx", {}).get("run_id"):
+        return
+    try:
+        runlog.end(rec, outcome if outcome in runlog.OUTCOMES else "done", **data)
+    except Exception:
+        pass
+
+
+def outcome_of(reply: str) -> str:
+    """A command's outcome from its reply: ✓ done; ✗ / failed / could not / cannot = failed; not / no / usage = stopped."""
+    lines = [x.strip().lower() for x in (reply or "").strip().splitlines() if x.strip()]
+    first, last = (lines[0], lines[-1]) if lines else ("", "")
+    if last.startswith(("not added", "not made", "not pushed")):  # a preview, then the answer was no
+        return "stopped"
+    if first.startswith("✓"):
+        return "done"
+    if first.startswith("✗") or any(w in first for w in ("failed", "could not", "cannot", "timed out", "stopped,")):
+        return "failed"
+    if first.startswith(("not ", "not.", "no ", "nothing", "usage", "commit cancelled")) or "cancelled" in first:
+        return "stopped"
+    return "done"
+
+
+def finish(root: Path, note: HN.Note, rec=None, show: Callable[[str], None] = _noop) -> HN.Note:
+    """Save the handoff note (file + `handoff` row) and show its 5 lines in Chat."""
+    if not note.run_id and rec is not None:
+        note.run_id = str(getattr(rec, "ctx", {}).get("run_id") or "")
+    HN.save(Path(root), note, rec)
+    try:
+        show(HN.short(note))
+    except Exception:
+        pass
+    return note
+
+
+def logged_command(rec, name: str, fn: Callable[[], str], *, root: Path | None = None,
+                   note: Callable[[str, str], HN.Note | None] | None = None,
+                   show: Callable[[str], None] = _noop, **data) -> str:
+    """Run one command that changes something (`/undo`, `/commit`, `/pull`, `/push`) between `begin` and `end`;
+    `note(reply, outcome)` makes its handoff note when the command gets one."""
+    begin(rec, "command", command=name, **data)
+    try:
+        reply = fn()
+    except KeyboardInterrupt:
+        end(rec, "stopped", command=name, why="stopped by you")
+        raise
+    except Exception as exc:
+        end(rec, "failed", command=name, error=f"{type(exc).__name__}: {exc}"[:300])
+        raise
+    outcome = outcome_of(reply)
+    if note is not None and root is not None:
+        made = note(reply, outcome)
+        if made is not None:
+            finish(root, made, rec, show)
+    end(rec, outcome, command=name, reply=(reply or "")[:400])
+    return reply
+
+
+def push_note(reply: str, outcome: str) -> HN.Note:
+    """`/push`'s handoff note, from what the push said."""
+    first = (reply or "").strip().splitlines()[0] if (reply or "").strip() else "nothing happened"
+    status = outcome if outcome in HN.STATUSES else "done"
+    return HN.Note("command", status, f"/push: {first[:160]}",
+                   changed=[first[2:].strip()] if first.startswith("✓") else [],
+                   checked=["git push exit code"] if status in ("done", "failed") and "push" in first.lower() else [],
+                   next="nothing" if status == "done" else
+                   ("read the reason above, fix it, then `/push` again" if status == "failed" else
+                    "`/push` again when you want it on GitHub"),
+                   facts={"command": "/push", "reply": (reply or "")[:600]})
+
+
+def shell_logged(rec, command: str, run: Callable[[str], object]) -> object:
+    """`! <command>`: runs as typed (no question) and is logged: a `command` row with the command and its exit code."""
+    begin(rec, "command", command="!", typed=command)
+    try:
+        result = run(command)
+    except KeyboardInterrupt:
+        if rec is not None:
+            rec.write("command", command=command, exit_code=None, by="user", source="user", stopped=True)
+        end(rec, "stopped", command="!")
+        raise
+    code = getattr(result, "exit_code", None)
+    timed_out = bool(getattr(result, "timed_out", False))
+    if rec is not None:
+        rec.write("command", command=command, exit_code=code, timed_out=timed_out, by="user", source="user")
+    end(rec, "done" if code == 0 or getattr(result, "still_running", False) else "failed", command="!",
+        exit_code=code)
+    return result
+
+
 # ── W6: /try ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 @dataclass
@@ -61,6 +182,49 @@ class TryResult:
     watched: TA.Watched | None = None
     page: object = None
     rows: list = field(default_factory=list)
+    note: HN.Note | None = None     # W9: how the run ended (a crash's note is Fix's report)
+
+
+def crash_report(note: HN.Note) -> str:
+    """W9: a crash's handoff note becomes Fix's bug report (its facts carry the command and the traceback)."""
+    f = note.facts or {}
+    report = f"Running `{f.get('command', '?')}` fails:\n{f.get('traceback', '')}"
+    if f.get("log"):
+        report += f"\n\n(full output: {f['log']})"
+    return report
+
+
+def _run_note(w: TA.Watched, label: str, *, page=None) -> HN.Note:
+    """W9: the handoff note of one /try, written by code: ended / still running / crashed, command, log, next."""
+    facts = {"command": label, "state": w.state}
+    if w.log:
+        facts["log"] = w.log
+    if w.traceback:
+        facts["traceback"] = w.traceback[-4000:]
+    checked = [f"watched `{label}` ({w.state})"]
+    status, nxt = "done", "nothing"
+    if w.traceback:
+        status = "failed"
+        title = f"`{label}` crashed" if w.state != "running" else f"`{label}` is running but printed an error"
+        nxt = "Fix it (offered now), or `/fix`"
+    elif w.state == "running":
+        title = f"`{label}` is still running"
+        nxt = "use it; when you leave, CodeMitra asks whether to stop it"
+    elif w.state == "exited":
+        title = f"`{label}` ended normally (exit 0)"
+    elif w.state == "opened":
+        title = f"opened `{label}` in your browser"
+        checked = []
+    else:
+        status, title = "failed", f"`{label}` could not start"
+        nxt = "check the command, then `/try` again"
+    if page is not None and not getattr(page, "skipped", False):
+        bad = len(getattr(page, "errors", []) or []) + len(getattr(page, "failed", []) or [])
+        checked.append("the page in a hidden browser: " + ("no errors" if getattr(page, "ok", False) else
+                                                            f"{bad} problem(s)"))
+        if not getattr(page, "ok", True) and status == "done":
+            status, nxt = "failed", "read the page problems above; describe one and I'll fix it"
+    return HN.Note("run", status, title, checked=checked, next=nxt, facts=facts)
 
 
 def _log_path(root: Path, kind: str = "app") -> Path:
@@ -70,11 +234,38 @@ def _log_path(root: Path, kind: str = "app") -> Path:
 def cmd_try(workspace: Path, focus: str, arg_text: str, io: Asker, *, choice: dict, say: Callable[[str], None],
             line: Callable[[str], None] = _noop, record: Callable[..., None] = _noop,
             on_report: Callable[[TryResult], None] = _noop, debug: Callable[[str], bool] | None = None,
-            offer_fix: bool = True, can_pick: bool = True, page_check: bool = True) -> TryResult:
+            offer_fix: bool = True, can_pick: bool = True, page_check: bool = True, rec=None,
+            show_note: Callable[[str], None] = _noop) -> TryResult:
     """Find how the project starts (or ask you once and remember it), start it with your arguments, watch it, say what
     happened; a missing library can be installed (y/n) and the app rerun once; a crash and a window app that looks
-    wrong are offered to the debug flow."""
-    workspace = Path(workspace)
+    wrong are offered to the debug flow. W9: with the chat's recorder `rec` it is one `run` in the run log, and it
+    always ends with a handoff note (shown through `show_note`)."""
+    if rec is not None and record is _noop:
+        record = rec.write
+    begin(rec, "run", args=(arg_text or "").strip())
+    try:
+        return _cmd_try(Path(workspace), focus, arg_text, io, choice=choice, say=say, line=line, record=record,
+                        on_report=on_report, debug=debug, offer_fix=offer_fix, can_pick=can_pick,
+                        page_check=page_check, rec=rec, show_note=show_note)
+    except KeyboardInterrupt:
+        end(rec, "stopped", why="stopped by you")
+        raise
+    except Exception as exc:
+        end(rec, "failed", error=f"{type(exc).__name__}: {exc}"[:300])
+        raise
+
+
+def _cmd_try(workspace: Path, focus: str, arg_text: str, io: Asker, *, choice: dict, say, line, record, on_report,
+             debug, offer_fix: bool, can_pick: bool, page_check: bool, rec, show_note) -> TryResult:
+    def noted(res: TryResult, note: HN.Note) -> HN.Note:
+        res.note = finish(workspace, note, rec, show_note)
+        return res.note
+
+    def close(res: TryResult) -> TryResult:
+        end(rec, res.note.status if res.note else "done", state=res.state, command=res.label,
+            log=(res.watched.log if res.watched else ""))
+        return res
+
     proj = workspace / focus if focus else workspace
     where = f" in `{focus}`" if focus else ""
     saved = TA.load_project(proj)
@@ -86,11 +277,16 @@ def cmd_try(workspace: Path, focus: str, arg_text: str, io: Asker, *, choice: di
         told = io.ask(f"I can't tell how this project{where} starts. How do you start it? (e.g. `python my_app.py`; "
                       "Enter skips)")
         record("try_start_asked", answer=told or "", by="user", source="user")
+        answered(record, "How do you start it?", told or "", unattended=not io.interactive, about="try_start")
         if not told:
             say("I can't tell how this project starts (no main.py, app.py, a script with a `__main__` block, "
                 "package.json script or index.html" + where + "). Tell me with `/try` in a terminal chat, or run it "
                 "yourself with `! <command>`, e.g. `! python my_app.py`.")
-            return TryResult()
+            res = TryResult()
+            noted(res, HN.Note("run", "stopped", "no start command: the project was not started",
+                               not_checked=["the app (not started)"],
+                               next="tell me how it starts with `/try` in a terminal chat, or `! <command>`"))
+            return close(res)
         TA.save_project(proj, start=told)
         line(f"✓ remembered: this project starts with `{told}` (.codemitra/project.json)")
         starts = [TA.from_command(told, proj)]
@@ -140,6 +336,8 @@ def cmd_try(workspace: Path, focus: str, arg_text: str, io: Asker, *, choice: di
                              f"Install {lib}?", False)
                 record("try_install_offer", lib=lib, answer="yes" if said else ("no" if io.interactive else
                                                                                   "not asked"), by="user", source="user")
+                answered(record, f"Install {lib}?", "yes" if said else ("no" if io.interactive else "not asked"),
+                         default="no", unattended=not io.interactive, about="try_install", lib=lib)
                 if said:
                     ok, out = libs.install(proj, [lib])
                     record("try_install", lib=lib, ok=ok, output=out[-400:])
@@ -170,25 +368,52 @@ def cmd_try(workspace: Path, focus: str, arg_text: str, io: Asker, *, choice: di
     say(res.reply)
     on_report(res)
     if w.traceback:
-        if offer_fix and debug is not None and io.yn("It printed an error. Fix it with the debug flow?", True):
-            if not debug(f"Running `{start.label}` fails:\n{w.traceback}"):
-                say("The debug flow does not fit this project: describe the error and I'll work on it.")
+        note = noted(res, _run_note(w, start.label, page=res.page))
+        go = offer_fix and debug is not None and io.yn("It printed an error. Fix it with the debug flow?", True)
+        if offer_fix and debug is not None:
+            answered(record, "It printed an error. Fix it with the debug flow?",
+                     "yes" if go else ("no" if io.interactive else "not asked"), default="yes",
+                     unattended=not io.interactive, about="try_fix")
+        close(res)
+        if go and not debug(crash_report(note)):  # W9: the crash's note is Fix's report
+            say("The debug flow does not fit this project: describe the error and I'll work on it.")
         return res
     if w.state == "running" and window:  # W6: only you can see a window
+        note = _run_note(w, start.label, page=res.page)
         if not io.interactive:
             record("looks_right", app=start.label, answer="not checked", by="harness")
-            return res
+            answered(record, f"Does `{start.label}` look right?", "not checked", unattended=True, about="looks_right")
+            note.status = "not_checked"
+            note.not_checked.append("does the window look right (nobody was here to see it)")
+            noted(res, note)
+            return close(res)
         good = io.yn(f"Does `{start.label}` look right?", True)
         words = "" if good else io.ask("What looks wrong?")
         record("looks_right", app=start.label, answer="yes" if good else "no", note=words, by="user", source="user")
-        if not good and offer_fix and debug is not None and \
-                io.yn("Fix it with the debug flow? (your words are the bug report)", True):
+        answered(record, f"Does `{start.label}` look right?", "yes" if good else "no", default="yes",
+                 about="looks_right", note=words)
+        if good:
+            note.checked.append("you: the window looks right")
+        else:
+            note.status = "failed"
+            note.title = f"`{start.label}` runs but does not look right"
+            note.facts["your words"] = words or "It does not look right."
+            note.next = "Fix it (offered now): your words are the bug report"
+        noted(res, note)
+        fix = False
+        if not good and offer_fix and debug is not None:
+            fix = io.yn("Fix it with the debug flow? (your words are the bug report)", True)
+            answered(record, "Fix it with the debug flow?", "yes" if fix else "no", default="yes", about="try_fix")
+        close(res)
+        if fix:
             report = f"{words or 'It does not look right.'}\n\nRunning `{start.label}` (a window app), it looks wrong."
             if w.output:
                 report += f"\nIts output so far:\n{w.output[-1500:]}"
             if not debug(report):
                 say("The debug flow does not fit this project: describe what is wrong and I'll work on it.")
-    return res
+        return res
+    noted(res, _run_note(w, start.label, page=res.page))
+    return close(res)
 
 
 def stop_at_exit(running: TA.Running | None, io: Asker, record: Callable[..., None] = _noop,
@@ -199,6 +424,9 @@ def stop_at_exit(running: TA.Running | None, io: Asker, record: Callable[..., No
     said = io.yn(f"{running.name} is still running. Stop it?", False)
     record("try_stop", app=running.label, answer="yes" if said else ("no" if io.interactive else "not asked"),
            by="user", source="user")
+    answered(record, f"{running.name} is still running. Stop it?",
+             "yes" if said else ("no" if io.interactive else "not asked"), default="no",
+             unattended=not io.interactive, about="try_stop")
     if not said:
         return "kept"
     stopped = running.stop()
@@ -209,9 +437,36 @@ def stop_at_exit(running: TA.Running | None, io: Asker, record: Callable[..., No
 # ── W7: /add <library> ───────────────────────────────────────────────────────────────────────────────────────────────
 
 def cmd_add(workspace: Path, focus: str, name: str, io: Asker, *, record: Callable[..., None] = _noop,
-            line: Callable[[str], None] = _noop) -> str:
+            line: Callable[[str], None] = _noop, rec=None, show_note: Callable[[str], None] = _noop) -> str:
     """Preview, y/n (default no), install with uv into the project's .venv, list it in pyproject.toml or
-    requirements.txt."""
+    requirements.txt. W9: with the chat's recorder `rec` it is one `command` run, ended with a handoff note."""
+    if rec is not None and record is _noop:
+        record = rec.write
+    return logged_command(rec, "/add", lambda: _cmd_add(workspace, focus, name, io, record=record, line=line),
+                          root=Path(workspace), note=lambda reply, outcome: add_note(name, reply, outcome),
+                          show=show_note, lib=(name or "").strip())
+
+
+def add_note(name: str, reply: str, outcome: str) -> HN.Note | None:
+    """`/add`'s handoff note (none for a usage message)."""
+    name = (name or "").strip()
+    if not name or (reply or "").startswith("Usage"):
+        return None
+    first = (reply or "").strip().splitlines()[0] if (reply or "").strip() else ""
+    if outcome == "done":
+        return HN.Note("command", "done", f"/add {name}: installed", changed=[f"{name} in the project's .venv",
+                                                                             "the dependency file"],
+                       checked=["uv pip install exit code"], next="use it; `/try` or `/test` to see it work",
+                       facts={"command": f"/add {name}"})
+    if outcome == "stopped":
+        return HN.Note("command", "stopped", f"/add {name}: not added", next=f"`/add {name}` again and answer yes",
+                       facts={"command": f"/add {name}"})
+    return HN.Note("command", "failed", f"/add {name}: {first[:140]}", checked=["uv pip install exit code"],
+                   next="check the name on pypi.org or your network, then `/add` again",
+                   facts={"command": f"/add {name}", "reply": (reply or "")[-600:]})
+
+
+def _cmd_add(workspace: Path, focus: str, name: str, io: Asker, *, record, line) -> str:
     name = (name or "").strip()
     if not name or not libs.valid_name(name):
         return "Usage: `/add <library>`, e.g. `/add pandas` or `/add \"pandas>=2\"`."
@@ -224,6 +479,8 @@ def cmd_add(workspace: Path, focus: str, name: str, io: Asker, *, record: Callab
     said = io.yn(preview + " Go?", False)
     record("add_library", lib=name, answer="yes" if said else ("no" if io.interactive else "not asked"),
            by="user", source="user")
+    answered(record, preview + " Go?", "yes" if said else ("no" if io.interactive else "not asked"), default="no",
+             unattended=not io.interactive, about="add_library", lib=name)
     if not said:
         return preview + "\n\nNot added." + ("" if io.interactive else " (Nobody is here to approve an install.)")
     if not has_venv:
@@ -301,8 +558,46 @@ class NewResult:
 
 
 def cmd_new(workspace: Path, name: str, io: Asker, *, record: Callable[..., None] = _noop,
-            line: Callable[[str], None] = _noop) -> NewResult:
-    """Ask the kind and the folder, show the plan, Enter = go; make it, check its test passes, first commit."""
+            line: Callable[[str], None] = _noop, rec=None, show_note: Callable[[str], None] = _noop) -> NewResult:
+    """Ask the kind and the folder, show the plan, Enter = go; make it, check its test passes, first commit.
+    W9: with the chat's recorder `rec` it is one `command` run, ended with a handoff note."""
+    if rec is not None and record is _noop:
+        record = rec.write
+    begin(rec, "command", command="/new", name=(name or "").strip())
+    try:
+        res = _cmd_new(workspace, name, io, record=record, line=line)
+    except KeyboardInterrupt:
+        end(rec, "stopped", command="/new", why="stopped by you")
+        raise
+    except Exception as exc:
+        end(rec, "failed", command="/new", error=f"{type(exc).__name__}: {exc}"[:300])
+        raise
+    outcome = "done" if res.ok else ("stopped" if res.folder is None else "failed")
+    if not (res.text or "").startswith("Usage"):
+        finish(Path(workspace), new_note(res, outcome), rec, show_note)
+    end(rec, outcome, command="/new", folder=str(res.folder or ""))
+    return res
+
+
+def new_note(res: "NewResult", outcome: str) -> HN.Note:
+    """`/new`'s handoff note."""
+    first = (res.text or "").strip().splitlines()[0] if (res.text or "").strip() else ""
+    where = str(res.folder) if res.folder else ""
+    if outcome == "done":
+        return HN.Note("command", "done", f"/new: made `{where}`",
+                       changed=[where, "git repo", ".venv", "first commit (local only)"],
+                       checked=["the starter test passes"], not_checked=["GitHub (the first `/push` makes the repo)"],
+                       next="describe the first thing it should do", facts={"command": "/new", "folder": where})
+    if outcome == "stopped":
+        return HN.Note("command", "stopped", f"/new: {first[:160]}", next="`/new <name>` again",
+                       facts={"command": "/new"})
+    return HN.Note("command", "failed", f"/new: {first[:160]}", changed=[where] if where else [],
+                   next=(res.text.split("Next: ", 1)[1].splitlines()[0] if "Next: " in res.text else
+                         "read the reason above and fix it"), facts={"command": "/new", "folder": where,
+                                                                      "reply": res.text[-600:]})
+
+
+def _cmd_new(workspace: Path, name: str, io: Asker, *, record, line) -> NewResult:
     name = (name or "").strip() or io.ask("Name of the new project?")
     if not _NEW_NAME.match(name or ""):
         return NewResult(False, "Usage: `/new <name>`, e.g. `/new expense-tracker` (letters, digits, - and _).")
@@ -329,6 +624,8 @@ def cmd_new(workspace: Path, name: str, io: Asker, *, record: Callable[..., None
         go = True  # unattended: a local change's plan is approved automatically (WORKFLOWS "How it fits" 1)
     record("new_project", name=name, project_kind=kind, folder=str(folder), answer="go" if go else "cancel",
            by="user" if io.interactive else "harness", source="user" if io.interactive else "harness")
+    answered(record, "Make it? (Enter = go)", "go" if go else "cancel", default="go", unattended=not io.interactive,
+             about="new_project", kind_picked=kind, folder=str(folder))
     if not go:
         return NewResult(False, "Not made.")
     folder.mkdir(parents=True, exist_ok=True)

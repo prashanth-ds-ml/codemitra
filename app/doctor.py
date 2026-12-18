@@ -78,3 +78,27 @@ def ollama_report(model: str, num_ctx: int, base_url: str = "http://127.0.0.1:11
     else:
         lines.append(f"- **Context:** {int(ctx):,} (CodeMitra asked for {num_ctx:,}; larger is fine)")
     return "\n".join(lines)
+
+
+# D-111 fit rule 9: code (not the model) may start MCP servers with npx (Context7) and uvx (Semgrep)
+_LAUNCHERS = (
+    ("npx", "Context7 docs in Change", "install Node.js (https://nodejs.org), which brings npx"),
+    ("uvx", "Semgrep in /review", "install uv (https://docs.astral.sh/uv/), which brings uvx"),
+)
+
+
+def launchers_report(which=None) -> str:
+    """Two lines: `npx` and `uvx` on PATH. Missing is a warning with the install hint, never a failed doctor."""
+    import shutil
+    which = which or shutil.which
+    lines = []
+    for name, used_for, hint in _LAUNCHERS:
+        try:
+            path = which(name)
+        except Exception:
+            path = None
+        if path:
+            lines.append(f"- **`{name}`:** found at `{path}` ({used_for})")
+        else:
+            lines.append(f"- **Warning:** `{name}` is not on PATH, so {used_for} is skipped: {hint}")
+    return "\n".join(lines)
