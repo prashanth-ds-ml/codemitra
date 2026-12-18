@@ -64,7 +64,7 @@ tests, and measured where it can change results.
 | # | Item | State |
 |---|---|---|
 | W1 | Run log: one schema for every workflow, your answers recorded, OpenTelemetry field names, kept 30 days / 500 MB (failed and learn-marked runs always), secrets-only scrubbing (E-283, before 0.9.0) | built 2026-12-18: `core/runlog.py` (begin / answer / end, OTel names, prune, copy switch); each workflow calls begin / end as it is built |
-| W2 | Handoff note: written by code, `.codemitra/handoffs.jsonl`, 5 lines in Chat, last 3 kept in mind, `/last` | open |
+| W2 | Handoff note: written by code, `.codemitra/handoffs.jsonl`, 5 lines in Chat, last 3 kept in mind, `/last` | built 2026-12-18: `core/handoff_note.py`, `/last`, last 3 in the chat; each workflow saves its note as it is built |
 | W3 | Fix: one workflow for the debug flow, fix flow, `/fix` and chat edits with failing tests; evidence step; fix memory (project, automatic) and lessons (user-reviewed) | open |
 | W4 | Change: context by code, plan with behaviour / cosmetic tasks, test first for behaviour, retries by progress (max 5), failure report, a commit per task on a work branch, the "run a script" tool (E-284), the one done check | open |
 | W5 | Chat + router: 3 tiers, Chat never edits, ask until clear, two jobs in priority order, small-edit trial logging | open |

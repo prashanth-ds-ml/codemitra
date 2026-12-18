@@ -1570,6 +1570,10 @@ class ChatSession:
         """D-104 C: the About-you and mail notes that fit this turn's message (words only, no model call); recorded
         once per turn. Only the phased prompt leaves them out of the system prompt."""
         found = KN.notes_for(self._prev_user_full or "")
+        from app.core import handoff_note  # D-111 W2: the last 3 handoff notes stay in mind
+        recent = handoff_note.in_mind(self.ws.root)
+        if recent:
+            found = [*found, ("handoff", recent)]
         if not found:
             return ""
         if getattr(self, "_knowledge_turn", None) != self.turn_no:

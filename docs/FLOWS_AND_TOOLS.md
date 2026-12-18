@@ -183,6 +183,14 @@ calls in the traces carry OpenTelemetry GenAI names (`gen_ai.request.model`, `ge
 project's own logs are pruned: older than 30 days, then oldest first above 500 MB; failed runs, runs marked to learn
 and `criteria.jsonl` are kept; the central copy is never pruned.
 
+## 7c. The handoff note (D-111 W2)
+
+`core/handoff_note.py`: a workflow ends with a `Note` written by code (workflow, status done / stopped / failed /
+not_checked, title, changed, checked, not checked, next; the model's one "why" line labelled as its view). Saved in
+`.codemitra/handoffs.jsonl` plus a `handoff` row in the run log; shown as 5 lines; `/last` shows the full note. The
+chat keeps the last 3 notes of the last 12 hours in mind: they go next to your message with the knowledge notes
+(recorded as `knowledge` names `handoff`), never in the fixed prompt.
+
 ## 8. Gaps found while writing this (2026-12-06)
 
 | # | Gap | Why it matters | Next |

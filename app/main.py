@@ -336,6 +336,7 @@ _COMMAND_HELP = [
         ("/help",          "Show this help"),
         ("/init",          "Create CODEMITRA.md + codemitra.toml in this folder"),
         ("/status",        "Workspace, model, mode and session status"),
+        ("/last",          "The full handoff note of the last workflow (what changed, checked, not checked, next)"),
         ("/doctor",        "Machine and setup check: RAM, GPU, Ollama, permissions, MCP"),
         ("/free",          "Make RAM room for the model: tick programs, CodeMitra closes them"),
         ("/kaggle [start|stop|use|setup|check]", "Kaggle GPU: setup checklist and hours · start/stop · use now|when-needed|never"),
@@ -2158,6 +2159,12 @@ def _chat():
                 ai_reply = _cmd_test(target, cfg["workspace"])
                 memory.append_activity(cfg["workspace"], user_input, ai_reply)
                 memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd == "/last":  # D-111 W2: the full handoff note of the last workflow
+                from app.core import handoff_note
+                _note = handoff_note.last(pathlib.Path(cfg["workspace"]))
+                _say(handoff_note.full(_note) if _note else "No workflow has finished in this project yet.")
                 continue
 
             if cmd.startswith("/logs"):
