@@ -224,6 +224,21 @@ right?", and 4 choices (fix plan through Change, fix the test, a one-line hint, 
 `run_script` (a project `.py` file, the project's Python, 120 s, its file changes backed up into the journal;
 E-284). The planner asks for the Kind line and a Files line that lists every file.
 
+## 7f. Workflow 1: Chat and the router (D-111 W5)
+
+The tiers in section 1 stay (tier 1 commands, tier 2 rules in `intent.py`, tier 3 the decide call). New in
+`core/router.py`:
+- **Chat does not edit, except in the small-edit trial.** When the decide call (or a rule) picks `make_change`,
+  `router.edit_arm` alternates "direct" (the change phase, as before: each edit approved in ask mode) and "change"
+  (handed to the planner, flow C, plan first). Each edit is an `edit_trial` row and a line in
+  `.codemitra/edit_trial.jsonl`; its outcome comes from code at the turn's end (direct) or from the plan run
+  (change). After 30 the better arm is kept, or "change" when the success rates are within 0.10.
+- **Two jobs in one message** ("add a CSV export and fix the crash"): split by `router.jobs`, shown in order, the fix
+  first through the Fix workflow, then the change through plan first (`jobs` row). A pasted traceback is never split.
+- **`/do <task>`** is Change with the plan approved automatically (an `answer` row marks it), no longer the old
+  "skip planning" path.
+- After a plan run on a work branch you choose keep (merge) / squash / drop; a Change handoff note is saved.
+
 ## 8. Gaps found while writing this (2026-12-06)
 
 | # | Gap | Why it matters | Next |

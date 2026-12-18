@@ -122,7 +122,7 @@ def _ws(root):
 
 def test_cancel_at_the_plan_changes_nothing(tmp_path):
     called = []
-    out = FW.run(TB, _ws(tmp_path), None, ask=lambda q, d: "n", say=lambda t: None,
+    out = FW.run(TB, _ws(tmp_path), None, ask=lambda q, d, *o: "n", say=lambda t: None,
                  record_path=tmp_path / ".codemitra" / "runs" / "fix.jsonl",
                  debug_fn=lambda *a, **k: called.append(1))
     assert out.handled and not called and out.note.status == "stopped"
@@ -142,7 +142,7 @@ def test_a_passed_fix_is_committed_remembered_and_handed_off(tmp_path):
         return r, "", ""
 
     asked = []
-    out = FW.run(TB, _ws(root), None, ask=lambda q, d: asked.append(q) or d, say=lambda t: None,
+    out = FW.run(TB, _ws(root), None, ask=lambda q, d, *o: asked.append(q) or d, say=lambda t: None,
                  record_path=rec_path, debug_fn=debug)
     assert out.note.status == "done" and "all tests pass (3 passed)" in out.note.checked
     assert "codemitra-debug" not in (root / "a.py").read_text()       # step 8
@@ -155,20 +155,20 @@ def test_a_passed_fix_is_committed_remembered_and_handed_off(tmp_path):
     assert any(r["kind"] == "answer" for r in rows)
     assert any("Enter = go" in q for q in asked)
     # the next fix of a similar error gets the past fix as a hint
-    FW.run(TB, _ws(root), None, ask=lambda q, d: d, say=lambda t: None, record_path=rec_path, debug_fn=debug)
+    FW.run(TB, _ws(root), None, ask=lambda q, d, *o: d, say=lambda t: None, record_path=rec_path, debug_fn=debug)
     assert "header says Qty" in seen["hints"]
 
 
 def test_a_fix_that_does_not_fit_hands_back_to_the_chat(tmp_path):
     root = _repo(tmp_path)
-    out = FW.run(TB, _ws(root), None, ask=lambda q, d: d, say=lambda t: None,
+    out = FW.run(TB, _ws(root), None, ask=lambda q, d, *o: d, say=lambda t: None,
                  debug_fn=lambda *a, **k: (None, "", "the tests do not run"))
     assert not out.handled and out.why == "the tests do not run"
     assert WB.current(root) == "main"
 
 
 def test_unattended_asks_nothing(tmp_path):
-    def ask(q, d):
+    def ask(q, d, *o):
         raise AssertionError("asked " + q)
 
     out = FW.run(TB, _ws(tmp_path), None, ask=ask, say=lambda t: None, unattended=True,

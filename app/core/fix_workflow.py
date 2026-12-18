@@ -95,14 +95,15 @@ def _offer_git(root: Path, ask, unattended: bool) -> None:
     flag = root / ".codemitra" / "git_offer.json"
     if flag.exists() or unattended:
         return
-    choice = ask("This folder has no git, so the fix cannot go on its own branch. Start git here? y/n", "n")
+    choice = ask("This folder has no git, so the fix cannot go on its own branch. Start git here? y/n", "n",
+                 [("y", "Yes: git init and a first commit"), ("n", "No: work without a branch")])
     flag.parent.mkdir(parents=True, exist_ok=True)
     flag.write_text(json.dumps({"answer": choice}), encoding="utf-8")
     if str(choice).lower().startswith("y"):
         WB.init(root)
 
 
-def run(report: str, ws: T.Workspace, llm, *, ask: Callable[[str, str], str], say: Callable[[str], None],
+def run(report: str, ws: T.Workspace, llm, *, ask: Callable[..., str], say: Callable[[str], None],
         num_ctx: int = 32768, on_event=None, record_path: Path | None = None, unattended: bool = False,
         auto: bool = False, debug_fn=None) -> Outcome:
     """Run the Fix workflow. `ask(question, default) -> answer`; `say(text)` shows a line. `auto`: auto mode (the
@@ -112,8 +113,9 @@ def run(report: str, ws: T.Workspace, llm, *, ask: Callable[[str, str], str], sa
     root = ws.root
     rec = L.Recorder(record_path, traces=False) if record_path else None
 
-    def answer(q: str, default: str) -> str:
-        a = default if unattended else (ask(q, default) or default)
+    def answer(q: str, default: str, options: list[tuple[str, str]] | None = None) -> str:
+        """`ask(question, default, options)`: options are (value, label) pairs for a menu."""
+        a = default if unattended else (ask(q, default, options or []) or default)
         if rec:
             runlog.answer(rec, q, a, default=default, unattended=unattended)
         return a
@@ -131,7 +133,7 @@ def run(report: str, ws: T.Workspace, llm, *, ask: Callable[[str, str], str], sa
         if rec:
             runlog.answer(rec, plan, "go", default="go", unattended=unattended, auto=auto)
     else:
-        go = answer(plan + "  Enter = go, n = cancel", "go")
+        go = answer(plan + "  Enter = go, n = cancel", "go", [("go", "Go: fix it"), ("n", "Cancel")])
         if str(go).strip().lower() in ("n", "no", "cancel"):
             if rec:
                 runlog.end(rec, "stopped", why="cancelled at the plan")
@@ -198,7 +200,8 @@ def run(report: str, ws: T.Workspace, llm, *, ask: Callable[[str, str], str], sa
     if not passed and wb and wb.base != wb.name:
         WB.finish(root, wb, "drop")  # no commit was made: back on your branch, the changes stay on disk for /undo
     if passed and wb and wb.base != wb.name and sha:
-        choice = answer(f"Keep the fix on {wb.base}? k = keep (merge), s = squash, d = drop", "k")
+        choice = answer(f"Keep the fix on {wb.base}? k = keep (merge), s = squash, d = drop", "k",
+                        [("k", "Keep: merge the fix"), ("s", "Squash: one commit"), ("d", "Drop it")])
         pick = {"k": "keep", "s": "squash", "d": "drop"}.get(str(choice).strip().lower()[:1], "keep")
         if unattended:
             pick = "keep"

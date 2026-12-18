@@ -1417,6 +1417,15 @@ class ChatSession:
             self.rec.write("phase_override", turn=self.turn_no, asked="look_at_code", to=name)
         self._skills_given: set[str] = set()  # v0.9.0: a skill is loaded at most once per turn
         self._unrun_script = ""  # E-145 (practice 2026-11-18, delete-rows): kept across a look -> change switch
+        self._trial_arm = ""
+        if name == "make_change" and self.hooks.planner:
+            # D-111 W5: Chat itself does not edit, except as the "direct" arm of the small-edit trial (logged with
+            # its outcome; after 30 the better arm is kept, or Change when close)
+            from app.core import router as ROUTER
+            self._trial_arm = ROUTER.edit_arm(self.ws.root, self.turn_no, str(user))
+            self.rec.write("edit_trial", turn=self.turn_no, arm=self._trial_arm)
+            if self._trial_arm == "change":
+                name = "propose_plan"
         if name == "propose_plan" and self.hooks.planner:
             # Stage 2.1 (SPEC_DRIVEN S0): a bigger build goes to the real planner and the step runner (one task at a
             # time, each checked), not a chat-text plan whose "yes" starts one long free-form turn (E-125 / E-126)
@@ -1892,6 +1901,10 @@ class ChatSession:
                        **({**self.end_info, **self._explain_info(messages, res)} if self.end_info else {}),
                        **facts)
         self._remember_left(res.journal)
+        if getattr(self, "_trial_arm", "") == "direct":  # D-111 W5: the direct arm's outcome, from code
+            from app.core import router as ROUTER
+            ROUTER.log_outcome(self.ws.root, turn_outcome(res), files=len(res.journal))
+            self._trial_arm = ""
         self._keep_memory(res, str(user), turn_outcome(res))
         self.turn_log.append({"no": self.turn_no, "user": str(user)[:300], "outcome": turn_outcome(res),
                               "files": [e["path"] for e in res.journal]})

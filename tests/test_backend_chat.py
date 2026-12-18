@@ -13,6 +13,14 @@ from app.core import roles
 from app.core import chat as C_chat
 from tests.test_chat_core import Model
 
+
+@pytest.fixture(autouse=True)
+def _direct_edits(monkeypatch):
+    """These tests are about the Kaggle / laptop switch around work turns, not the small-edit trial (D-111 W5):
+    every small edit takes the direct arm here, so a turn that writes stays a chat turn."""
+    from app.core import router
+    monkeypatch.setattr(router, "edit_arm", lambda *a, **k: "direct")
+
 KAGGLE_URL = "https://k.trycloudflare.com/tok"
 
 
@@ -94,7 +102,7 @@ def test_switching_between_kaggle_and_the_laptop(harness, capsys):
         state["up"] = False
         return "change the code"
 
-    Inputs.script = ["/mode plan", "explain the code", "/mode auto", "/do write the feature", kaggle_dies, "exit"]
+    Inputs.script = ["/mode plan", "explain the code", "/mode auto", "write the feature", kaggle_dies, "exit"]
     main._chat()
     out = " ".join(capsys.readouterr().out.split())  # the terminal wraps long lines
     # read work went to the laptop, write work back to Kaggle
@@ -308,7 +316,7 @@ def test_a_long_chat_is_compacted_before_moving_to_the_smaller_laptop_context(ha
     def plan_mode_with_kaggle_up():
         return "/mode plan"
 
-    Inputs.script = ["/do write a big feature", plan_mode_with_kaggle_up, "explain it", "exit"]
+    Inputs.script = ["/role builder", "write the feature", plan_mode_with_kaggle_up, "explain it", "exit"]  # D-111: was /do (the one-turn path)
     main._chat()
     out = " ".join(capsys.readouterr().out.split())
     assert compacted[:1] == ["backend"] and "too long for 128K" in out
@@ -413,16 +421,21 @@ def test_plan_command_and_save_for_a_night(harness, monkeypatch, capsys):
     assert runs == [] and saved and f"/run specs/{saved[0].name} 4" in out
 
 
-def test_do_skips_planning(harness, monkeypatch):
+def test_do_is_change_with_the_plan_approved_automatically(harness, monkeypatch, capsys):
+    """D-111 fit rule 5: /do plans (Change) but approves the plan itself; no approval menu, recorded."""
     state, ws = harness
     _planning_llm(state, monkeypatch)
-    turns = []
-    real_turn = C_chat.ChatSession.turn
-    monkeypatch.setattr(C_chat.ChatSession, "turn", lambda self, m, **k: turns.append(m[-1].content) or real_turn(self, m, **k))
+    planned = []
+    from app.core import planner
+
+    def make_spec(llm, task, *a, **k):
+        planned.append(task)
+        raise RuntimeError("stop here: the test only checks that /do plans")
+    monkeypatch.setattr(planner, "make_spec", make_spec)
     monkeypatch.setattr(main.ui.menu, "choose", lambda *a, **k: pytest.fail("no plan menu for /do"))
     Inputs.script = ["/do build a score system for the game with a high score file and a menu", "exit"]
     main._chat()
-    assert turns == ["build a score system for the game with a high score file and a menu"]
+    assert planned and planned[0].startswith("build a score system")
 
 
 def test_when_needed_does_not_start_kaggle_for_talk(harness, monkeypatch, tmp_path):

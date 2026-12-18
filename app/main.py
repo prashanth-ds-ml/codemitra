@@ -1642,6 +1642,8 @@ def _chat():
 
     project_words = intent_mod.project_words(pathlib.Path(cfg["workspace"]))
 
+    _do_flag = {"on": False}  # D-111: set by /do for the next plan
+
     def _plan_first(task: str) -> dict:
         """P4 + Stage 2.2: a feature spec (criteria with checks, needs, tasks) from a small context pack; you approve
         it: Go / Change / Save / Cancel (auto mode: Go). Missing libraries are offered for install first. Returns
@@ -1668,9 +1670,13 @@ def _chat():
             console.print(Markdown(text))
             if problem:
                 console.print(Text(f"  ⚠ the spec still has a problem: {problem}", style="m.info"))
-            if session_mode == "auto" and not problem:
+            if (session_mode == "auto" or _do_flag["on"]) and not problem:
                 choice = "go"
-                console.print(Text("  auto mode: building it now", style="m.faint"))
+                console.print(Text("  /do: approved automatically, building it now" if _do_flag["on"]
+                                   else "  auto mode: building it now", style="m.faint"))
+                chat.rec.write("answer", question="Approve this spec?", choice="go", default="go",
+                               unattended=False, auto=True, source="harness")
+                _do_flag["on"] = False
                 break
             choice = ui.menu.choose(console, "Approve this spec?",
                                     [("go", "Go: approve and build it step by step"), ("change", "Change it (say how)"),
@@ -1706,7 +1712,34 @@ def _chat():
             rel = path.relative_to(pathlib.Path(cfg["workspace"])).as_posix()
             console.print(Text(f"  saved · `/run {rel} 4` builds it unattended", style="m.tool"))
             return {"outcome": "plan_saved", "choice": "save", "rounds": rounds, "feature": fid}
+        from app.core import handoff_note as _hn
+        from app.core import workbranch as _wb
+        _root = pathlib.Path(cfg["workspace"])
+        _base = _wb.current(_root) if _wb.is_repo(_root) else ""
+        _base_sha = _wb.git(_root, "rev-parse", "HEAD")[1].strip() if _base else ""
         done = _run_planned(task, text, path, spec=spec)
+        _cur = _wb.current(_root) if _base else ""
+        _end = ""
+        if _cur.startswith(_wb.PREFIX) and _cur != _base and not done.get("paused"):
+            # D-111 W4: back in Chat, you choose what happens to the task commits
+            _branch = _wb.WorkBranch(name=_cur, base=_base, base_sha=_base_sha, commits=int(done.get("passed") or 0))
+            _pick = "k"
+            if _has_tty() and session_mode != "auto":
+                _pick = ui.menu.choose(console, f"Keep the work of {_cur} on {_base}?",
+                                       [("k", "Keep: merge the task commits"), ("s", "Squash: one commit"),
+                                        ("d", "Drop: delete the branch, back to how it was")], default="k")
+            chat.rec.write("answer", question="keep, squash or drop", choice=_pick, default="k",
+                           unattended=not _has_tty(), source="user" if _has_tty() else "harness")
+            _end = _wb.finish(_root, _branch, {"k": "keep", "s": "squash", "d": "drop"}.get(_pick, "keep"))
+            console.print(Text("  " + _end, style="m.info"))
+        _note = _hn.save(_root, _hn.Note(
+            "change", "done" if done["ok"] else ("stopped" if done.get("paused") else "failed"), task.splitlines()[0][:120],
+            changed=[f"{done['passed']} of {done['total']} tasks"] + ([_end] if _end else []),
+            checked=["every task's check and the whole suite"] if done["ok"] else [],
+            not_checked=[] if done["ok"] else ["the tasks that failed: see .codemitra/reports/"],
+            next="/run the saved spec to resume" if done.get("paused") else ("nothing" if done["ok"] else
+                 "read the report: fix plan, fix the test, a hint, or drop")), chat.rec)
+        console.print(Text(_hn.short(_note), style="m.info"))
         return {"outcome": "paused" if done.get("paused") else "tests_passed" if done["ok"] else "tests_failed",
                 "choice": "go", "rounds": rounds,
                 "steps_passed": done["passed"], "steps_total": done["total"], "feature": fid}
@@ -1931,7 +1964,8 @@ def _chat():
         try:
             _out = fixwf_mod.run(
                 task, ws, local_llm, num_ctx=num_ctx, on_event=EventPrinter(console), record_path=record,
-                ask=lambda q, d: (console.input(f"[m.accent]  {q} › [/m.accent]").strip() or d),
+                ask=lambda q, d, opts=(): (ui.menu.choose(console, q, list(opts), default=d) if opts else
+                                           console.input(f"[m.accent]  {q} › [/m.accent]").strip()) or d,
                 say=lambda t: console.print(Text("  " + t, style="m.faint")), auto=session_mode == "auto",
                 unattended=not _has_tty())
             result, test, why = _out.result, _out.test, _out.why
@@ -2113,7 +2147,9 @@ def _chat():
                 force_kind, user_input = "big", user_input.strip()[len("/plan "):].strip()
                 cmd = user_input.lower()
             elif cmd.startswith("/do "):
-                force_kind, user_input = "small", user_input.strip()[len("/do "):].strip()
+                # D-111 fit rule 5: /do = Change with the plan approved automatically (recorded)
+                force_kind, user_input = "big", user_input.strip()[len("/do "):].strip()
+                _do_flag["on"] = True
                 cmd = user_input.lower()
 
             if cmd in ("/help", "help", "/help all"):
@@ -2762,6 +2798,20 @@ def _chat():
                 architecture == "phased" and chat.role == "chat" and not force_kind):
             _maybe_offer_kaggle()  # phased chat: only after a turn that worked (below), never for talk (D-074)
 
+        from app.core import router as router_mod
+        _jobs = [] if force_kind else router_mod.jobs(user_input)
+        if len(_jobs) == 2:  # D-111 W5: two jobs in one message, in priority order (the fix first)
+            console.print(Text("  Two jobs, in this order:\n" + "\n".join(
+                f"    {i}. {k.capitalize()}: {p}" for i, (k, p) in enumerate(_jobs, 1)), style="m.info"))
+            chat.rec.write("jobs", jobs=[{"kind": k, "text": p[:200]} for k, p in _jobs])
+            if not _debug_first(_jobs[0][1]):
+                console.print(Text("  the fix did not fit the Fix workflow; it goes with the change", style="m.faint"))
+            _t_plan = time.monotonic()
+            _plan_info = _plan_first(_jobs[1][1]) or {}
+            chat.note_request(_jobs[1][1], "big", "plan_first", _plan_info.pop("outcome", "plan_cancelled"),
+                              seconds=time.monotonic() - _t_plan, via="jobs", **_plan_info)
+            continue
+
         if request_kind == "big" and (force_kind or not one_codemitra or idea_yes):  # D-065 P4/P5: plan first
             _t_plan = time.monotonic()
             _plan_info = _plan_first(planner_mod.with_discussion(user_input, messages) if talked_first
@@ -2803,7 +2853,12 @@ def _chat():
                         _t_plan = time.monotonic()
                         _plan_info = _plan_first(planner_mod.with_discussion(user_input, messages) if talked_first
                                                  else user_input) or {}
-                        chat.note_request(user_input, "big", "plan_first", _plan_info.pop("outcome", "plan_cancelled"),
+                        _outcome = _plan_info.pop("outcome", "plan_cancelled")
+                        if getattr(chat, "_trial_arm", "") == "change":  # D-111 W5: the change arm's outcome
+                            router_mod.log_outcome(pathlib.Path(cfg["workspace"]), "tests_passed" if _outcome
+                                                   in ("built", "tests_passed", "passed") else str(_outcome))
+                            chat._trial_arm = ""
+                        chat.note_request(user_input, "big", "plan_first", _outcome,
                                           seconds=time.monotonic() - _t_plan, via="decide", **_plan_info)
                         ui.notify.done(console, time.monotonic() - turn_started)
                         continue
