@@ -41,10 +41,10 @@ come after, in 1.0.x. New ideas go to SCOPE "Ideas to test", not here. State as 
 | B12 | One published article and post (method, results, limits) | partial: draft in POSTS.md | Claude drafts, user posts |
 
 **Needs the user:**
-- **U1** The `CODEMITRA_LOOP_EXTRAS` default (G1: on and off are within noise; today it is off).
+- **U1** The `CODEMITRA_LOOP_EXTRAS` default. **Decided (D-111):** one done check, Change's, measured in W9.
 - **U2** The version path: release 0.9.0 now and 1.0.0 later, or go straight to 1.0.0.
 - **U3** Leave the old git history (it has old personal paths) as it is. Rewriting history is not planned.
-- **U4** Maintenance only after v1.0 (root fixes from daily use, no new milestones).
+- **U4** Maintenance only after v1.0. **Replaced (D-111):** the workflows W1-W9 are part of v1.0.
 - **U5** GitHub actions only you take: close stale issues #1-#8, remove the `self-improving` topic, turn on private
   vulnerability reporting, publish the releases.
 - **U6** The security contact is GitHub private reporting only (no email address).
@@ -54,6 +54,24 @@ come after, in 1.0.x. New ideas go to SCOPE "Ideas to test", not here. State as 
 - **U10** A friend's fresh install from the README.
 - **U11** The case study and article: where to post, and rewriting them in your own voice.
 - **U12** The final release check approval (U-003).
+
+## v1.0 workflows (D-111, 2026-12-18)
+
+v1.0 = the finish line above (B1-B12) + the workflows in [WORKFLOWS.md](WORKFLOWS.md). 0.9.0 is released first from
+today's code; 1.0.0 ships with W1-W9. Built in this order; each item is planned and shown before code, built with
+tests, and measured where it can change results.
+
+| # | Item | State |
+|---|---|---|
+| W1 | Run log: one schema for every workflow, your answers recorded, OpenTelemetry field names, kept 30 days / 500 MB (failed and learn-marked runs always), secrets-only scrubbing (E-283, before 0.9.0) | open |
+| W2 | Handoff note: written by code, `.codemitra/handoffs.jsonl`, 5 lines in Chat, last 3 kept in mind, `/last` | open |
+| W3 | Fix: one workflow for the debug flow, fix flow, `/fix` and chat edits with failing tests; evidence step; fix memory (project, automatic) and lessons (user-reviewed) | open |
+| W4 | Change: context by code, plan with behaviour / cosmetic tasks, test first for behaviour, retries by progress (max 5), failure report, a commit per task on a work branch, the "run a script" tool (E-284), the one done check | open |
+| W5 | Chat + router: 3 tiers, Chat never edits, ask until clear, two jobs in priority order, small-edit trial logging | open |
+| W6 | Run: ask for the start and remember it, missing-library offer, watch 8 s / servers until ready (max 30 s), "does it look right?", stop on exit, arguments | open |
+| W7 | Commands: `/new`, `/add`, `/help` with the 12 most used, preview + risk levels | open |
+| W8 | Improvement loop: summary every 20 runs or weekly, one change per round, before/after test, kept only above the noise, README progress chart | open |
+| W9 | Measurement: G1 on Kaggle, 0.9.0 vs 1.0.0 (E-282's task fixed first); the one done check off vs on | open |
 
 ## Final plan (D-104, agreed 2026-12-08)
 

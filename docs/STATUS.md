@@ -3,6 +3,8 @@
 Current state only; the history of this file is at the end of [PROGRESS_LOG.md](PROGRESS_LOG.md). The plan is
 [ROADMAP.md](ROADMAP.md), "Final plan (D-104)"; the release list is [RELEASE.md](RELEASE.md).
 
+**2026-12-18: the workflows design is agreed and is part of v1.0 (D-111).** 5 workflows (Chat + router, Change, Fix, Run, Commands) and 4 shared parts (handoff note, run log, fix memory, improvement loop), agreed one by one in the Claude Doc "CodeMitra workflows" and written up in [WORKFLOWS.md](WORKFLOWS.md). Plan: 0.9.0 from today's code (after `v1-prep` is reviewed and merged, and E-283 is fixed), then W1-W9 (ROADMAP "v1.0 workflows") for 1.0.0. **Next:** the user reviews the `v1-prep` summary; then E-283; then the plan for W1 (run log), shown before code.
+
 **2026-12-17 (v1.0 prep): the v1.0 finish line is set (D-110, ROADMAP "v1.0 finish line").** a5aa245 is pushed, CI green, and shipped to stable. v1.0 = the 12 items B1-B12; nothing else blocks it. Claude's part is on the local branch `v1-prep` (not pushed): no personal paths in tracked files, SECURITY and CONTRIBUTING, README results (G1: 0.49 / 0.51, 95% interval about 0.32-0.67, false done about 0.24) and limitations, the "learns from its mistakes" claim removed, a benchmark check of all 23 tasks (one unfair task, E-282; E-283, E-284 open), a CHANGELOG draft, the stable surface and release notes draft in RELEASE.md, CASE_STUDY and post drafts, the demo script (U-004). Fresh clone from the README installed and ran without a model. Full suite: 2,012 passed. **Next, yours:** the U1-U12 list in that ROADMAP section.
 
 **2026-12-10: the full audit is done ([AUDIT_2026-12-10.md](archive/AUDIT_2026-12-10.md)), all five batches.**

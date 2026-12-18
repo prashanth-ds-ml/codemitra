@@ -111,6 +111,7 @@ Problems with setup, Ollama, memory or a missing model: [troubleshooting](docs/g
 | [Setup in detail](docs/guide/SETUP.md) | what the setup does, doing it by hand, updating, removing, troubleshooting |
 | [Using CodeMitra](docs/guide/USING.md) | how it handles a request, commands, keys, modes, what stays on your machine |
 | [How it works](docs/FLOWS_AND_TOOLS.md) | every path a request takes, the fixed flows and loops, the tools, the MCP servers |
+| [What v1.0 adds](docs/WORKFLOWS.md) | the 5 workflows and 4 shared parts coming in 1.0 (design agreed, being built) |
 | [The free Kaggle GPU](docs/guide/KAGGLE.md) | account, token, hours, how it switches, privacy |
 | [Sharing sessions](docs/guide/SHARING.md) | what is shared and what never is, access, the exit question |
 
