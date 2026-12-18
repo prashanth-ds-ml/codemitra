@@ -8,6 +8,7 @@ again.
 
 | ID | Date | Fixes | Title | Files | Regression test | Result |
 |---|---|---|---|---|---|---|
+| F-278 | 2026-12-18 | E-285 | The Kaggle follow keeps trying for up to 10 min while Kaggle does not answer, then gives up as before | `app/kaggle.py` | `tests/test_e285_kaggle_net_loss.py` | fails before, passes after |
 | F-277 | 2026-12-18 | E-282 | The `price-parser` task text now names the 3 inputs its hidden check also uses (spaces around, `Rs.` with no space, `INR`); the hidden check is unchanged | `app/core/skill_tasks.py` | `tests/test_e282_price_task_text.py` | fails before, passes after |
 | F-276 | 2026-12-18 | E-284 | `solve` gets `run_script`: a project `.py` file run with the project's Python (120 s), its file changes backed up into the journal, so a build can change a workbook with a script | app/core/tools.py, app/core/loop.py | tests/test_w4_change.py::test_run_script_runs_a_project_file_and_backs_up_its_changes | fixed (the G1 rerun shows the effect) |
 | F-275 | 2026-12-18 | E-283 | The scrub leaves an exception's name and value alone (`KeyError: 'quantity'`): a name ending in Error / Exception / Warning / Interrupt is not a secret's name; real keys are still masked | app/core/scrub.py | tests/test_scrub.py::test_exception_names_are_not_secret_names (fails on the old code) | fixed |

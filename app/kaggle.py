@@ -453,6 +453,7 @@ def start(model: str, ctx: int = 262_144, *, idle_min: int = 30, max_hours: floa
 
 READY_MAX_MIN = 45   # E-136: the notebook stops itself if it is not ready this long after it starts
 TICK_S = 60          # E-136: a long step says it is still going every minute (it looked stuck)
+NET_LOSS_MAX_S = 600  # E-285: how long the follow keeps trying while Kaggle does not answer
 QUEUE_MAX_MIN = 120  # E-135: Kaggle may hold a GPU run in its queue for over an hour; no hours are used meanwhile
 ADDRESS_GAP_S = 15     # E-276: the ready notebook's tunnel address was not in DNS for ~2 min (live 2026-12-16);
 ADDRESS_TRIES = 20     # 30 s of retries gave up on a working notebook, so wait up to 5 min for it
@@ -523,8 +524,20 @@ def _follow(api, ref: str, state: dict, ctx: int, wait_min: float, echo, sleep, 
     step, step_t, tick = "", 0.0, 0.0  # E-136: the step it is on, since when, and the last "still ..." line
     seen: set[str] = set()
     search_ok = False  # must-have 10: set by the notebook's "search" line
+    lost_since = 0.0  # E-285: when Kaggle stopped answering the status check (0 = it answers)
     while clock() < deadline:
-        status, failure = run_status(api, ref)
+        try:
+            status, failure = run_status(api, ref)
+            lost_since = 0.0
+        except KaggleError as exc:  # a short network loss must not end the wait for a queued or starting run
+            lost_since = lost_since or clock()
+            if clock() - lost_since >= NET_LOSS_MAX_S:
+                raise
+            if "net" not in seen:
+                echo(f"  · Kaggle does not answer ({str(exc)[:60]}); trying again for up to {NET_LOSS_MAX_S // 60} min")
+                seen.add("net")
+            sleep(30)
+            continue
         if status in ("ERROR", "CANCEL_REQUESTED", "CANCEL_ACKNOWLEDGED", "COMPLETE"):
             raise KaggleError(f"The Kaggle run ended ({status.lower()}{': ' + failure if failure else ''}). "
                               f"Its log: {state.get('url')}")
