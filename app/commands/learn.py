@@ -157,6 +157,8 @@ M.cli.command("dashboard")(cmd_dashboard)
 
 
 def cmd_improve(
+    action: str = typer.Argument("", help="summary: the top problems counted from the run logs · rounds: every "
+                                 "improvement round, kept or dropped (also writes results/improvement.csv)."),
     model: str = typer.Option("", "--model", help="Builder model for the benchmark (default: the last one used)."),
     proposer: str = typer.Option("", "--proposer", help="Model that proposes the change (default: the 9B if installed)."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Only show the proposal; no benchmark, nothing saved."),
@@ -174,6 +176,17 @@ def cmd_improve(
                                 "skip); no model, no round (D-098)."),
 ) -> None:
     """Self-improve: a local model proposes one settings change; the benchmark (or with --chat, the score) decides."""
+    if action == "summary":
+        _show_summary()
+        return
+    if action == "rounds":
+        _show_rounds()
+        return
+    if action:
+        raise typer.BadParameter("action: summary or rounds (or none)")
+    if sys.stdin.isatty() and not review:  # W8: the lessons waiting first, then the summary when one is due
+        _review_lessons()
+        _offer_summary()
     if chat:
         if review:
             _review_signals()
@@ -229,6 +242,12 @@ def cmd_improve(
     entry = I.improve(rep, proposer=proposer_llm, builder=builder_llm, builder_name=builder_name,
                       proposer_name=proposer_name, dry_run=dry_run, tasks=chosen, bench=bench, num_ctx=num_ctx,
                       max_steps=max_steps, say=lambda t: M.console.print(M.Text(t, style="m.text")))
+    if entry.get("result") in ("kept", "dropped"):
+        from app.core import improve_rounds as R
+        try:
+            R.write_csv()  # W8: results/improvement.csv
+        except OSError:
+            pass
     raise typer.Exit(0 if entry.get("result") in ("kept", "dropped", "dry_run", "skipped") else 1)
 
 
@@ -269,11 +288,97 @@ def _review_signals(files=None, ask=None) -> dict:
     return done
 
 
+def _review_lessons(ask=None) -> dict:
+    """W8 (D-098): each CodeMitra lesson waiting (fix_memory.pending_lessons) shown one by one: approve / reject /
+    skip / quit. Approved lessons go into the prompt (harness.apply_prompt, the newest 2). `ask` is for tests."""
+    from app.core import fix_memory as FM
+
+    ask = ask or (lambda q, d: typer.prompt(q, default=d))
+    pending = FM.pending_lessons()
+    done = {"approved": 0, "rejected": 0, "skipped": 0}
+    if not pending:
+        return done
+    M.console.print(M.Text(f"  {len(pending)} lesson(s) wait for your review. approve = the model sees it in every "
+                       "chat · reject = never · skip = later · quit = the rest wait", style="m.tool"))
+    index = 0  # review_lesson counts among the pending ones: an approved or rejected one leaves the list
+    for i, row in enumerate(pending, 1):
+        M.console.print(M.Text(f"\n── {i}/{len(pending)} {row.get('lesson', '')}", style="m.text"))
+        if row.get("evidence"):
+            M.console.print(M.Text(f"  evidence: {row['evidence']}" + (f" ({row['project']})" if row.get("project")
+                                                                        else ""), style="m.faint"))
+        while True:
+            said = str(ask("approve / reject / skip / quit", "skip") or "").strip().lower()[:1]
+            if said in ("a", "r", "s", "q"):
+                break
+        if said == "q":
+            break
+        if said == "s":
+            done["skipped"] += 1
+            index += 1
+            continue
+        FM.review_lesson(index, "approved" if said == "a" else "rejected")
+        done["approved" if said == "a" else "rejected"] += 1
+    M.console.print(M.Text(f"  lessons: {done['approved']} approved · {done['rejected']} rejected · "
+                       f"{done['skipped']} skipped", style="m.tool"))
+    return done
+
+
+def _show_summary(files=None) -> list:
+    """`codemitra improve summary`: the top problems counted from the run logs (improve_summary); marks it shown."""
+    from app.core import improve_summary as IS
+
+    summ = IS.summarize(files)
+    M.console.print(M.Text(f"  top problems in the run logs ({summ.rows} rows):", style="m.accent.b"))
+    for ln in summ.lines():
+        M.console.print(M.Text("  " + ln, style="m.text"))
+    IS.mark_shown()
+    return summ.problems
+
+
+def _offer_summary(files=None) -> None:
+    from app.core import improve_summary as IS
+
+    try:
+        why = IS.due(files)
+    except Exception:  # noqa: BLE001 - an offer never blocks the round
+        return
+    if why:
+        M.console.print(M.Text(f"  a summary is due ({why}):", style="m.tool"))
+        _show_summary(files)
+
+
+def _pick_problem(files=None, ask=None) -> str:
+    """W8 step 3: you pick one problem from the summary for this round, or none (Enter)."""
+    from app.core import improve_summary as IS
+
+    ask = ask or (lambda q, d: typer.prompt(q, default=d))
+    probs = IS.summarize(files).problems
+    if not probs:
+        return ""
+    M.console.print(M.Text("  problems to work on:", style="m.tool"))
+    for i, pr in enumerate(probs, 1):
+        M.console.print(M.Text(f"  {i}. {pr.text}: {pr.count}", style="m.text"))
+    said = str(ask("pick one (number) or Enter for none", "") or "").strip()
+    return probs[int(said) - 1].text if said.isdigit() and 1 <= int(said) <= len(probs) else ""
+
+
+def _show_rounds(csv_path=None) -> None:
+    """`codemitra improve rounds`: every round, kept or dropped, and results/improvement.csv for the README chart."""
+    from app.core import improve_rounds as R
+
+    for ln in R.lines():
+        M.console.print(M.Text("  " + ln, style="m.text"))
+    if R.rounds():
+        M.console.print(M.Text(f"  chart data: {R.write_csv(csv_path)}", style="m.faint"))
+
+
 def _improve_chat(model: str, arch: str, remote: bool, ctx: int, rounds: int, min_gain: int, dry_run: bool) -> None:
     """`codemitra improve --chat`: review the new signals (D-098), then rounds of propose a rule -> score both ->
     keep or drop (improve_chat.py). It learns only from the signals you marked learn."""
+    problem = ""
     if sys.stdin.isatty():
         _review_signals()
+        problem = _pick_problem()
     from app.core import dashboard as D
     from app.core import harness as H
     from app.core import improve_chat as IC
@@ -302,14 +407,20 @@ def _improve_chat(model: str, arch: str, remote: bool, ctx: int, rounds: int, mi
             M.console.print(M.Text(f"\n── round {n} of {rounds}", style="m.accent.b"))
         entry = IC.improve_chat(proposer=llm, make_runner=make_runner, model=model_name, arch=arch, score_row=row,
                                 files=files, instructions=instructions, min_gain=min_gain or IC.MIN_GAIN,
-                                dry_run=dry_run, cwd=pathlib.Path.cwd(), say=say)
+                                dry_run=dry_run, cwd=pathlib.Path.cwd(), say=say, problem=problem)
         results.append(entry.get("result"))
         if entry.get("result") not in ("kept", "dropped"):
             break
         row = entry.get("next_row")
     kept = results.count("kept")
-    M.console.print(M.Text(f"\n  {kept} rule(s) kept of {len(results)} round(s) · `codemitra harness` shows the rules",
-                       style="m.accent.b"))
+    M.console.print(M.Text(f"\n  {kept} rule(s) kept of {len(results)} round(s) · `codemitra harness` shows the rules"
+                       " · `codemitra improve rounds` lists every round", style="m.accent.b"))
+    if any(r in ("kept", "dropped") for r in results):
+        from app.core import improve_rounds as R
+        try:
+            R.write_csv()  # W8: results/improvement.csv, the README chart's data
+        except OSError:
+            pass
     raise typer.Exit(0 if all(r in ("kept", "dropped", "dry_run", "skipped") for r in results) else 1)
 
 

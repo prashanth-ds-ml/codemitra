@@ -349,8 +349,15 @@ def improve(rep: A.Report, *, proposer, builder, builder_name: str = "", propose
         say(f"Benchmark broke, nothing changed: {exc}")
         return entry
     keep, reason = decide(base, cand)
+    from app.core import improve_rounds as R  # W8: one run each, so the noise band is the default 0.03
+    before, after = base.passed / max(base.total, 1), cand.passed / max(cand.total, 1)
+    if keep and not R.beats_noise(before, after, R.DEFAULT_NOISE):
+        keep, reason = False, f"gain {after - before:+.3f} is not above the noise band {R.DEFAULT_NOISE} ({reason})"
     entry.update(base=base.to_json(), candidate=cand.to_json(), result="kept" if keep else "dropped", reason=reason,
                  records=str(runs))
+    entry["round"] = R.record(problem=entry.get("top_pattern", ""), change=entry["change"], by="model",
+                              before=before, after=after, repeats=1, noise=R.DEFAULT_NOISE, kept=keep,
+                              reason=reason, kind="benchmark", records=str(runs))["round"]
     if keep:
         H.save(cand_h, f"{change.describe()} ({reason}; top problem {entry['top_pattern']})")
         entry["new_version"] = current.version + 1
