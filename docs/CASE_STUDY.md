@@ -72,6 +72,12 @@ use and the live checks are mine. (Author: confirm or rewrite this line.)
 
 ## Sprint log
 
+### 2026-12-18 · the five workflows built (D-111)
+- **Trigger:** "i need workflows as a part of version 1 release": the design agreed item by item that day became v1.0 scope.
+- **What worked:** most of each workflow already existed (the debug and fix flows, the step runner, `/try`, the learning round), so each was built as fixed steps around working code; the shared parts (run log, handoff note) came first, so every later workflow started and ended the same way. Three helper agents built the parts that touch the least shared code on their own branches; each merged cleanly.
+- **What did not:** chat tests that used `/do` to mean "skip planning" broke when `/do` became auto-approved Change, and one Fix question read stdin under test; both were fixed in the tests or by asking through the chat's menu.
+- **Built:** `runlog`, `handoff_note`, `fix_workflow`, `fix_memory`, `workbranch`, `change`, `router`, `run_new`, `libs`, `improve_summary`, `improve_rounds`; E-283 and E-284 closed; about 100 new tests.
+
 ### 2026-12-17 · v1.0 prep (D-110)
 - **Trigger:** "when can we call codemitra complete": research set a closed finish line of 12 items.
 - **What worked:** checking the benchmark itself (do nothing = 0, a known good answer per task, the always-failing tasks read by hand) found one unfair task behind 6 of 20 false "done" claims.

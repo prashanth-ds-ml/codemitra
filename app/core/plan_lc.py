@@ -98,7 +98,7 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
         max 5), then the done check (nothing changed outside the task's Files; a cosmetic task may not change
         logic). A task that still fails is undone (as before) and leaves a report."""
         tries: list[dict] = []
-        best, no_prog, hint, res = None, 0, "", None
+        best, no_prog, hint, res, best_res = None, 0, "", None, None
         for n in range(CH.MAX_TRIES):
             j0 = len(ws.journal)
             res = L.solve(f"{task.id}: {task.title}\n{task.body}{hint}", ws, llm, max_steps=max_steps,
@@ -113,7 +113,7 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
                 tries.append({"summary": res.summary[:200], "passed": sc[0], "failed": sc[1], "best": True})
                 break
             if CH.better(sc, best):
-                best, no_prog = sc, 0
+                best, no_prog, best_res = sc, 0, res
                 tries.append({"summary": res.summary[:200], "passed": sc[0], "failed": sc[1], "best": True})
                 for t in tries[:-1]:
                     t["best"] = False
@@ -129,6 +129,8 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
                                           f" ({'kept' if tries[-1]['best'] else 'undone'})", "ok": False}))
             if no_prog >= CH.NO_PROGRESS_STOP:
                 break
+        if res.status not in ("passed", "needs_env") and best_res is not None:
+            res = best_res  # the task's result is its best try's (a later, worse try was undone)
         if res.status == "passed":
             res = _done_check(task, kind, start_j, res)
         if res.status not in ("passed", "needs_env"):

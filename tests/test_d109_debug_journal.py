@@ -30,18 +30,28 @@ def test_the_journal_keeps_each_attempt_and_steps_back_after_three(tmp_path):
     assert DJ.hypothesis("no cause here") == ""
 
 
-def test_the_fix_flow_writes_the_journal_and_the_fourth_attempt_steps_back(tmp_path):
+def test_the_fix_flow_writes_the_journal_and_the_next_attempt_sees_it(tmp_path):
+    ws = _fix_only(tmp_path, UTILS)
+    m = Streaming(script=[caused("guess 1", WRONG[0]), caused("the subtraction is reversed", GOOD_BALANCE)], seen=[])
+    res = X.fix("fix test_balance", ws, m, record_path=tmp_path / "r.jsonl")
+    assert res.status == "passed" and res.steps == 2
+    second = m.seen[1]["last"]
+    assert "Hypothesis: guess 1" in second and "taken back" in second and "Step back" not in second
+    assert "Start with one line `Cause:" in m.seen[0]["last"]            # every reply names its hypothesis
+    journal = (tmp_path / ".codemitra" / "debug.md").read_text(encoding="utf-8")
+    assert journal.count("## Attempt") == 1 and "Hypothesis: guess 1" in journal
+
+
+def test_two_attempts_without_progress_end_the_fix_flow_with_both_in_the_journal(tmp_path):
+    """D-111 W3: retries follow progress, so the fix flow stops after 2 tries that did not help (the step-back note
+    after 3 attempts still serves the chat's rounds; see the Journal test above)."""
     ws = _fix_only(tmp_path, UTILS)
     m = Streaming(script=[caused(f"guess {i}", code) for i, code in enumerate(WRONG, 1)]
                   + [caused("the subtraction is reversed", GOOD_BALANCE)], seen=[])
     res = X.fix("fix test_balance", ws, m, record_path=tmp_path / "r.jsonl")
-    assert res.status == "passed" and res.steps == 4
-    second, fourth = m.seen[1]["last"], m.seen[3]["last"]
-    assert "Hypothesis: guess 1" in second and "taken back" in second and "Step back" not in second
-    assert all(f"Hypothesis: guess {i}" in fourth for i in (1, 2, 3)) and "3 attempts did not fix it. Step back" in fourth
-    assert "Start with one line `Cause:" in m.seen[0]["last"]            # every reply names its hypothesis
+    assert res.status == "stuck" and res.steps == 2
     journal = (tmp_path / ".codemitra" / "debug.md").read_text(encoding="utf-8")
-    assert journal.count("## Attempt") == 3 and "Hypothesis: guess 3" in journal
+    assert journal.count("## Attempt") == 2 and "Hypothesis: guess 2" in journal
 
 
 def test_a_first_fix_that_passes_writes_no_journal(tmp_path):

@@ -1,6 +1,6 @@
 # CodeMitra workflows
 
-**Status: design agreed on 2026-12-18, part of v1.0 (D-111), not built yet.** The build order and state are in
+**Status: design agreed on 2026-12-18, part of v1.0 (D-111); built 2026-12-18 (W1-W8), not measured yet (W9).** The build order and state are in
 [ROADMAP.md](ROADMAP.md), "v1.0 workflows (D-111)". What CodeMitra does today is in
 [FLOWS_AND_TOOLS.md](FLOWS_AND_TOOLS.md). Each item below says whether it is the same as today or new.
 
