@@ -80,7 +80,7 @@ def log_outcome(root: Path, outcome: str, *, files: int = 0, undone: bool = Fals
 def mark_undone(root: Path) -> None:
     """`/undo` right after a small edit: that edit counts as not good."""
     rows = _rows(root)
-    if rows and rows[-1].get("outcome"):
+    if rows and rows[-1].get("outcome") and time.time() - rows[-1].get("t", 0) < 3600:  # only a recent edit
         rows[-1]["undone"] = True
         try:
             _path(root).write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")

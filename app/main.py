@@ -2395,6 +2395,8 @@ def _chat():
                 continue
 
             if cmd in ("/undo", "/undo all"):
+                from app.core import router as _router_mod  # D-111 W5: an undone small edit counts against its arm
+                _router_mod.mark_undone(pathlib.Path(cfg["workspace"]))
                 if cmd == "/undo all":
                     entries = [e for journal in session_changes for e in journal]
                     if entries:
