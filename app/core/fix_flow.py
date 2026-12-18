@@ -18,6 +18,7 @@ repair, validate; Mingbird: small models cannot debug themselves, the harness ru
 from __future__ import annotations
 
 import ast
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, TypedDict
@@ -28,7 +29,9 @@ from app.core import solve_flow as SF
 from app.core import tools as T
 
 ENGINE = "flow"
-MAX_FIXES = 4            # model calls that write a fix (the first one and 3 repairs)
+MAX_FIXES = 5            # model calls that write a fix, at most (D-111 W3: retries follow progress)
+NO_PROGRESS_STOP = 2     # D-111: stop after this many tries in a row that did not make fewer tests fail
+EVIDENCE_LINES = 40      # D-111: runtime values the model sees (the full output stays in .codemitra/output)
 MAX_SHOWN = 4            # functions shown at most
 MAX_SHOWN_LINES = 220    # their lines at most
 WHOLE_FILE_LINES = 150   # a project with one source file this short is shown whole
@@ -304,7 +307,7 @@ A test fails:
 {tests}
 The code it runs:
 {code}
-{tried}
+{evidence}{hints}{tried}
 Find the bug in this code and fix it. The test is right: do not change what it expects, and do not edit tests.
 Change only what the bug needs; keep every name and argument.
 {reply}"""
@@ -328,9 +331,12 @@ class FixState(TypedDict, total=False):
 class _Fix(SF.FlowRun):
     system = SYSTEM
 
-    def __init__(self, task, ws, llm, rec, emit, *, num_ctx, call_timeout, first: T.TestRun):
+    def __init__(self, task, ws, llm, rec, emit, *, num_ctx, call_timeout, first: T.TestRun, hints: str = ""):
         super().__init__(task, ws, llm, rec, emit, num_ctx=num_ctx, call_timeout=call_timeout)
         self.first = first
+        self.hints = hints                # D-111 W3: past fixes of a similar error (fix memory)
+        self.evidence = ""                # D-111 W3: runtime values at the failing lines, once the cause is unclear
+        self.no_progress = 0              # tries in a row that did not make fewer tests fail
         self.first_failing = [f.test_id or f.name for f in T.failures(first.raw)]
         self.tried: list[str] = []       # short diffs of earlier attempts
         self.journal = DJ.Journal(ws.root, task)  # D-109 C2: hypothesis / change / result of each failed attempt
@@ -359,6 +365,7 @@ class _Fix(SF.FlowRun):
             tried += f"\nYour last reply was not used: {state['problem']}\n"
         prompt = FIX_PROMPT.format(task=self.task, failure=T.capsule(run.raw) or run.output[-2000:], tests=tests,
                                    code="\n\n".join(show(self.ws, s) for s in self.spots), tried=tried,
+                                   evidence=self.evidence, hints=("\n" + self.hints + "\n") if self.hints else "",
                                    reply=REPLY_FILE if not self.spots[0].name else REPLY_FUNCTIONS)
         reply = self.ask(prompt, thinking=True, purpose="fix")
         self.cause = DJ.hypothesis(reply)
@@ -368,6 +375,7 @@ class _Fix(SF.FlowRun):
             problem = self._check(new)
         if problem:
             self.rec.write("fix_refused", problem=problem)
+            self._no_progress()
             self.journal.add(self.cause, "(not applied)", f"not applied: {problem}")
             self.emit(L.Event("note", {"text": f"fix not applied: {problem[:120]}", "ok": False}))
             return {"problem": problem, "fixes": fixes}
@@ -410,6 +418,7 @@ class _Fix(SF.FlowRun):
             return {"outcome": "passed"}
         gave = " | ".join((T.capsule(run.raw).splitlines() or [run.summary])[:3])[:300]
         if progress(self.base, run):
+            self.no_progress = 0
             self.base = run  # fewer tests fail and no new one: keep it and go on from here
             self.journal.add(self.cause, self.tried[-1] if self.tried else "", f"kept (fewer tests fail): {gave}")
         else:  # no better: take it back, so the next attempt and a stuck end start from the kept code
@@ -418,10 +427,24 @@ class _Fix(SF.FlowRun):
             self.rec.write("fix_undone", summary=run.summary)
             self.journal.add(self.cause, self.tried[-1] if self.tried else "", f"taken back, it gave: {gave}")
             self.tried[-1] += "\n(taken back; it gave: " + gave + ")"
+            self._no_progress()
         return {"run": run}
+
+    def _no_progress(self) -> None:
+        """D-111 W3: one more try without progress; the first one means the cause is unclear, so collect evidence."""
+        self.no_progress += 1
+        self.rec.write("tried", cause=self.cause[:300], change=(self.tried[-1] if self.tried else "")[:300])
+        if not self.evidence:
+            self.evidence = evidence(self.ws, self.base)
+            if self.evidence:
+                self.rec.write("evidence", lines=self.evidence.count("\n"), source="tool")
+                self.emit(L.Event("note", {"text": "cause unclear: collecting the values at the failing lines"}))
 
     def route(self, state: FixState) -> str:
         if state.get("outcome"):
+            return "end"
+        if self.no_progress >= NO_PROGRESS_STOP:
+            self.rec.write("no_progress_stop", tries=state.get("fixes", 0))
             return "end"
         return "fix" if state.get("fixes", 0) < MAX_FIXES else "end"
 
@@ -433,6 +456,7 @@ class _Fix(SF.FlowRun):
         if not run.passed:
             return self.finish("failed", f"The final run failed: {run.summary}.")
         where = ", ".join(f"{s.file}:{s.qual}" if s.name else s.file for s in self.spots)
+        self.rec.write("fixed_cause", cause=self.cause[:300], where=where)  # D-111 W3: for the fix memory
         return self.finish("passed", f"Fixed in {where}. Verified: {run.summary} (the test that failed first: "
                                      f"{', '.join(self.first_failing[:3])}). Changed: "
                                      f"{', '.join(self.really_changed())}.")  # audit B3 #7: not taken-back ones
@@ -448,6 +472,30 @@ class _Fix(SF.FlowRun):
         return self.finish("stuck", f"Stuck: {state.get('fixes', 0)} fix attempts did not pass. Last: {last[:300]}. "
                                     f"Tests now: {run.summary}. Kept only changes that made fewer tests fail: "
                                     f"{', '.join(self.really_changed()) or 'nothing'}.")
+
+
+_LOCAL = re.compile(r"^(\w+)\s+= (.+)$")
+
+
+def evidence(ws: T.Workspace, run: T.TestRun) -> str:
+    """D-111 W3 evidence step: the failing tests again with pytest's `-l` (the local values in every frame), in code.
+    The model sees a short slice (the values, the failing lines); the full output is kept in the run's output file."""
+    ids = [f.test_id for f in T.failures(run.raw) if f.test_id][:2]
+    if not ids or "pytest" not in (ws.test_command or ""):
+        return ""
+    try:
+        out = T.run_tests(ws, extra=["-l", "--tb=long", "-p", "no:cacheprovider", *ids])
+    except Exception:  # noqa: BLE001 - evidence helps; its absence must not stop the fix
+        return ""
+    keep = []
+    for line in out.raw.splitlines() if hasattr(out, "raw") else []:
+        s = line.rstrip()
+        if _LOCAL.match(s.strip()) or s.lstrip().startswith((">", "E ")) or re.match(r"^\S+\.py:\d+:", s):
+            keep.append(s[:200])
+    if not keep:
+        return ""
+    return ("Runtime values at the failing lines (pytest -l; facts from running the code):\n"
+            + "\n".join(keep[-EVIDENCE_LINES:]) + "\n")
 
 
 def progress(before: T.TestRun, after: T.TestRun) -> bool:
@@ -471,7 +519,7 @@ def build_graph(flow: _Fix):
 
 def fix(task: str, ws: T.Workspace, llm, *, first: T.TestRun | None = None, num_ctx: int = 32768,
         on_event: Callable[[L.Event], None] | None = None, record_path=None,
-        call_timeout: float = L.CALL_TIMEOUT_S) -> L.RunResult:
+        call_timeout: float = L.CALL_TIMEOUT_S, hints: str = "") -> L.RunResult:
     """Run the fix flow. `first`: the test run that showed the failure (run again when not given)."""
     emit = on_event or (lambda e: None)
     rec = L.Recorder(record_path)
@@ -480,7 +528,7 @@ def fix(task: str, ws: T.Workspace, llm, *, first: T.TestRun | None = None, num_
     rec.write("start", task=task, test_command=ws.test_command, workspace=str(ws.root), engine=ENGINE, flow="fix",
               code_version=runinfo.code_version(), model=str(getattr(llm, "model", "") or ""), num_ctx=num_ctx,
               first=first.summary)
-    flow = _Fix(task, ws, llm, rec, emit, num_ctx=num_ctx, call_timeout=call_timeout, first=first)
+    flow = _Fix(task, ws, llm, rec, emit, num_ctx=num_ctx, call_timeout=call_timeout, first=first, hints=hints)
     if first.passed or not T.failures(first.raw):
         return flow.finish("error", "The fix flow starts from a failing test, and no test fails"
                                     + ("." if first.passed else f" in a way it can read ({first.summary})."))

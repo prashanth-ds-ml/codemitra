@@ -191,6 +191,24 @@ not_checked, title, changed, checked, not checked, next; the model's one "why" l
 chat keeps the last 3 notes of the last 12 hours in mind: they go next to your message with the knowledge notes
 (recorded as `knowledge` names `handoff`), never in the fixed prompt.
 
+## 7d. Workflow 3: Fix (D-111 W3)
+
+`core/fix_workflow.py` wraps flows D and E so every fix starts, is recorded and ends the same way. A bug in the chat
+(row 7), a crash from `/try` and `/fix <command>` (the command is run once; a failure is the bug report, a pass says
+nothing to fix; anything the flow cannot take still goes to loop 4) all go through it:
+1. facts: the error signature (`core/fix_memory.signature`: error, normalised message, function) and up to 3 past
+   fixes of it from `.codemitra/fixes.jsonl`, newest first; 2. the one-line plan, Enter = go (auto mode and
+   unattended runs go on, recorded); 3. a fix branch (`core/workbranch.py`; no git: `git init` offered once, the
+   answer kept in `.codemitra/git_offer.json`); 4-7. flows D and E with the past fixes as hints. Flow E now tries up
+   to 5 fixes and stops after 2 in a row that do not make fewer tests fail (`no_progress_stop` row); after the first
+   such try it runs the failing tests with `pytest -l` and gives the model up to 40 lines of runtime values (the
+   evidence step, `evidence` row); 8. `# codemitra-debug` lines removed; 9. a passed fix is saved to the fix memory,
+   the last 2 failed tries as "tried, did not work"; hints shown and unused 3 times in a row go stale; 10. the fix is
+   committed on the branch, the handoff note saved, and you choose keep (merge, the default) / squash / drop. A
+   failed fix leaves no commit: back on your branch, the changes on disk for `/undo`.
+CodeMitra lessons (`~/.codemitra/lessons.jsonl`) are only proposed (`pending`); they count only after your review,
+with a reminder at 5 waiting (D-098).
+
 ## 8. Gaps found while writing this (2026-12-06)
 
 | # | Gap | Why it matters | Next |

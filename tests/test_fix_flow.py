@@ -190,10 +190,14 @@ def test_no_change_and_a_repeat_are_refused_without_a_test_run(tmp_path):
     ws = _fix_only(tmp_path / "again", UTILS)
     a = block("def balance(paid, owed):\n    return paid * owed\n")
     b = block("def balance(paid, owed):\n    return owed - paid\n")
-    m = Streaming(script=[a, b, a, block(GOOD_BALANCE)], seen=[])
+    m = Streaming(script=[a, a, block(GOOD_BALANCE)], seen=[])
     res = X.fix("fix test_balance", ws, m, record_path=tmp_path / "r2.jsonl")
-    assert res.status == "passed" and res.steps == 4
-    assert "same change as an earlier attempt" in m.seen[3]["last"]
+    # D-111 W3: the repeat is refused without a test run, and is the 2nd try with no progress: the flow stops
+    assert res.status == "stuck" and res.steps == 2
+    rows = _rows(tmp_path / "r2.jsonl")
+    assert any(r.get("kind") == "fix_refused" and "same change" in r.get("problem", "") for r in rows)
+    assert any(r.get("kind") == "no_progress_stop" for r in rows)
+    del b
 
 
 def test_a_fix_that_breaks_the_file_is_refused_and_the_file_kept(tmp_path):
@@ -203,12 +207,13 @@ def test_a_fix_that_breaks_the_file_is_refused_and_the_file_kept(tmp_path):
     assert res.status == "passed" and "not used" in m.seen[1]["last"]
 
 
-def test_fixes_run_out_and_the_run_is_stuck_never_passed(tmp_path):
+def test_fixes_without_progress_stop_after_two_and_the_run_is_stuck_never_passed(tmp_path):
+    """D-111 W3: retries follow progress: 2 tries in a row that do not make fewer tests fail end the flow."""
     ws = _fix_only(tmp_path, UTILS)
     script = [block(f"def balance(paid, owed):\n    return paid * owed + {i}\n") for i in range(X.MAX_FIXES)]
     m = Streaming(script=script, seen=[])
     res = X.fix("fix test_balance", ws, m, record_path=tmp_path / "r.jsonl")
-    assert res.status == "stuck" and res.steps == X.MAX_FIXES
+    assert res.status == "stuck" and res.steps == X.NO_PROGRESS_STOP
     assert "fix attempts did not pass" in res.summary and "1 failed" in res.summary
 
 

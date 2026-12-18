@@ -176,7 +176,7 @@ def _remove(ws: T.Workspace, rel: str) -> None:
 
 def debug(report: str, ws: T.Workspace, llm, *, num_ctx: int = 32768,
           on_event: Callable[[L.Event], None] | None = None, record_path=None,
-          call_timeout: float = L.CALL_TIMEOUT_S) -> tuple[L.RunResult | None, str, str]:
+          call_timeout: float = L.CALL_TIMEOUT_S, hints: str = "") -> tuple[L.RunResult | None, str, str]:
     """(result, reproduction test, why not) . result None = the flow does not fit (the caller runs a normal turn)."""
     emit = on_event or (lambda e: None)
     first = T.run_tests(ws)
@@ -185,7 +185,7 @@ def debug(report: str, ws: T.Workspace, llm, *, num_ctx: int = 32768,
     if not first.passed and T.failures(first.raw):
         emit(L.Event("note", {"text": f"a test already fails ({first.summary}): fixing from it"}))
         return FF.fix(report, ws, llm, first=first, num_ctx=num_ctx, on_event=on_event, record_path=record_path,
-                      call_timeout=call_timeout), "", ""
+                      call_timeout=call_timeout, hints=hints), "", ""
     if not first.passed:
         return None, "", f"the tests do not run ({first.summary or 'no result'})"
     rec = L.Recorder(record_path)
@@ -196,5 +196,6 @@ def debug(report: str, ws: T.Workspace, llm, *, num_ctx: int = 32768,
         rec.write("end", status="not_reproduced", summary=why[:600])
         return None, "", f"could not reproduce it as a test ({why.splitlines()[0][:200] if why else 'no reply'})"
     result = FF.fix(f"{report}\n\n(Reproduced by {test}; do not change it.)", ws, llm, first=T.run_tests(ws),
-                    num_ctx=num_ctx, on_event=on_event, record_path=record_path, call_timeout=call_timeout)
+                    num_ctx=num_ctx, on_event=on_event, record_path=record_path, call_timeout=call_timeout,
+                    hints=hints)
     return result, test, ""

@@ -1878,10 +1878,18 @@ def _chat():
         return {"ok": ok, "passed": sum(1 for r in results.values() if r.get("status") == "passed"),
                 "total": len(results), "paused": paused}
 
+    def _has_tty() -> bool:
+        """D-111 fit rule 1: with no terminal nothing is asked (every question gets its default, recorded)."""
+        try:
+            return bool(sys.stdin.isatty())
+        except (AttributeError, ValueError, OSError):
+            return False
+
     def _debug_first(task: str) -> bool:
         """D-100: a reported bug goes through the debug flow (reproduce as a test, fix flow, a fresh full run decides).
         True when the flow handled the turn; False when it does not fit (a normal turn runs, as before)."""
         from app.core import debug_flow as dbg_mod
+        from app.core import handoff_note as handoff_note_mod
         from app.core import tools as tools_mod
         root = pathlib.Path(cfg["workspace"])
         focus = chat.focus if chat.focus and chat._projects() else ""
@@ -1894,9 +1902,18 @@ def _chat():
                            style="m.faint"))
         record = root / ".codemitra" / "runs" / f"debug-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
         record.parent.mkdir(parents=True, exist_ok=True)
+        from app.core import fix_workflow as fixwf_mod  # D-111 W3: one Fix workflow around the debug flow
         try:
-            result, test, why = dbg_mod.debug(task, ws, local_llm, num_ctx=num_ctx, on_event=EventPrinter(console),
-                                              record_path=record)
+            _out = fixwf_mod.run(
+                task, ws, local_llm, num_ctx=num_ctx, on_event=EventPrinter(console), record_path=record,
+                ask=lambda q, d: (console.input(f"[m.accent]  {q} › [/m.accent]").strip() or d),
+                say=lambda t: console.print(Text("  " + t, style="m.faint")), auto=session_mode == "auto",
+                unattended=not _has_tty())
+            result, test, why = _out.result, _out.test, _out.why
+            if _out.note is not None:
+                console.print(Text(handoff_note_mod.short(_out.note), style="m.info"))
+            if _out.handled and result is None:
+                return True
         except KeyboardInterrupt:
             result, test, why = None, "", ""
             console.print(Text("  stopped: `/undo` takes back what changed", style="m.info"))
@@ -2396,6 +2413,14 @@ def _chat():
 
             if cmd.startswith("/fix"):
                 fix_command =_extract_fix_command(user_input, last_command=_LAST_SHELL_COMMAND)
+                if fix_command:  # D-111 W3: a failing command is a bug report for the one Fix workflow
+                    from app.core import fix_workflow as fixwf_mod
+                    _ran = fixwf_mod.run_command(fix_command, pathlib.Path(cfg["workspace"]))
+                    if _ran is None:
+                        _say(f"`{fix_command}` passes: nothing to fix.")
+                        continue
+                    if _debug_first(_ran):
+                        continue
                 ai_reply = _cmd_fix(fix_command or "", cfg["workspace"], codegen_llm)
                 _say(ai_reply)
                 memory.append_activity(cfg["workspace"], user_input, ai_reply)
