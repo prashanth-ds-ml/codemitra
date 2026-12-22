@@ -38,6 +38,16 @@ Claude embeds the file at the top of the README once you send it (B6).
 
 ## Still to check (2026-12-08)
 
+### v1.0: the five workflows in real use (after the next ship; 2-3 days, in your own git projects)
+Just work as usual; tick what you met. Something odd: `/bad <why>`, and Claude reads the run logs.
+- [ ] **Chat:** ask how something works: an answer with file:line, no edit.
+- [ ] **Change:** "add <a small feature>": a plan, Enter, "working on the branch codemitra/change-…", then keep / squash / leave / drop. Once, choose drop with an unsaved edit of yours in the same file: your edit is still there.
+- [ ] **Fix:** paste a real traceback: a plan, a fix branch, a test that shows the bug, all tests pass, keep.
+- [ ] **Ctrl+C** in the middle of one fix or plan: `git status` shows your own branch.
+- [ ] **Run:** `/try` in a project it does not know: it asks how to start it, and the next `/try` does not ask.
+- [ ] **Commands:** `/new <name>` once, then `/add <library>` in it.
+- [ ] `/last` after any of them: true, and useful?
+
 ### D-109: rules, debug journal, review angles, fail-first, blocked (after the next ship)
 - [ ] In a project, create `.codemitra/rules/style.md` with a first line `paths: *.py` and a rule; `/rules` lists it. Ask CodeMitra to change a .py file: the rule shows in that read's tool output.
 - [ ] Make a change and run `/review`: three headed parts (Line by line, Removed behaviour, Python pitfalls) and an "Angles walked" line; it takes about three times as long as before.

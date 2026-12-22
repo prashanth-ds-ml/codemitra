@@ -72,6 +72,13 @@ use and the live checks are mine. (Author: confirm or rewrite this line.)
 
 ## Sprint log
 
+### 2026-12-22 · the v1.0 review (D-112)
+- **Trigger:** "lets do a detailed review and lets plan to complete this version 1": the workflows were built, shipped and green, and had not been used once.
+- **What it found:** 28 bugs that 2,124 passing tests had missed. The clearest: every piece of the "work on a branch" design was built and tested, but the chat called the step runner with git off, so no plan ever got a branch. Others needed the user's own state to show: unsaved edits, staged files, a `.env`, Ctrl+C in the middle.
+- **What worked:** reading the code against the agreed design, then reproducing each suspicion in a throwaway repo before calling it a bug; one helper on its own branch with its own files; new tests run on the old code first, to see them fail.
+- **What did not:** two test launches with broken file splitting ran the whole suite in one piece, and one shared a temp folder with another run, so its errors meant nothing and it was thrown away.
+- **Lesson:** L-083: a promise in the design gets a test through the real entry point.
+
 ### 2026-12-18 · the five workflows built (D-111)
 - **Trigger:** "i need workflows as a part of version 1 release": the design agreed item by item that day became v1.0 scope.
 - **What worked:** most of each workflow already existed (the debug and fix flows, the step runner, `/try`, the learning round), so each was built as fixed steps around working code; the shared parts (run log, handoff note) came first, so every later workflow started and ended the same way. Three helper agents built the parts that touch the least shared code on their own branches; each merged cleanly.
