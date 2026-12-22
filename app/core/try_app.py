@@ -170,31 +170,13 @@ def watch(start: Start, root: Path, log: Path, seconds: float = WATCH_S, opener=
     except OSError as exc:
         out.close()
         return Watched("error", f"Could not start `{start.label}`: {exc}", log=str(log))
-    t0 = time.monotonic()
-    ready = ""
-    next_url_try = 0.0
-    while time.monotonic() - t0 < seconds and proc.poll() is None:
-        time.sleep(0.2)
-        if not server:
-            continue
-        # W6: a server is watched until it says it is ready, or the address it printed answers
-        text = log.read_text(encoding="utf-8", errors="replace")
-        m = _READY.search(text)
-        if m:
-            ready = m.group(0)
-            # its URL often comes a moment after the ready line (Streamlit: "Uvicorn server started", then the URL)
-            until = min(t0 + seconds, time.monotonic() + URL_AFTER_READY_S)
-            while time.monotonic() < until and proc.poll() is None and \
-                    not _URL.search(log.read_text(encoding="utf-8", errors="replace")[m.start():]):
-                time.sleep(0.2)
-            break
-        urls = _URL.findall(text)
-        if urls and time.monotonic() >= next_url_try:
-            next_url_try = time.monotonic() + 1.0
-            if _url_up(urls[-1]):
-                ready = "url"
-                break
-    waited = time.monotonic() - t0
+    try:
+        ready, waited = _wait(proc, log, seconds, server)
+    except BaseException:  # E-305: Ctrl+C while watching: nobody would know about the app any more, so it ends too
+        from app.core import proc as P
+        P.kill_tree(proc)
+        out.close()
+        raise
     code = proc.poll()
     if code is not None:
         out.close()
@@ -219,6 +201,35 @@ def watch(start: Start, root: Path, log: Path, seconds: float = WATCH_S, opener=
     if code == 0 and not tb:
         return Watched("exited", f"`{start.label}` ran and ended normally (exit 0).", tail, str(log))
     return Watched("crashed", f"`{start.label}` failed (exit {code}):", tail, str(log), tb)
+
+
+def _wait(proc, log: Path, seconds: float, server: bool) -> tuple[str, float]:
+    """Watch the app for `seconds`, or until it ends or (a server) is ready: (the ready line or "url", seconds)."""
+    t0 = time.monotonic()
+    ready = ""
+    next_url_try = 0.0
+    while time.monotonic() - t0 < seconds and proc.poll() is None:
+        time.sleep(0.2)
+        if not server:
+            continue
+        # W6: a server is watched until it says it is ready, or the address it printed answers
+        text = log.read_text(encoding="utf-8", errors="replace")
+        m = _READY.search(text)
+        if m:
+            ready = m.group(0)
+            # its URL often comes a moment after the ready line (Streamlit: "Uvicorn server started", then the URL)
+            until = min(t0 + seconds, time.monotonic() + URL_AFTER_READY_S)
+            while time.monotonic() < until and proc.poll() is None and \
+                    not _URL.search(log.read_text(encoding="utf-8", errors="replace")[m.start():]):
+                time.sleep(0.2)
+            break
+        urls = _URL.findall(text)
+        if urls and time.monotonic() >= next_url_try:
+            next_url_try = time.monotonic() + 1.0
+            if _url_up(urls[-1]):
+                ready = "url"
+                break
+    return ready, time.monotonic() - t0
 
 
 @dataclass
@@ -254,6 +265,11 @@ class Running:
         return not self.alive()
 
 
+def did_not_start(w: Watched) -> bool:
+    """The command itself was wrong (no such program, no such file), not the app."""
+    return w.state == "error" or (w.state == "crashed" and not w.traceback and "can't open file" in w.output)
+
+
 def follow(w: Watched, label: str, name: str = "") -> Running | None:
     if w.state != "running" or not w.log:
         return None
@@ -287,7 +303,9 @@ def load_project(root: Path) -> dict:
 
 def save_project(root: Path, **fields) -> Path:
     p = Path(root) / PROJECT_FILE
-    data = {**load_project(root), **fields}
+    data = {k: v for k, v in {**load_project(root), **fields}.items() if v is not None}  # None = forget it
+    from app.core.runlog import ignore_private
+    ignore_private(root)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return p
@@ -330,10 +348,20 @@ _WITH = re.compile(r"^\s*(?:please\s+|pls\s+|now\s+|can you\s+)?(?:run|start|try
                    r"the program|this|that)\s+with\s+(.+?)\s*[.!]?\s*$", re.I)
 
 
+_ARGUMENT = re.compile(r"""^(?:-|["'].*["']$|\d+$|.*[=\\/]|.*\.\w+$)""")  # -x, "a b", 5, a=b, a/b, data.csv
+
+
 def args_request(text: str) -> str:
-    """"run it with data.csv" -> "/try data.csv"; '' when the message is not that."""
+    """"run it with data.csv" -> "/try data.csv"; '' when the message is not that. Every word must look like an
+    argument (or follow a `--name`): "try it with a larger font" is a change request, not `/try a larger font` (E-307)."""
     m = _WITH.match(text or "")
-    return f"/try {m.group(1).strip()}" if m else ""
+    if not m:
+        return ""
+    words = re.findall(r"\"[^\"]*\"|'[^']*'|\S+", m.group(1))
+    if not all(_ARGUMENT.match(w) or (i and words[i - 1].startswith("-") and "=" not in words[i - 1])
+               for i, w in enumerate(words)):
+        return ""
+    return f"/try {m.group(1).strip()}"
 
 
 def entry_file(start: Start, root: Path) -> Path | None:

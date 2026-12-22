@@ -86,6 +86,9 @@ tests, and measured where it can change results.
 
 Left for 1.0.x: CodeMitra lessons are reviewed and shown but nothing proposes one yet; the README progress chart comes
 with the first kept change of the improvement loop.
+Small and known, also for 1.0.x: one failed `! <command>` keeps that day's chat log for good; the improvement summary
+counts "does not look right" twice; `improve rounds` stops if its CSV is open in Excel; screenshots of failed runs go by
+age; `/new`, `/add` and `/try` do not check plan / read-only mode.
 
 ## Final plan (D-104, agreed 2026-12-08)
 

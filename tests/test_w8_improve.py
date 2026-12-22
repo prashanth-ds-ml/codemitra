@@ -140,7 +140,7 @@ def test_every_round_kept_or_dropped_is_recorded_and_listed():
     assert [r["round"] for r in rows] == [1, 2] and [r["kept"] for r in rows] == [True, False]
     a = rows[0]
     assert a["problem"] == "fix tries that did not work" and a["by"] == "model" and a["repeats"] == 3
-    assert a["after"] > a["before"] and a["noise"] == 0.0 and "small talk" in a["change"]
+    assert a["after"] > a["before"] and a["noise"] == R.DEFAULT_NOISE and "small talk" in a["change"]
     assert rows[1]["reason"].startswith("a case that passed now fails")
     text = "\n".join(R.lines())
     assert "kept" in text and "dropped" in text and "problem: fix tries" in text

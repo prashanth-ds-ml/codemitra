@@ -18,6 +18,8 @@ import time
 from pathlib import Path
 
 from app.core import harness as H
+from app.core.runlog import ignore_private
+from app.core.scrub import scrub
 
 FILE = "fixes.jsonl"
 LESSONS = "lessons.jsonl"
@@ -69,11 +71,13 @@ def _path(root: Path) -> Path:
 def _read(path: Path) -> list[dict]:
     try:
         rows = []
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
-                rows.append(json.loads(line))
-            except ValueError:
+                r = json.loads(line)
+                r["t"] = float(r.get("t") or 0)  # E-316: a damaged line is skipped
+            except (ValueError, TypeError, AttributeError):
                 continue
+            rows.append(r)
         return rows
     except OSError:
         return []
@@ -88,13 +92,14 @@ def _write_all(path: Path, rows: list[dict]) -> None:
 
 def remember(root: Path, sig: Signature, *, cause: str, fix: str, guard: str = "", worked: bool = True,
              files: list[str] | None = None) -> dict:
-    """Save one fix (worked) or one failed attempt (worked=False). Never raises."""
-    row = {"t": time.time(), "key": sig.key(), "loose": sig.loose(), "error": sig.error, "message": sig.message,
-           "function": sig.function, "cause": cause[:300], "fix": fix[:300], "guard": guard, "worked": worked,
+    """Save one fix (worked) or one failed attempt (worked=False), secrets masked (E-313). Never raises."""
+    row = {"t": time.time(), "key": sig.key(), "loose": sig.loose(), "error": sig.error, "message": scrub(sig.message),
+           "function": sig.function, "cause": scrub(cause)[:300], "fix": scrub(fix)[:300], "guard": guard, "worked": worked,
            "files": files or [], "shown": 0, "unused": 0, "stale": False}
     try:
         p = _path(root)
         p.parent.mkdir(parents=True, exist_ok=True)
+        ignore_private(root)
         with p.open("a", encoding="utf-8") as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
     except OSError:
@@ -153,7 +158,7 @@ def _lessons() -> Path:
 
 def propose_lesson(text: str, *, evidence: str, project: str = "") -> None:
     """A mistake the model made that may happen in any project; waits for your review in `codemitra improve`."""
-    row = {"t": time.time(), "lesson": text[:300], "evidence": evidence[:300], "project": project,
+    row = {"t": time.time(), "lesson": scrub(text)[:300], "evidence": scrub(evidence)[:300], "project": project,
            "status": "pending"}
     try:
         p = _lessons()

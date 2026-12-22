@@ -807,6 +807,7 @@ class ChatSession:
         from app.core import runlog  # D-111 W1: the backend on every row; old project logs pruned (central copy kept)
         self.rec.ctx["backend"] = runlog.backend_name()
         try:
+            runlog.ignore_private(self.ws.root)
             runlog.prune(self.ws.root / ".codemitra" / "runs")
         except Exception:
             pass
@@ -1590,7 +1591,10 @@ class ChatSession:
         once per turn. Only the phased prompt leaves them out of the system prompt."""
         found = KN.notes_for(self._prev_user_full or "")
         from app.core import handoff_note  # D-111 W2: the last 3 handoff notes stay in mind
-        recent = handoff_note.in_mind(self.ws.root)
+        try:
+            recent = handoff_note.in_mind(self.ws.root)
+        except Exception:  # noqa: BLE001 - E-316: old notes never stop a turn
+            recent = ""
         if recent:
             found = [*found, ("handoff", recent)]
         if not found:

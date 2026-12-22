@@ -71,14 +71,18 @@ def full(note: Note) -> str:
 
 
 def save(root: Path, note: Note, rec=None) -> Note:
-    """Append the note to the project's handoffs file (and a `handoff` row to the run log). Never raises."""
+    """Append the note to the project's handoffs file (and a `handoff` row to the run log), secrets masked in both
+    (E-313); the note returned is as given: Fix reads it. Never raises."""
     if not note.t:
         note.t = time.time()
     try:
         p = _path(root)
         p.parent.mkdir(parents=True, exist_ok=True)
+        from app.core.runlog import ignore_private
+        from app.core.scrub import scrub_obj
+        ignore_private(root)
         with p.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(dataclasses.asdict(note), ensure_ascii=False, default=str) + "\n")
+            f.write(json.dumps(scrub_obj(dataclasses.asdict(note)), ensure_ascii=False, default=str) + "\n")
     except OSError:
         pass
     if rec is not None:
@@ -91,9 +95,9 @@ def save(root: Path, note: Note, rec=None) -> Note:
 
 
 def load(root: Path, n: int | None = None) -> list[Note]:
-    """The project's notes, oldest first (the last `n` when given)."""
+    """The project's notes, oldest first (the last `n` when given). A damaged line is skipped (E-316)."""
     try:
-        lines = _path(root).read_text(encoding="utf-8").splitlines()
+        lines = _path(root).read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return []
     out = []
@@ -101,8 +105,13 @@ def load(root: Path, n: int | None = None) -> list[Note]:
     for line in lines:
         try:
             d = json.loads(line)
-            out.append(Note(**{k: v for k, v in d.items() if k in fields}))
-        except (ValueError, TypeError):
+            note = Note(**{k: v for k, v in d.items() if k in fields})
+            note.t = float(note.t or 0)
+            if not all(isinstance(x, list) for x in (note.changed, note.checked, note.not_checked)) or \
+                    not isinstance(note.facts, dict):
+                continue
+            out.append(note)
+        except (ValueError, TypeError, AttributeError):
             continue
     return out[-n:] if n else out
 

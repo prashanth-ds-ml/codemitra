@@ -52,6 +52,30 @@ _JSON_PAIR = re.compile(r"(?i)(\"" + _NAME + r"\"\s*:\s*)\"[^\"\n]*\"")
 
 _IDENT = re.compile(r"[A-Za-z_]\w*")
 
+# E-313: secrets as they are typed in a command (`! <command>` is logged). Each is (before the secret, the secret).
+_VALUE = r"(\"[^\"\n]*\"|'[^'\n]*'|[^\s\"']+)"
+_TYPED = [
+    re.compile(r"(?i)(--(?:[\w-]*-)?(?:password|passwd|passphrase|token|secret|api-?key|access-?key)(?:[ \t]+|=))" + _VALUE),
+    re.compile(r"(\b(?:[A-Z0-9]+_)+(?:PASS|PASSWD|PWD|PASSPHRASE)=)" + _VALUE),
+    re.compile(r"(?i)(\b[a-z][a-z0-9+.\-]*://[^\s:/@\"']*:)([^\s@/\"']+)(?=@)"),                  # postgres://user:pw@host
+    re.compile(r"(\bcurl\b[^\n]*?\s(?:-u|--user)[ =]?[\"']?[^\s:\"']+:)([^\s\"']+)"),
+    re.compile(r"(\bmysql(?:dump|admin)?\b[^\n]*?\s-p)([^\s\"']+)"),
+    re.compile(r"(?i)(\b(?:x-[\w-]*(?:key|token|secret)|api-key|private-token)[ \t]*:[ \t]*)(?=[^\s\"']*\d)([^\s\"']+)"),
+    re.compile(r"(?i)(\bauthorization[\"']?\s*[:=]\s*[\"']?basic\s+)([A-Za-z0-9+/]+=*)"),
+]
+# after `--token` in a sentence or a help text: a word, a placeholder or a variable, not a secret
+_NOT_SECRET = re.compile(r"[$%<{\[(\-*].*|[A-Z_]+[\]\)]?|\d{1,9}|(?:to|is|and|or|for|in|with|the|a|an|as|if|when|from|"
+                         r"on|flag|option|argument|value|instead|was|must|can|are|not)[.,;:]?|True|False|None|true|false|"
+                         r"null", re.S)
+
+
+def _mask_typed(m: re.Match) -> str:
+    value = m.group(2)
+    quote = value[0] if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0] else ""
+    if _NOT_SECRET.fullmatch(value.strip("\"'")) or not value.strip("\"'"):
+        return m.group(0)
+    return m.group(1) + quote + MASK + quote
+
 
 def _is_secret_name(name: str) -> bool:
     low = name.lower()
@@ -92,6 +116,8 @@ def scrub(text: str) -> str:
     text = _BEARER.sub(lambda m: m.group(1) + MASK, text)
     text = _JSON_PAIR.sub(lambda m: m.group(1) + '"' + MASK + '"', text)
     text = _ASSIGN.sub(_mask_assign, text)
+    for pattern in _TYPED:
+        text = pattern.sub(_mask_typed, text)
     return text
 
 
