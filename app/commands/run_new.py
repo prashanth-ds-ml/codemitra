@@ -97,6 +97,13 @@ def outcome_of(reply: str) -> str:
         return "stopped"
     if first.startswith("✓"):
         return "done"
+    # E-310: /pull shows its preview first and /push may name uncommitted files first; what happened is said after
+    said = [x for x in lines if x.startswith(("✓ pulled", "pull stopped"))]
+    if said:
+        return "done" if said[0].startswith("✓") else "failed"
+    if any(w in f"{first}\n{last}" for w in ("is not a git repository", "no branch is checked out", "has no remote",
+                                             "first, then push", "nothing to push", "so i stopped")):
+        return "stopped"
     if first.startswith("✗") or any(w in first for w in ("failed", "could not", "cannot", "timed out", "stopped,")):
         return "failed"
     if first.startswith(("not ", "not.", "no ", "nothing", "usage", "commit cancelled")) or "cancelled" in first:
@@ -255,6 +262,43 @@ def cmd_try(workspace: Path, focus: str, arg_text: str, io: Asker, *, choice: di
         raise
 
 
+def _missing_library(w: TA.Watched, start: TA.Start, proj: Path) -> str:
+    """The library to install for this run, or "": from a traceback, or from `python -m streamlit` when Streamlit
+    itself is missing (Python then prints one line, no traceback)."""
+    from app.core.finish_gate import missing_module
+    mod = missing_module(w.traceback or w.output, proj)
+    if not mod and start.args[1:2] == ["-m"] and len(start.args) > 2:
+        top = start.args[2].split(".")[0]
+        if re.search(rf": No module named {re.escape(top)}\s*$", w.output or "", re.M) and \
+                not (proj / top).exists() and not (proj / f"{top}.py").exists():
+            mod = top
+    return libs.pip_name(mod) if mod else ""
+
+
+def _remember_start(proj: Path, w: TA.Watched, base: TA.Start, args: list[str], told: str, saved: dict, line) -> None:
+    """After the run: what the next /try starts. A command that did not start is not remembered, a saved one that no
+    longer starts is forgotten (E-308); nothing that holds a secret is written (E-313)."""
+    from app.core.scrub import scrub
+    if TA.did_not_start(w):
+        if str(saved.get("start") or "").strip() == base.label:
+            TA.save_project(proj, start=None, last=None)
+            line(f"forgot `{base.label}`: it does not start. The next `/try` finds the start again, or asks you")
+        return
+    if told:
+        if scrub(told) == told:
+            TA.save_project(proj, start=told)
+            line(f"✓ remembered: this project starts with `{told}` (.codemitra/project.json)")
+        else:
+            line("not remembered: the start command holds what looks like a password or key")
+            return
+    if base.args:
+        command = TA.with_args(base, args).label
+        if scrub(command) != command:
+            line("the arguments are not remembered: they hold what looks like a password or key")
+            args, command = [], base.label
+        TA.save_project(proj, last={"start": base.label, "args": args, "command": command})
+
+
 def _cmd_try(workspace: Path, focus: str, arg_text: str, io: Asker, *, choice: dict, say, line, record, on_report,
              debug, offer_fix: bool, can_pick: bool, page_check: bool, rec, show_note) -> TryResult:
     def noted(res: TryResult, note: HN.Note) -> HN.Note:
@@ -270,7 +314,8 @@ def _cmd_try(workspace: Path, focus: str, arg_text: str, io: Asker, *, choice: d
     where = f" in `{focus}`" if focus else ""
     saved = TA.load_project(proj)
     starts = TA.entries(proj)
-    if saved.get("start"):  # the command you told /try comes first
+    told = ""
+    if isinstance(saved.get("start"), str) and saved["start"].strip():  # the command you told /try comes first
         mine = TA.from_command(saved["start"], proj)
         starts = [mine] + [s for s in starts if s.label != mine.label]
     if not starts:
@@ -287,8 +332,6 @@ def _cmd_try(workspace: Path, focus: str, arg_text: str, io: Asker, *, choice: d
                                not_checked=["the app (not started)"],
                                next="tell me how it starts with `/try` in a terminal chat, or `! <command>`"))
             return close(res)
-        TA.save_project(proj, start=told)
-        line(f"✓ remembered: this project starts with `{told}` (.codemitra/project.json)")
         starts = [TA.from_command(told, proj)]
 
     arg_text = (arg_text or "").strip()
@@ -309,11 +352,10 @@ def _cmd_try(workspace: Path, focus: str, arg_text: str, io: Asker, *, choice: d
     elif arg_text:
         args = TA.split_args(arg_text)
     else:
-        args = list(last.get("args") or []) if last.get("start") == start.label else []
+        args = [str(a) for a in last["args"]] if last.get("start") == start.label and \
+            isinstance(last.get("args"), list) else []
     base = start
     start = TA.with_args(base, args)
-    if base.args:
-        TA.save_project(proj, last={"start": base.label, "args": args, "command": start.label})
 
     server = TA.is_server(start, proj)
     window = TA.is_window_app(start, proj)
@@ -324,47 +366,63 @@ def _cmd_try(workspace: Path, focus: str, arg_text: str, io: Asker, *, choice: d
         return TA.watch(start, proj, _log_path(workspace), seconds=TA.SERVER_WATCH_S if server else TA.WATCH_S,
                         server=server)
 
-    w = run_once()
-    note = ""
-    if w.state == "crashed":  # W6 ready check: a library the project's .venv lacks
-        from app.core.finish_gate import missing_module
-        mod = missing_module(w.traceback or w.output, proj)
-        if mod:
-            lib = libs.pip_name(mod)
-            if libs.venv_python(proj):
-                said = io.yn(f"`{start.label}` needs `{lib}`, which is not installed in {proj.name}'s .venv. "
-                             f"Install {lib}?", False)
-                record("try_install_offer", lib=lib, answer="yes" if said else ("no" if io.interactive else
-                                                                                  "not asked"), by="user", source="user")
-                answered(record, f"Install {lib}?", "yes" if said else ("no" if io.interactive else "not asked"),
-                         default="no", unattended=not io.interactive, about="try_install", lib=lib)
-                if said:
-                    ok, out = libs.install(proj, [lib])
-                    record("try_install", lib=lib, ok=ok, output=out[-400:])
-                    if ok:
-                        line(f"✓ installed {lib}; running it again")
-                        w = run_once()
-                    else:
-                        note = f"\n\nInstalling `{lib}` failed:\n```\n{out[-800:]}\n```"
-                else:
-                    note = f"\n\n`{lib}` is not installed in the project's .venv: `/add {lib}` installs it."
-            else:
-                note = (f"\n\n`{lib}` is not installed and the project has no .venv: `/add {lib}` makes one and "
-                        "installs it.")
+    def offer_library(w: TA.Watched, res: TryResult) -> tuple[bool, str]:
+        """W6 ready check: a library the project's .venv lacks. (installed, what to add to the answer)."""
+        lib = _missing_library(w, base, proj)
+        if not lib:
+            return False, ""
+        if not libs.venv_python(proj):
+            return False, (f"\n\n`{lib}` is not installed and the project has no .venv: `/add {lib}` makes one and "
+                           "installs it.")
+        said = io.yn(f"`{start.label}` needs `{lib}`, which is not installed in {proj.name}'s .venv. "
+                     f"Install {lib}?", False)
+        record("try_install_offer", lib=lib, answer="yes" if said else ("no" if io.interactive else
+                                                                          "not asked"), by="user", source="user")
+        answered(record, f"Install {lib}?", "yes" if said else ("no" if io.interactive else "not asked"),
+                 default="no", unattended=not io.interactive, about="try_install", lib=lib)
+        if not said:
+            return False, f"\n\n`{lib}` is not installed in the project's .venv: `/add {lib}` installs it."
+        ok, out = libs.install(proj, [lib])
+        record("try_install", lib=lib, ok=ok, output=out[-400:])
+        if not ok:
+            return False, f"\n\nInstalling `{lib}` failed:\n```\n{out[-800:]}\n```"
+        if res.running is not None:  # E-309: a server that is up but misses it: stopped, then started again
+            res.running.stop()
+        line(f"✓ installed {lib}; running it again")
+        return True, ""
 
-    res = TryResult(w.state, w.text + (f"\n```\n{w.output}\n```" if w.output else "") + note, start.label, watched=w)
-    entry = TA.entry_file(start, proj)
-    res.running = TA.follow(w, start.label, entry.name if entry else start.label)
-    if w.url and not w.traceback and page_check:  # E-220: a web page: what a person would see go wrong
-        from app.core import page_check as page_mod
-        line(f"◌ checking the page in a headless browser: {w.url}")
-        res.page = page_mod.run(w.url, workspace / ".codemitra" / "runs" / f"page-{time.strftime('%Y%m%d-%H%M%S')}.png")
-        res.reply += "\n\n" + res.page.text()
-        if res.running is not None:  # loading the page can make the server fail (a 500 with a traceback)
-            w.traceback = TA.new_traceback(res.running)
-            if w.traceback:
-                res.reply += "\n\nThe server printed an error while the page loaded:\n```\n" + \
-                    "\n".join(w.traceback.splitlines()[-12:]) + "\n```"
+    def watched_once() -> TryResult:
+        w = run_once()
+        res = TryResult(w.state, w.text + (f"\n```\n{w.output}\n```" if w.output else ""), start.label, watched=w)
+        entry = TA.entry_file(start, proj)
+        res.running = TA.follow(w, start.label, entry.name if entry else start.label)
+        if w.url and not w.traceback and page_check:  # E-220: a web page: what a person would see go wrong
+            from app.core import page_check as page_mod
+            line(f"◌ checking the page in a headless browser: {w.url}")
+            try:
+                res.page = page_mod.run(w.url, workspace / ".codemitra" / "runs" /
+                                        f"page-{time.strftime('%Y%m%d-%H%M%S')}.png")
+            except KeyboardInterrupt:  # E-305: as while watching: the chat would not know about the app
+                if res.running is not None:
+                    res.running.stop()
+                raise
+            res.reply += "\n\n" + res.page.text()
+            if res.running is not None:  # loading the page can make the server fail (a 500 with a traceback)
+                w.traceback = TA.new_traceback(res.running)
+                if w.traceback:
+                    res.reply += "\n\nThe server printed an error while the page loaded:\n```\n" + \
+                        "\n".join(w.traceback.splitlines()[-12:]) + "\n```"
+        return res
+
+    res = watched_once()
+    if res.watched.state == "crashed" or res.watched.traceback:
+        installed, note = offer_library(res.watched, res)
+        if installed:
+            res = watched_once()  # once, whatever it says
+        else:
+            res.reply += note
+    w = res.watched
+    _remember_start(proj, w, base, args, told, saved, line)
     say(res.reply)
     on_report(res)
     if w.traceback:
@@ -434,6 +492,13 @@ def stop_at_exit(running: TA.Running | None, io: Asker, record: Callable[..., No
     return "stopped" if stopped else "failed"
 
 
+def before_another(running: TA.Running | None, io: Asker, record: Callable[..., None] = _noop,
+                   line: Callable[[str], None] = _noop) -> TA.Running | None:
+    """E-306: a new /try while the last app still runs: the same question first. Returns the app when it is kept, so
+    the chat asks about it again when it ends."""
+    return running if stop_at_exit(running, io, record, line) in ("kept", "failed") else None
+
+
 # ── W7: /add <library> ───────────────────────────────────────────────────────────────────────────────────────────────
 
 def cmd_add(workspace: Path, focus: str, name: str, io: Asker, *, record: Callable[..., None] = _noop,
@@ -442,6 +507,7 @@ def cmd_add(workspace: Path, focus: str, name: str, io: Asker, *, record: Callab
     requirements.txt. W9: with the chat's recorder `rec` it is one `command` run, ended with a handoff note."""
     if rec is not None and record is _noop:
         record = rec.write
+    name = libs.clean_name(name)
     return logged_command(rec, "/add", lambda: _cmd_add(workspace, focus, name, io, record=record, line=line),
                           root=Path(workspace), note=lambda reply, outcome: add_note(name, reply, outcome),
                           show=show_note, lib=(name or "").strip())
@@ -454,8 +520,9 @@ def add_note(name: str, reply: str, outcome: str) -> HN.Note | None:
         return None
     first = (reply or "").strip().splitlines()[0] if (reply or "").strip() else ""
     if outcome == "done":
-        return HN.Note("command", "done", f"/add {name}: installed", changed=[f"{name} in the project's .venv",
-                                                                             "the dependency file"],
+        listed = [] if "not listed" in reply else ["the dependency file"]
+        return HN.Note("command", "done", f"/add {name}: installed", changed=[f"{name} in the project's .venv", *listed],
+                       not_checked=[] if listed else ["the dependency file does not list it yet"],
                        checked=["uv pip install exit code"], next="use it; `/try` or `/test` to see it work",
                        facts={"command": f"/add {name}"})
     if outcome == "stopped":
@@ -493,9 +560,11 @@ def _cmd_add(workspace: Path, focus: str, name: str, io: Asker, *, record, line)
     if not ok:
         return (f"Installing `{name}` failed; nothing was listed in {deps.name}:\n```\n{out[-1200:]}\n```\n\n"
                 "Next: check the name on pypi.org, or your network, then `/add` again.")
-    path, changed = libs.record_dependency(proj, name)
-    return (f"✓ `{name}` is installed in {proj.name}'s .venv"
-            + (f" and listed in {path.name}." if changed else f"; {path.name} already lists it."))
+    path, how = libs.record_dependency(proj, name)
+    return f"✓ `{name}` is installed in {proj.name}'s .venv" + {
+        "listed": f" and listed in {path.name}.", "already": f"; {path.name} already lists it."}.get(
+        how, f", but not listed: I could not change {path.name} safely, so it is as it was. Add `{name}` to it "
+             "yourself.")
 
 
 # ── W7: /new <name> ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -555,6 +624,7 @@ class NewResult:
     ok: bool
     text: str
     folder: Path | None = None
+    stopped: bool = False   # E-304: files made, but the installs need a person
 
 
 def cmd_new(workspace: Path, name: str, io: Asker, *, record: Callable[..., None] = _noop,
@@ -572,7 +642,7 @@ def cmd_new(workspace: Path, name: str, io: Asker, *, record: Callable[..., None
     except Exception as exc:
         end(rec, "failed", command="/new", error=f"{type(exc).__name__}: {exc}"[:300])
         raise
-    outcome = "done" if res.ok else ("stopped" if res.folder is None else "failed")
+    outcome = "done" if res.ok else ("stopped" if res.folder is None or res.stopped else "failed")
     if not (res.text or "").startswith("Usage"):
         finish(Path(workspace), new_note(res, outcome), rec, show_note)
     end(rec, outcome, command="/new", folder=str(res.folder or ""))
@@ -589,8 +659,9 @@ def new_note(res: "NewResult", outcome: str) -> HN.Note:
                        checked=["the starter test passes"], not_checked=["GitHub (the first `/push` makes the repo)"],
                        next="describe the first thing it should do", facts={"command": "/new", "folder": where})
     if outcome == "stopped":
-        return HN.Note("command", "stopped", f"/new: {first[:160]}", next="`/new <name>` again",
-                       facts={"command": "/new"})
+        return HN.Note("command", "stopped", f"/new: {first[:160]}", changed=[where] if where else [],
+                       next=res.text.split("Next: ", 1)[1].splitlines()[0] if "Next: " in res.text else
+                       "`/new <name>` again", facts={"command": "/new"})
     return HN.Note("command", "failed", f"/new: {first[:160]}", changed=[where] if where else [],
                    next=(res.text.split("Next: ", 1)[1].splitlines()[0] if "Next: " in res.text else
                          "read the reason above and fix it"), facts={"command": "/new", "folder": where,
@@ -610,8 +681,8 @@ def _cmd_new(workspace: Path, name: str, io: Asker, *, record, line) -> NewResul
     folder = Path(typed).expanduser() if typed else default
     if not folder.is_absolute():
         folder = Path(workspace) / folder
-    if folder.exists() and any(folder.iterdir()):
-        return NewResult(False, f"`{folder}` already exists and is not empty: pick another name or folder.")
+    if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
+        return NewResult(False, f"`{folder}` already exists and is not an empty folder: pick another name or folder.")
     files = _files(kind, name)
     extra = "pytest, streamlit" if kind == "streamlit" else "pytest"
     plan = (f"Plan for `{name}` ({dict(KINDS)[kind]}):\n"
@@ -638,6 +709,11 @@ def _cmd_new(workspace: Path, name: str, io: Asker, *, record, line) -> NewResul
         return NewResult(False, f"`git init` failed in `{folder}`: {out[-400:]}\n\nNext: install git, then try again.",
                          folder)
     line("✓ files written · git init")
+    if not io.interactive:  # E-304: unattended, every install is a "no"
+        return NewResult(False, f"The files are in `{folder}`, not finished: nothing was installed, tested or committed. "
+                                f"(Nobody is here to approve an install.)\n\nNext: in that folder run `uv venv` and "
+                                f"`uv pip install {extra.replace(',', '')}`, then `pytest -q` and `/commit`.", folder,
+                         stopped=True)
     ok, out = libs.create_venv(folder)
     if ok:
         ok, out = libs.install(folder, extra.split(", "))

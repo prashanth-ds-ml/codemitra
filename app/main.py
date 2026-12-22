@@ -1314,6 +1314,7 @@ def _chat():
     session_changes: list[list[dict]] = []  # one journal per turn, for /undo all
     try_choice: dict[str, str] = {}  # E-218: how /try starts each project, once picked
     try_running = None  # E-219: the app /try left running; its later errors are read on your next message
+    try_kept: list = []  # E-306: earlier apps you kept running when another /try started; asked about when you leave
     messages = [SystemMessage(content=system_prompt)]
     sess_in = sess_out = 0  # cumulative session token counts (work done)
     ctx_used = 0            # prompt tokens of the latest model call = how full the context is (E-025)
@@ -2045,8 +2046,9 @@ def _chat():
         if user_input.strip() in ["/exit", "exit", "quit", "/quit"]:  # audit: help says "exit / quit"
             try:  # W6: "<name> is still running. Stop it? y/n" (default no; unattended: never asked, kept)
                 from app.commands import run_new as _rn
-                _rn.stop_at_exit(try_running, _asker(), record=chat.rec.write,
-                                 line=lambda t: console.print(Text("  " + t, style="m.faint")))
+                for _app in [*try_kept, try_running]:
+                    _rn.stop_at_exit(_app, _asker(), record=chat.rec.write,
+                                     line=lambda t: console.print(Text("  " + t, style="m.faint")))
             except KeyboardInterrupt:
                 pass
             _rebuild_dashboard(quiet=True)  # the page always shows every session so far (D-041)
@@ -2442,12 +2444,16 @@ def _chat():
                     messages.append(HumanMessage(content=_user))
                     messages.append(_AIMessage(content=res.reply))
 
+                _kept = _rn.before_another(try_running, _asker(), record=chat.rec.write,
+                                           line=lambda t: console.print(Text("  " + t, style="m.tool")))
+                if _kept is not None:
+                    try_kept.append(_kept)
+                try_running = None
                 _res = _rn.cmd_try(pathlib.Path(cfg["workspace"]), _focus, user_input.strip()[len("/try"):], _asker(),
                                    choice=try_choice, say=_say, line=lambda t: console.print(Text("  " + t, style="m.tool")),
                                    on_report=_try_report, debug=_debug_first, rec=chat.rec, show_note=_show_note,
                                    offer_fix=session_mode != "auto", can_pick=session_mode != "auto")
-                if _res.state != "no_entry":
-                    try_running = _res.running
+                try_running = _res.running
                 continue
 
             if cmd.startswith("/new") and cmd.split()[0] == "/new":  # W7: a new project, then the chat moves into it
