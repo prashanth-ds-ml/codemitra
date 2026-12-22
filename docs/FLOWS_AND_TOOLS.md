@@ -218,8 +218,11 @@ nothing to fix; anything the flow cannot take still goes to loop 4) all go throu
    such try it runs the failing tests with `pytest -l` and gives the model up to 40 lines of runtime values (the
    evidence step, `evidence` row); 8. `# codemitra-debug` lines removed; 9. a passed fix is saved to the fix memory,
    the last 2 failed tries as "tried, did not work"; hints shown and unused 3 times in a row go stale; 10. the fix is
-   committed on the branch, the handoff note saved, and you choose keep (merge, the default) / squash / drop. A
-   failed fix leaves no commit: back on your branch, the changes on disk for `/undo`.
+   committed on the branch, the handoff note saved, and you choose keep (merge, the default) / squash / drop. The
+   question names files that also hold your own unsaved edits; drop puts those back as they were. A failed, stopped or
+   crashed fix, or one git would not commit, ends on your branch with the changes on disk for `/undo`. The first commit
+   of `git init` leaves out secrets, environments and CodeMitra's records (`workbranch.IGNORE`). Plan and read-only
+   mode do not start the workflow.
 CodeMitra lessons (`~/.codemitra/lessons.jsonl`) are only proposed (`pending`); they count only after your review,
 with a reminder at 5 waiting (D-098).
 
@@ -241,7 +244,8 @@ E-284). The planner asks for the Kind line and a Files line that lists every fil
 
 The tiers in section 1 stay (tier 1 commands, tier 2 rules in `intent.py`, tier 3 the decide call). New in
 `core/router.py`:
-- **Chat does not edit, except in the small-edit trial.** When the decide call (or a rule) picks `make_change`,
+- **Chat does not edit, except in the small-edit trial.** At every way into the change phase (the decide call, a rule,
+  a tool called by name, a look that turns into a change; `chat._edit_route`, once per turn)
   `router.edit_arm` alternates "direct" (the change phase, as before: each edit approved in ask mode) and "change"
   (handed to the planner, flow C, plan first). Each edit is an `edit_trial` row and a line in
   `.codemitra/edit_trial.jsonl`; its outcome comes from code at the turn's end (direct) or from the plan run
@@ -250,7 +254,10 @@ The tiers in section 1 stay (tier 1 commands, tier 2 rules in `intent.py`, tier 
   first through the Fix workflow, then the change through plan first (`jobs` row). A pasted traceback is never split.
 - **`/do <task>`** is Change with the plan approved automatically (an `answer` row marks it), no longer the old
   "skip planning" path.
-- After a plan run on a work branch you choose keep (merge) / squash / drop; a Change handoff note is saved.
+- A plan runs on its own branch (`codemitra/change-…`, one commit per passed task; no git: on your files, `/undo`).
+  After it you choose keep / squash / leave it on its branch / drop; unfinished work defaults to leave (auto mode
+  too). Keep and squash move your branch in git and touch no file; a branch that moved on is never merged. A paused
+  plan stays on its branch. A Change handoff note is saved. Plan and read-only mode offer no build.
 
 ## 8. Gaps found while writing this (2026-12-06)
 

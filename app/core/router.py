@@ -22,6 +22,7 @@ TRIAL_FILE = "edit_trial.jsonl"
 TRIAL_SIZE = 30
 CLOSE = 0.10          # success rates closer than this: keep the simpler arm
 ARMS = ("direct", "change")
+NOT_BUILT = ("plan_cancelled", "plan_saved", "interrupted", "needs_env", "paused")
 GOOD = ("tests_passed", "answered", "untested")
 
 
@@ -67,6 +68,8 @@ def edit_arm(root: Path, turn: int = 0, request: str = "") -> str:
 
 def log_outcome(root: Path, outcome: str, *, files: int = 0, undone: bool = False) -> None:
     """Fill in the outcome of the last logged edit (the turn's outcome, from code)."""
+    if outcome in NOT_BUILT:  # you cancelled or saved the plan: that says nothing about how well the arm works
+        return
     rows = _rows(root)
     if not rows or rows[-1].get("outcome"):
         return

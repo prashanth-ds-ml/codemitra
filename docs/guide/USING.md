@@ -28,7 +28,7 @@ or Kaggle) and a memory check (**✓** fine; **⚠ / ✗** not enough free memor
   github"* (`/push`), *"pull the latest"* (`/pull`) run at once, without the model.
 - **Bigger work** (*"build a snake game with a web page"*, a pasted spec) is planned first: a short plan, then
   *"Should I start?"*; a **yes** starts it. Long builds run in small steps, each checked by a test; `/plan <task>`
-  forces a plan, `/do <task>` skips it, `/run plan.md 4` builds a plan unattended for up to 4 hours.
+  forces a plan, `/do <task>` approves the plan for you, `/run plan.md 4` builds a plan unattended for up to 4 hours.
 - **Everyday help:** *"draft a mail to the team about …"*, *"make it shorter"*, *"summarise this: …"*, *"translate
   …"*, general questions get one quick answer. Mails use your name and signature from `~/.codemitra/me.md`.
 - **"where did we stop?"** is answered at once from CodeMitra's records (last requests, plan progress, git).
@@ -62,7 +62,7 @@ or Kaggle) and a memory check (**✓** fine; **⚠ / ✗** not enough free memor
 | `/good` · `/bad <why>` | how the last answer was, with a reason |
 | `/copy` | the last answer to the clipboard |
 | `/kaggle start\|stop\|status` · `/kaggle use now\|when-needed\|never` | the free Kaggle GPU ([guide](KAGGLE.md)) |
-| `/plan <task>` · `/do <task>` · `/run plan.md 4` | plan first / skip planning / build a plan unattended |
+| `/plan <task>` · `/do <task>` · `/run plan.md 4` | plan first / the same, approved for you / build a plan unattended |
 | `! <command>` | run a shell command yourself |
 
 In the terminal (not inside the chat): `codemitra update` (the newest release), `codemitra setup` (setup again),

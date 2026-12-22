@@ -383,6 +383,9 @@ def start_branch(ws: T.Workspace) -> tuple[str, str]:
     code, top = _git(ws, "rev-parse", "--show-toplevel")
     if code != 0:
         return "", "not a git repository"
+    code, now = _git(ws, "symbolic-ref", "--short", "HEAD")
+    if code == 0 and now.startswith("codemitra/"):  # E-292: the chat already made the work branch
+        return now, ""
     branch = time.strftime("codemitra/plan-%Y%m%d-%H%M%S")
     code, out = _git(ws, "switch", "-c", branch)
     return (branch, "") if code == 0 else ("", out)
@@ -394,6 +397,9 @@ def commit_task(ws: T.Workspace, files: list[str], message: str) -> str:
         return ""
     _git(ws, "add", "--", *files)
     code, _ = _git(ws, "commit", "-m", message, "--", *files)
+    if code != 0:  # no git identity on this machine: commit as CodeMitra, as the Fix workflow does
+        code, _ = _git(ws, "-c", "user.name=CodeMitra", "-c", "user.email=codemitra@localhost", "commit", "-m",
+                       message, "--", *files)
     if code != 0:
         return ""
     return _git(ws, "rev-parse", "--short", "HEAD")[1]

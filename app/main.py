@@ -1653,6 +1653,8 @@ def _chat():
         it: Go / Change / Save / Cancel (auto mode: Go). Missing libraries are offered for install first. Returns
         what happened for the records (D-068): outcome, your choice, rounds, steps passed, the feature id."""
         from app.core import specs as specs_mod
+        do_now, _do_flag["on"] = _do_flag["on"], False  # E-288: /do approves this plan only, never a later one
+        looks_only = session_mode in ("plan", "read-only")  # E-293: these modes change nothing: no build from here
         console.print(Text("  ✎ a bigger change: a spec first (what done means, each part checked), then small "
                            "steps · `/do <task>` skips it", style="m.tool"))
         pack = planner_mod.context_pack(pathlib.Path(cfg["workspace"]), task)
@@ -1674,18 +1676,20 @@ def _chat():
             console.print(Markdown(text))
             if problem:
                 console.print(Text(f"  ⚠ the spec still has a problem: {problem}", style="m.info"))
-            if (session_mode == "auto" or _do_flag["on"]) and not problem:
+            if (session_mode == "auto" or (do_now and not looks_only)) and not problem:
                 choice = "go"
-                console.print(Text("  /do: approved automatically, building it now" if _do_flag["on"]
+                console.print(Text("  /do: approved automatically, building it now" if do_now
                                    else "  auto mode: building it now", style="m.faint"))
                 chat.rec.write("answer", question="Approve this spec?", choice="go", default="go",
                                unattended=False, auto=True, source="harness")
-                _do_flag["on"] = False
                 break
-            choice = ui.menu.choose(console, "Approve this spec?",
-                                    [("go", "Go: approve and build it step by step"), ("change", "Change it (say how)"),
-                                     ("save", "Approve and save it for /run (unattended)"), ("cancel", "Cancel")],
-                                    default="change" if problem else "go")
+            do_now = False  # you are asked now, so the next round asks too
+            choice = ui.menu.choose(console, "Approve this spec?" + (f" ({session_mode} mode builds nothing: shift+tab "
+                                                                     "to another mode to build)" if looks_only else ""),
+                                    ([] if looks_only else [("go", "Go: approve and build it step by step")])
+                                    + [("change", "Change it (say how)"),
+                                       ("save", "Approve and save it for /run (unattended)"), ("cancel", "Cancel")],
+                                    default="change" if problem else "save" if looks_only else "go")
             if choice != "change":
                 break
             try:
@@ -1719,27 +1723,49 @@ def _chat():
         from app.core import handoff_note as _hn
         from app.core import workbranch as _wb
         _root = pathlib.Path(cfg["workspace"])
-        _base = _wb.current(_root) if _wb.is_repo(_root) else ""
-        _base_sha = _wb.git(_root, "rev-parse", "HEAD")[1].strip() if _base else ""
-        done = _run_planned(task, text, path, spec=spec)
-        _cur = _wb.current(_root) if _base else ""
+        _branch = _wb.start(_root, "change", task.splitlines()[0])  # E-292: the work goes on its own branch
+        if _branch and _branch.base != _branch.name:
+            console.print(Text(f"  working on the branch {_branch.name} (your {_branch.base} stays as it is)",
+                               style="m.faint"))
+        try:
+            done = _run_planned(task, text, path, spec=spec, git=_branch is not None)
+        except BaseException:
+            _wb.finish(_root, _branch, "leave", journal=chat.ws.journal)  # E-287: never left on the work branch
+            raise
         _end = ""
-        if _cur.startswith(_wb.PREFIX) and _cur != _base and not done.get("paused"):
-            # D-111 W4: back in Chat, you choose what happens to the task commits
-            _branch = _wb.WorkBranch(name=_cur, base=_base, base_sha=_base_sha, commits=int(done.get("passed") or 0))
-            _pick = "k"
-            if _has_tty() and session_mode != "auto":
-                _pick = ui.menu.choose(console, f"Keep the work of {_cur} on {_base}?",
-                                       [("k", "Keep: merge the task commits"), ("s", "Squash: one commit"),
-                                        ("d", "Drop: delete the branch, back to how it was")], default="k")
-            chat.rec.write("answer", question="keep, squash or drop", choice=_pick, default="k",
-                           unattended=not _has_tty(), source="user" if _has_tty() else "harness")
-            _end = _wb.finish(_root, _branch, {"k": "keep", "s": "squash", "d": "drop"}.get(_pick, "keep"))
+        if _branch and _branch.base != _branch.name and not _wb.count(_root, _branch):
+            _wb.finish(_root, _branch, "drop")  # no commit: back on your branch, whatever is on disk stays
+        elif _branch and _branch.base == _branch.name:
+            _end = _wb.finish(_root, _branch, "keep")  # it was a work branch already: say so, merge nothing
             console.print(Text("  " + _end, style="m.info"))
+        elif _branch and done.get("paused"):
+            _end = f"the work so far is on {_branch.name}; `git switch {_branch.base}` goes back to your branch"
+            console.print(Text("  " + _end, style="m.info"))
+        elif _branch:
+            # D-111 W4: back in Chat, you choose what happens to the task commits
+            _default = "k" if done["ok"] else "l"  # unfinished work is not merged unless you say so
+            _pick, _asked = _default, _has_tty() and session_mode != "auto"
+            _both = _wb.mixed(_branch, done.get("files") or [])
+            if _asked:
+                _pick = ui.menu.choose(console, f"Keep the work of {_branch.name} on {_branch.base}?"
+                                       + (f" (the commits also hold your own unsaved edits in {', '.join(_both)}; "
+                                          "drop puts them back as they were)" if _both else ""),
+                                       [("k", "Keep: merge the task commits"), ("s", "Squash: one commit"),
+                                        ("l", "Leave it on its branch for now"),
+                                        ("d", "Drop: delete the branch, back to how it was")], default=_default)
+            chat.rec.write("answer", question="keep, squash, leave or drop", choice=_pick, default=_default,
+                           unattended=not _has_tty(), source="user" if _asked else "harness")
+            _end = _wb.finish(_root, _branch, {"k": "keep", "s": "squash", "d": "drop"}.get(_pick, "leave"),
+                              journal=chat.ws.journal)
+            console.print(Text("  " + _end, style="m.info"))
+            if not chat.ws.journal:  # dropped or left: already undone here: /undo must not run over newer edits
+                memory.clear_last_change_set(cfg["workspace"])
+                if session_changes:
+                    session_changes.pop()
         _note = _hn.save(_root, _hn.Note(
             "change", "done" if done["ok"] else ("stopped" if done.get("paused") else "failed"), task.splitlines()[0][:120],
             changed=[f"{done['passed']} of {done['total']} tasks"] + ([_end] if _end else []),
-            checked=["every task's check and the whole suite"] if done["ok"] else [],
+            checked=["every task's check", f"the whole suite: {done['final']}"] if done["ok"] else [],
             not_checked=[] if done["ok"] else ["the tasks that failed: see .codemitra/reports/"],
             next="/run the saved spec to resume" if done.get("paused") else ("nothing" if done["ok"] else
                  "read the report: fix plan, fix the test, a hint, or drop")), chat.rec)
@@ -1773,7 +1799,7 @@ def _chat():
             console.print(Text(f"  ⚠ still missing: {', '.join(still)}", style="m.info"))
         return still
 
-    def _run_planned(task: str, text: str, path, spec=None) -> dict:
+    def _run_planned(task: str, text: str, path, spec=None, git: bool = False) -> dict:
         """P5: one step at a time with a fresh small context and its check; failed steps re-planned once; the
         resume note written; the chat remembers what was done. Stage 2.2: each task's check must fail before the
         task (fail-first), the records carry the feature, and "you check" criteria are asked at the end."""
@@ -1807,7 +1833,7 @@ def _chat():
             to re-plan. The guard counts the chat model's own memory, so in the chat it asks instead of stopping."""
             nonlocal paused
             kw = {"full_test_command": full_tests, "on_event": EventPrinter(console), "record_dir": record_dir,
-                  "num_ctx": num_ctx, "git": False, "harness": harness, **kw}
+                  "num_ctx": num_ctx, "git": git, "harness": harness, **kw}
             got = loop_mod.run_plan(plan_text, chat.ws, local_llm, **kw)
             while got.get("paused"):
                 said = "stop" if session_mode == "auto" else ui.menu.choose(
@@ -1926,6 +1952,7 @@ def _chat():
         resume_file.parent.mkdir(parents=True, exist_ok=True)
         resume_file.write_text(note, encoding="utf-8")
         console.print(Markdown(note))
+        from app.core import change as _change_mod
         journal = list(chat.ws.journal or [])
         if journal:
             memory.record_last_change_set(cfg["workspace"], {"entries": journal})
@@ -1938,7 +1965,8 @@ def _chat():
                               "outcome": "paused" if paused else "tests_passed" if ok else "tests_failed",
                               "files": [e["path"] for e in journal]})
         return {"ok": ok, "passed": sum(1 for r in results.values() if r.get("status") == "passed"),
-                "total": len(results), "paused": paused}
+                "total": len(results), "paused": paused, "final": final,
+                "files": sorted({T_rel for e in journal if (T_rel := _change_mod.rel(chat.ws, e))})}
 
     def _has_tty() -> bool:
         """D-111 fit rule 1: with no terminal nothing is asked (every question gets its default, recorded)."""
@@ -1959,6 +1987,8 @@ def _chat():
                                  pythonpath=str(root) if focus else "", journal=[])
         if not dbg_mod.is_python_project(ws):
             return False
+        if session_mode in ("plan", "read-only"):  # E-293: these modes change nothing; the chat can still explain it
+            return False
         t0 = time.monotonic()
         console.print(Text("  → debug flow: reproduce it as a test, fix, run the tests (done only when they pass)",
                            style="m.faint"))
@@ -1976,6 +2006,9 @@ def _chat():
             if _out.note is not None:
                 console.print(Text(handoff_note_mod.short(_out.note), style="m.info"))
             if _out.handled and result is None:
+                if ws.journal:  # E-287: the note promises /undo, so the changes are recorded for it
+                    memory.record_last_change_set(cfg["workspace"], {"entries": list(ws.journal)})
+                    session_changes.append(list(ws.journal))
                 return True
         except KeyboardInterrupt:
             result, test, why = None, "", ""
@@ -1996,7 +2029,8 @@ def _chat():
         if result.status == "passed":
             note = (f"✓ **Fixed and checked:** {result.summary}\n\nChanged: {changed}"
                     + (f"\n\nThe bug is reproduced by `{where}{test}`, which now passes and stays as a regression test."
-                       if test else ""))
+                       if test else "")
+                    + (f"\n\n{_out.end}." if _out.end else ""))
         else:
             note = (f"**Not fixed yet ({result.status}):** {result.summary}\n\nChanged: {changed}"
                     + (f"\n\n`{where}{test}` reproduces the bug and still fails." if test else "")
@@ -2032,6 +2066,7 @@ def _chat():
         except (EOFError, KeyboardInterrupt):
             user_input = "exit"
         typed_ahead = ""
+        _do_flag["on"] = False  # E-288: a /do whose plan never started approves nothing later
         ui_state.can_rate = False
         if user_input in (ui.input.RATE_GOOD, ui.input.RATE_BAD):  # D-079: + / - on the empty prompt
             _verdict = "good" if user_input == ui.input.RATE_GOOD else "bad"

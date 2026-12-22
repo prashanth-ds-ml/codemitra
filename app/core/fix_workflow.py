@@ -35,6 +35,7 @@ class Outcome:
     result: L.RunResult | None = None
     test: str = ""
     why: str = ""
+    end: str = ""                       # what happened to the fix branch ("dropped …"), for the chat's reply
 
 
 def run_command(command: str, root: Path, timeout: float = 300) -> str | None:
@@ -150,10 +151,12 @@ def run(report: str, ws: T.Workspace, llm, *, ask: Callable[..., str], say: Call
                                      hints=FM.hint(past))
     except KeyboardInterrupt:
         result, test, why = None, "", "stopped by you"
+    except BaseException:
+        WB.finish(root, wb, "drop")  # E-287: never left on the fix branch; the changes stay on disk
+        raise
     if result is None:
         changed_any = bool(ws.journal)
-        if wb and not changed_any:
-            WB.finish(root, wb, "drop")
+        WB.finish(root, wb, "drop")  # E-287: no commit yet: back on your branch, changes stay on disk for /undo
         if rec:
             runlog.end(rec, "stopped" if why == "stopped by you" else "not_checked", why=why)
         if why and why != "stopped by you" and not changed_any:
@@ -197,13 +200,21 @@ def run(report: str, ws: T.Workspace, llm, *, ask: Callable[..., str], say: Call
     HN.save(root, note, rec)
     if rec:
         runlog.end(rec, "done" if passed else "failed", status=result.status, commit=sha)
-    if not passed and wb and wb.base != wb.name:
+    end = ""
+    if wb and wb.base != wb.name and not sha:
         WB.finish(root, wb, "drop")  # no commit was made: back on your branch, the changes stay on disk for /undo
+        if passed:
+            end = f"git made no commit; the fix is in your files on {wb.base}, not committed"
+            say(end)
     if passed and wb and wb.base != wb.name and sha:
-        choice = answer(f"Keep the fix on {wb.base}? k = keep (merge), s = squash, d = drop", "k",
+        both = WB.mixed(wb, files)
+        choice = answer(f"Keep the fix on {wb.base}? k = keep (merge), s = squash, d = drop"
+                        + (f" (the commit also holds your own unsaved edits in {', '.join(both)}; drop puts them back"
+                           " as they were)" if both else ""), "k",
                         [("k", "Keep: merge the fix"), ("s", "Squash: one commit"), ("d", "Drop it")])
         pick = {"k": "keep", "s": "squash", "d": "drop"}.get(str(choice).strip().lower()[:1], "keep")
         if unattended:
             pick = "keep"
-        say(WB.finish(root, wb, pick))
-    return Outcome(True, note=note, result=result, test=test)
+        end = WB.finish(root, wb, pick, journal=ws.journal)
+        say(end)
+    return Outcome(True, note=note, result=result, test=test, end=end)

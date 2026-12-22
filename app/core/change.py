@@ -39,7 +39,7 @@ def task_files(body: str) -> list[str]:
     m = _FILES.search(body or "")
     if not m:
         return []
-    return [p.strip().replace("\\", "/").lstrip("./") for p in _TICKED.findall(m.group(1)) if p.strip()]
+    return [p.strip().replace("\\", "/").removeprefix("./") for p in _TICKED.findall(m.group(1)) if p.strip()]
 
 
 class _Strip(ast.NodeTransformer):

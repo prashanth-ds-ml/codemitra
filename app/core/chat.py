@@ -1418,14 +1418,14 @@ class ChatSession:
         self._skills_given: set[str] = set()  # v0.9.0: a skill is loaded at most once per turn
         self._unrun_script = ""  # E-145 (practice 2026-11-18, delete-rows): kept across a look -> change switch
         self._trial_arm = ""
-        if name == "make_change" and self.hooks.planner:
-            # D-111 W5: Chat itself does not edit, except as the "direct" arm of the small-edit trial (logged with
-            # its outcome; after 30 the better arm is kept, or Change when close)
-            from app.core import router as ROUTER
-            self._trial_arm = ROUTER.edit_arm(self.ws.root, self.turn_no, str(user))
-            self.rec.write("edit_trial", turn=self.turn_no, arm=self._trial_arm)
-            if self._trial_arm == "change":
-                name = "propose_plan"
+        if name not in PHASES:  # it called a real tool by name: the phase that has it
+            # E-126: a read to start a change ("fix it" -> read_file) is the change phase, which reads too
+            wants_change = asks_change(user) or bool(go_note) or (is_go_ahead(user) and asks_change(before[-300:]))
+            name = ("make_change" if name in ("edit_file", "write_file", "append_file", "make_dir", "run_command",
+                                              "run_plan") or (wants_change and name not in ("web_search",
+                                                                                            "fetch_url"))
+                    else "look_up" if name in ("web_search", "fetch_url") else "look_at_code")
+        name = self._edit_route(name, user)
         if name == "propose_plan" and self.hooks.planner:
             # Stage 2.1 (SPEC_DRIVEN S0): a bigger build goes to the real planner and the step runner (one task at a
             # time, each checked), not a chat-text plan whose "yes" starts one long free-form turn (E-125 / E-126)
@@ -1436,13 +1436,6 @@ class ChatSession:
             self.rec.write("phase", turn=self.turn_no, step=res.steps, name="propose_plan", to_planner=True,
                            goal=str(args.get("goal") or args.get("what") or "")[:300])
             return res
-        if name not in PHASES:  # it called a real tool by name: the phase that has it
-            # E-126: a read to start a change ("fix it" -> read_file) is the change phase, which reads too
-            wants_change = asks_change(user) or bool(go_note) or (is_go_ahead(user) and asks_change(before[-300:]))
-            name = ("make_change" if name in ("edit_file", "write_file", "append_file", "make_dir", "run_command",
-                                              "run_plan") or (wants_change and name not in ("web_search",
-                                                                                            "fetch_url"))
-                    else "look_up" if name in ("web_search", "fetch_url") else "look_at_code")
         phase = PHASES[name]
         self.last_phase = name
         self.allowed_tools = phase["tools"]
@@ -1467,7 +1460,12 @@ class ChatSession:
         hops = 0
         while acted.switch_to and hops < MAX_PHASE_SWITCHES:  # E-114: looked first, now changes (or plans)
             hops += 1
-            name, acted.switch_to = acted.switch_to, ""
+            name, acted.switch_to = self._edit_route(acted.switch_to, user), ""
+            if name == "propose_plan" and self.hooks.planner:  # E-290: looked first, then a change: plan it too
+                acted.plan_goal, acted.text = user, ""
+                self._handed_off = str(user)
+                self.rec.write("phase", turn=self.turn_no, step=acted.steps, name=name, to_planner=True, switched=True)
+                return acted
             phase = PHASES[name]
             self.last_phase, self.allowed_tools = name, phase["tools"]
             self.rec.write("phase", turn=self.turn_no, step=acted.steps, name=name, args={}, switched=True)
@@ -1476,6 +1474,18 @@ class ChatSession:
             more = self._turn(messages, TurnResult(journal=acted.journal), budget)
             acted = _merged(acted, more)
         return self._continue_items(messages, acted, user)
+
+    def _edit_route(self, name: str, user) -> str:
+        """D-111 W5: Chat itself does not edit, except as the "direct" arm of the small-edit trial (logged with its
+        outcome; after 30 the better arm is kept, or Change when close). E-290: asked at every way into the change
+        phase, once per turn."""
+        if name != "make_change" or not self.hooks.planner:
+            return name
+        if not self._trial_arm:
+            from app.core import router as ROUTER
+            self._trial_arm = ROUTER.edit_arm(self.ws.root, self.turn_no, str(user))
+            self.rec.write("edit_trial", turn=self.turn_no, arm=self._trial_arm)
+        return "propose_plan" if self._trial_arm == "change" else name
 
     def _continue_items(self, messages: list, acted: TurnResult, user: str) -> TurnResult:
         """E-187: the change phase answered "Now moving to Problem 7..." after a change whose tests did not fail: it
