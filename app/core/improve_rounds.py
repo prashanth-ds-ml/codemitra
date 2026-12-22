@@ -3,7 +3,7 @@
 Every round, kept or dropped, is one row of `~/.codemitra/rounds.jsonl`: the problem picked, the change proposed
 (and by whom: model / user / claude), the score before and after, the repeats, the noise band, kept or dropped and why.
 A change is kept only if after - before is larger than the noise band: the larger of the two arms' spread over their
-repeats (3 or more), or 0.03 with fewer repeats (in G1 the same version scored 0.49 and 0.51).
+repeats (3 or more), at least 0.03, which is also the band with fewer repeats (in G1 the same version scored 0.49 and 0.51).
 `write_csv` writes `results/improvement.csv` (round, date, change, before, after, kept) for the README chart.
 """
 from __future__ import annotations
@@ -27,11 +27,12 @@ def path() -> Path:
 
 
 def noise_band(before_runs: list[float], after_runs: list[float]) -> float:
-    """The larger spread (max - min) of the two arms over their repeats; DEFAULT_NOISE with fewer than 3 repeats."""
+    """The larger spread (max - min) of the two arms over their repeats, never under DEFAULT_NOISE: three equal
+    repeats do not prove there is no noise (E-315). DEFAULT_NOISE with fewer than 3 repeats."""
     if min(len(before_runs), len(after_runs)) < MIN_REPEATS:
         return DEFAULT_NOISE
     spread = max(max(before_runs) - min(before_runs), max(after_runs) - min(after_runs))
-    return round(spread, 4)
+    return max(round(spread, 4), DEFAULT_NOISE)
 
 
 def mean(xs: list[float]) -> float:

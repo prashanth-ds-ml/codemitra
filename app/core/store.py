@@ -135,7 +135,10 @@ def append(record: Path, line: str) -> None:
 
 def merge(source: Path) -> int:
     """Append the lines of `source` its mirror does not have yet (by exact line). Returns lines added.
-    Safe to repeat; never removes or reorders what is stored."""
+    Safe to repeat; never removes or reorders what is stored. Nothing when the copy is off (E-314)."""
+    from app.core import runlog
+    if not runlog.copy_enabled():
+        return 0
     target = mirror_path(source)
     if target is None or not source.is_file():
         return 0
