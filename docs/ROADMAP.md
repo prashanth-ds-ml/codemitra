@@ -23,7 +23,7 @@ D-090), git tag `baseline-2026-11-30`. Every stage's number is measured against 
 
 v1.0 is done when the 12 items below are done. Nothing else blocks it. The nice-to-haves (PyPI, the rest of Polyglot,
 a new held-out set, G2, Gemma 12B, D2 step 5, badges, the person-only checks, a 2-minute video, package clean-up)
-come after, in 1.0.x. New ideas go to SCOPE "Ideas to test", not here. State as of branch `v1-prep` (not pushed).
+come after, in 1.0.x. New ideas go to SCOPE "Ideas to test", not here. (`v1-prep` is merged and pushed, 2026-12-18.)
 
 | # | Item | State | Owner |
 |---|---|---|---|
@@ -42,7 +42,7 @@ come after, in 1.0.x. New ideas go to SCOPE "Ideas to test", not here. State as 
 
 **Needs the user:**
 - **U1** The `CODEMITRA_LOOP_EXTRAS` default. **Decided (D-111):** one done check, Change's, measured in W9.
-- **U2** The version path: release 0.9.0 now and 1.0.0 later, or go straight to 1.0.0.
+- **U2** The version path. **Decided (D-112):** no public 0.9.0, straight to 1.0.0.
 - **U3** Leave the old git history (it has old personal paths) as it is. Rewriting history is not planned.
 - **U4** Maintenance only after v1.0. **Replaced (D-111):** the workflows W1-W9 are part of v1.0.
 - **U5** GitHub actions only you take: close stale issues #1-#8, remove the `self-improving` topic, turn on private
@@ -57,8 +57,8 @@ come after, in 1.0.x. New ideas go to SCOPE "Ideas to test", not here. State as 
 
 ## v1.0 workflows (D-111, 2026-12-18)
 
-v1.0 = the finish line above (B1-B12) + the workflows in [WORKFLOWS.md](WORKFLOWS.md). 0.9.0 is released first from
-today's code; 1.0.0 ships with W1-W9. Built in this order; each item is planned and shown before code, built with
+v1.0 = the finish line above (B1-B12) + the workflows in [WORKFLOWS.md](WORKFLOWS.md). 1.0.0 ships with W1-W9; there
+is no public 0.9.0 (D-112). Built in this order; each item is planned and shown before code, built with
 tests, and measured where it can change results.
 
 | # | Item | State |
@@ -72,6 +72,20 @@ tests, and measured where it can change results.
 | W7 | Commands: `/new`, `/add`, `/help` with the 12 most used, preview + risk levels | built 2026-12-18; `/last` (W2), `/doctor` checks npx / uvx, every changing command logged |
 | W8 | Improvement loop: summary every 20 runs or weekly, one change per round, before/after test, kept only above the noise, README progress chart | built 2026-12-18: `core/improve_summary.py`, `improve_rounds.py`; lessons review in `codemitra improve`; `improve summary` / `improve rounds`; `results/improvement.csv` |
 | W9 | Measurement: G1 on Kaggle, 0.9.0 vs 1.0.0 (E-282's task fixed first); the one done check off vs on | open: needs your OK for Kaggle time and for changing E-282's task text; unattended runs already ask nothing |
+
+## The last steps to v1.0 (D-112, 2026-12-22)
+
+| # | Step | State | Owner |
+|---|---|---|---|
+| R1 | Fix the v1.0 review's findings (E-286..E-296, E-300 onwards), each with a test that fails first | see STATUS | Claude |
+| R2 | Docs match the code | see STATUS | Claude |
+| R3 | Ship to the daily install, then 2-3 days of real use of all 5 workflows; root fixes only | open: needs your OK to push and ship | you, Claude |
+| R4 | W9 on the fixed code (the 1.0.0 copy is made again from it): not worse than 0.9.0 beyond the noise | open: needs a free Kaggle GPU, 8-10 h | Claude |
+| R5 | Demo (U9), a friend's install (U10), case study and article (U11), GitHub settings (U5) | open | you; drafts by Claude |
+| R6 | Release check (U12), tag, GitHub release, post | open | you approve |
+
+Left for 1.0.x: CodeMitra lessons are reviewed and shown but nothing proposes one yet; the README progress chart comes
+with the first kept change of the improvement loop.
 
 ## Final plan (D-104, agreed 2026-12-08)
 

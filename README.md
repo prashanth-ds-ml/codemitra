@@ -46,7 +46,8 @@ Then just type, for example:
 - *"push it to github"*, *"undo that"*: done at once, no model call
 - *"draft a mail to my team saying the release moves to Friday"*
 
-CodeMitra asks before every file change (**shift+tab** switches to auto-edit). **esc** stops it, **ctrl+c** twice
+CodeMitra shows a plan or asks before it changes files (**shift+tab** switches to auto-edit). In a git project, plans
+and fixes work on their own branch, and you choose to keep, squash or drop the result. **esc** stops it, **ctrl+c** twice
 quits. After an answer, press **+** or **-** to say how it went. Everything: [docs/guide/USING.md](docs/guide/USING.md).
 
 ## Feedback
@@ -100,7 +101,8 @@ python -m bench.report_g1 results/specbench/<run A>.jsonl results/specbench/<run
 - **With an 8 GB GPU (or none)** the setup picks the smaller 4B model. The numbers above are for the 9B; the 4B was
   not benchmarked.
 - **The margin is wide:** 23 tasks x 3 repeats cannot show small differences.
-- **Spreadsheet edit tasks are weak** (0 of 6 on three of them): in unattended builds it has no tool to run a script.
+- **Spreadsheet edit tasks were weak** in the results above (0 of 6 on three of them): unattended builds had no tool to
+  run a script. They have one now; whether it helps is not measured yet.
 
 Problems with setup, Ollama, memory or a missing model: [troubleshooting](docs/guide/SETUP.md#troubleshooting) and
 [Kaggle problems](docs/guide/KAGGLE.md#problems).
@@ -111,7 +113,7 @@ Problems with setup, Ollama, memory or a missing model: [troubleshooting](docs/g
 | [Setup in detail](docs/guide/SETUP.md) | what the setup does, doing it by hand, updating, removing, troubleshooting |
 | [Using CodeMitra](docs/guide/USING.md) | how it handles a request, commands, keys, modes, what stays on your machine |
 | [How it works](docs/FLOWS_AND_TOOLS.md) | every path a request takes, the fixed flows and loops, the tools, the MCP servers |
-| [What v1.0 adds](docs/WORKFLOWS.md) | the 5 workflows and 4 shared parts coming in 1.0 (design agreed, being built) |
+| [The workflows](docs/WORKFLOWS.md) | the 5 workflows (Chat, Change, Fix, Run, Commands) and the 4 parts they share |
 | [The free Kaggle GPU](docs/guide/KAGGLE.md) | account, token, hours, how it switches, privacy |
 | [Sharing sessions](docs/guide/SHARING.md) | what is shared and what never is, access, the exit question |
 

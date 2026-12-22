@@ -4,7 +4,7 @@ All notable changes, newest first. Versions follow the plan in [docs/ROADMAP.md]
 
 ## [Unreleased] (draft for the next release)
 
-Everything since v0.8.9, the last published release. Version 0.9.0 (below) was never published as a release, so it is part of this one too.
+Everything since v0.8.9, the last published release. Version 0.9.0 (below) was never published as a release, so it is part of this one too. The next release is 1.0.0 (D-112).
 
 ### Upgrading from 0.8.x
 - Run `codemitra update`. The dependencies changed (LangChain and LangGraph added, numpy gone, httpx declared), so then run `uv tool install --reinstall -e . --python 3.12` in your clone, or the setup script again.
@@ -14,6 +14,14 @@ Everything since v0.8.9, the last published release. Version 0.9.0 (below) was n
 - The model no longer calls MCP servers itself (`mcp_find` / `mcp_call` are gone). `/mcp` still lists and tests them.
 
 ### Added
+- **Five workflows around one chat (D-111, [WORKFLOWS](docs/WORKFLOWS.md)):** Chat (reads and answers), Change (a plan you approve, each task checked), Fix (a bug is reproduced as a test, then fixed), Run (`/try`) and Commands. Each one ends in the chat with a short note: what changed, what was checked, what was not; `/last` shows it in full.
+- **Changes and fixes on their own branch (D-111):** in a git project a plan commits each passed task on a `codemitra/...` branch, a fix does the same, and you choose to keep, squash or drop it (a plan can also be left on its branch). Your unsaved and staged edits stay yours.
+- **A stuck task stops with a report (D-111):** tries go on only while they help (5 at most); then `.codemitra/reports/` has the facts, the best try and your choices.
+- **Fix remembers (D-111):** past fixes of a similar error in the project are shown to the model as hints.
+- **`/new <name>` and `/add <library>` (D-111):** a new project (script, Streamlit app or package) with git, a `.venv` and a passing test; a library installed into the project and listed.
+- **`/try` asks how your app starts and remembers it, takes arguments, and offers to install a missing library (D-111).**
+- **`/help` shows the 12 most used commands**, `/help all` the rest.
+- **Unattended builds can run a project script (E-284)**, for example one that edits a spreadsheet.
 - **Project rules by path (D-109):** put a rule in `.codemitra/rules/<name>.md` with a first line `paths: app/**/*.py`; CodeMitra gives it to the model when it reads or edits a matching file. `/rules` lists them.
 - **A repair remembers what it tried (D-109):** after a failed fix, each attempt's cause, change and result go to `.codemitra/debug.md` and into the next attempt; after three, the next one must step back and look for another cause.
 - **`/review` looks three ways (D-109):** line by line, what the change removed, and Python pitfalls, one pass each; every finding names how it fails, and the review says which passes it made.
@@ -29,6 +37,8 @@ Everything since v0.8.9, the last published release. Version 0.9.0 (below) was n
 - **Failing test output in a few lines (D-096):** each failing test's id, the line it failed on, the error lines and the frames it went through.
 
 ### Changed
+- **The chat no longer edits on its own (D-111):** a change goes through a plan you approve. Small edits alternate between that and direct edits, logged on your machine, until 30 show which works better. `/do <task>` is a plan approved for you.
+- **Plan and read-only mode build nothing (E-293).**
 - **New tests must test the change (D-109):** when a chat turn changes code and adds a test that also passes on the old code, the model is told that test checks nothing new.
 - **"I'm blocked" needs a reason (D-109):** accepted when you must decide something, a cause outside the code stops it (network, permission, keys, quota), or the same failure repeats three turns; otherwise CodeMitra sends it back to keep going. Record rows now say whether they came from you, a tool or the model.
 - **Thinking out loud is not a build order (D-108):** "i am just thinking if you can …" or a question about CodeMitra is talked through, ending with an offer; only an instruction ("build …", "can you add …") or your yes to the offer starts the planner.
@@ -59,6 +69,7 @@ Everything since v0.8.9, the last published release. Version 0.9.0 (below) was n
 - **Harness fixes against loops and false done (D-094):** Qwen's coding sampling, a stream guard that stops repeating or over-long thinking, a stuck guard with a report, a 20-call budget per solve, `codemitra solve --flow` (opt-in fixed flow), and new numbers per Polyglot run.
 
 ### Fixed
+- **Found by the v1.0 review (E-286..E-296):** dropping work puts your own unsaved edits back; ctrl+c in a fix or plan returns you to your branch, with `/undo` working; `/do` approves one plan only; the first commit CodeMitra makes for you leaves out `.env` and `.venv`; squash never takes other staged files; tasks may change dotfiles.
 - **`kaggle start` waits for a new address (E-276):** a ready notebook's tunnel name can take minutes to reach your computer's DNS; start now waits up to 5 minutes for it instead of 30 seconds, so it no longer gives up on a notebook that is running and using GPU hours.
 - **Secrets stay secret (E-228..E-232, E-251, E-252):** doctor, `/status` and the config view never print the Kaggle token; `cat` refuses `.env` and key files; `python -m X` asks when X was written this turn; MCP servers imported from a project's own files stay untrusted; the scrubber knows Kaggle, Slack, Hugging Face, Google and more GitHub key formats; a token in OLLAMA_HOST never reaches child processes; the automatic Kaggle notebook no longer prints its token into the Kaggle log.
 - **Kaggle in the chat (E-236..E-238):** ctrl+c during `/kaggle start` keeps following the run in the background and switches when it is ready; hints say `/kaggle …`; an unknown subcommand shows usage; a hung API call never keeps the command open; step 5 of the checklist remembers the first run that got ready; a re-followed queued run counts the time it already waited.
