@@ -46,6 +46,7 @@ class PlanState(TypedDict, total=False):
     commits: dict
     branch: str
     t0: float
+    before: dict                  # the project's tests before the first task: {passed, summary}
     report: dict
 
 
@@ -82,16 +83,17 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
         if git:
             branch, why = L.start_branch(ws)
             emit(L.Event("note", {"text": f"working on branch {branch}" if branch else f"no git branch ({why})"}))
-        kept = []
+        kept, first = [], {}
         if full_test_command and any(t.test_command and t.test_command != full_test_command for t in tasks):
             # E-280: tasks check only their own tests; the project's suite, if it passes now, must still pass
             before = T.run_tests(ws, command=full_test_command)
             emit(L.Event("note", {"text": f"project tests before the plan: {before.summary}"
                                           + ("" if before.passed else " (failing already: not kept as a check)"),
                                   "ok": before.passed}))
+            first = {"passed": before.passed, "summary": before.summary}
             if before.passed:
                 kept.append(("the project", full_test_command))
-        return {"idx": 0, "results": {}, "kept": kept, "commits": {}, "branch": branch, "t0": time.time()}
+        return {"before": first, "idx": 0, "results": {}, "kept": kept, "commits": {}, "branch": branch, "t0": time.time()}
 
     def _tries(task, kind: str, start_j: int) -> tuple[L.RunResult, list[dict]]:
         """D-111 W4: retries follow progress (keep a better try, undo a worse one; stop after 2 without progress,
@@ -258,6 +260,7 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
         report = {"tasks": dict(state.get("results") or {}),
                   "passed_tasks": sum(1 for v in results.values() if v.status == "passed"),
                   "total_tasks": len(tasks), "final_tests_passed": last.passed, "final_tests": last.summary,
+                  "tests_before": state.get("before") or {},
                   "needs_help": helps, "branch": state.get("branch", ""), "commits": state.get("commits") or {},
                   "check_passes": [k for k, v in results.items() if v.status == "check_passes"],
                   "needs_env": {k: v.needs for k, v in results.items() if v.status == "needs_env"},

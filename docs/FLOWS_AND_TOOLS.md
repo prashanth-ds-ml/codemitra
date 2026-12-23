@@ -97,6 +97,9 @@ Guards on the loops (code, not prompts):
 - **Unverified claims** ("all tests pass" with no run behind it) are flagged (E-110).
 - **Project rules** (D-109 C1, `core/rules.py`): `.codemitra/rules/*.md`, a first line `paths: <globs>`; a read/write/
   edit/append of a matching file carries the rule's text in its result, once per turn (chat) or per run (solve).
+- **A yes to an offer** (E-332): the planner's task is the offer, with the discussion and the project folder
+- **The end of a build** (E-333, E-334): the tests of the spec's own project folder(s), then every criterion; "done" needs
+  the steps, those tests and the criteria. A spec with a known problem is repaired first (E-335)
 - **A stuck turn, chat** (E-324): 3 failing rounds without fewer failing tests, or 6 in all, end the turn by code
   (`loop_guard`, check `no_progress`). A hanging run names the test and the line (E-323)
 - **"Tests pass" without a run, chat** (E-327): the tests run once (45 s at most) before the answer is judged

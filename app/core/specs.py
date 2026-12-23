@@ -22,6 +22,9 @@ from pathlib import Path
 
 SPEC_DIR = "specs"
 YOU_CHECK = "you check"
+# E-333: "manual review of `README.md`" was run as a command and shown as failed; it is yours to check
+_BY_YOU = re.compile(r"(you|manual(ly)?|visual(ly)?|by (hand|eye|you)|a (person|human|developer)|human|review|inspect)\b"
+                     r"(?![./\\_-])", re.I)
 _ID = re.compile(r"^F-(\d{3})-", re.I)
 _AC = re.compile(r"^\s*-\s*\**(AC-\d+)\**\s*[:.]?\s*(.+?)\s*(?:·|\||—|--)\s*check:\s*(.+?)\s*$", re.I | re.M)
 _NEEDS_PKG = re.compile(r"^##\s*Needs\s*\n(.*?)(?=^##\s|\Z)", re.I | re.M | re.S)
@@ -48,7 +51,7 @@ class Criterion:
 
     @property
     def by_you(self) -> bool:
-        return self.check.strip().lower().startswith(YOU_CHECK)
+        return bool(_BY_YOU.match(self.check.strip()))
 
 
 @dataclass

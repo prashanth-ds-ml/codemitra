@@ -140,7 +140,7 @@ def test_a_yes_to_the_offer_after_an_idea_plans_it_with_the_talk(harness, monkey
     starts = [(r["path"], r.get("request_kind")) for r in rows if r["kind"] == "turn_start"]
     assert starts[0][0] == "phased" and starts[0][1] in ("general", "question")  # talked through first
     assert [r["path"] for r in rows if r["kind"] == "turn_start"][1] == "plan_first"   # the yes plans it
-    assert made and made[0].startswith("yes") and "obsidian vault" in made[0]        # with what was talked about
+    assert made and made[0].startswith("Plan and build this: ") and "obsidian vault" in made[0]        # with what was talked about
 
 
 def test_ok_after_an_answer_that_offered_nothing_does_not_plan(harness, monkeypatch):  # noqa: F811

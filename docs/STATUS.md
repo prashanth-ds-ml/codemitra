@@ -3,6 +3,8 @@
 Current state only; the history of this file is at the end of [PROGRESS_LOG.md](PROGRESS_LOG.md). The plan is
 [ROADMAP.md](ROADMAP.md), "Final plan (D-104)"; the release list is [RELEASE.md](RELEASE.md).
 
+**2026-12-23 (night): four problems of the second live session are fixed (E-332..E-335).** On the local branch `v1-ui`: not pushed, not in the daily install. A yes builds what was offered, in the right project; "done" needs the project's tests and every criterion; only the spec's own project is tested at the end; a spec with a known problem is fixed or asked about first. Full suite 2,382 passed; both offers of that session were planned again with the real qwen3.5 (right project, the app itself); no whole build with it yet. **Noted, not fixed:** the timeout report names the line that happened to run, not the loop; checks of a document only look for words; a plan document takes the whole spec flow; words split at the line end.
+
 **2026-12-23 (evening): the first long live session after D-114 was watched, and what it showed is fixed (E-323..E-331, and E-048).** Pushed to `main` and in the daily install the same day. Tests that hang say where; a stuck turn is ended by code; "continue" goes on with the same work; "tests pass" is checked; Kaggle starts in the background and says "ready" only for a working address; the box stays together. Full suite 2,354 passed; checked in a real Windows console with a fake model. **Not checked yet:** the new notebook on Kaggle itself, and all of it with the real model.
 
 **2026-12-23 (later): the box and the status line stay at the bottom while it works (D-114), and E-322 is fixed.** In the daily install; pushed to `main` the same day.

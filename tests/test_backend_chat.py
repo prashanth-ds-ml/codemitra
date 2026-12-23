@@ -395,6 +395,8 @@ def test_a_big_request_is_planned_then_built_after_go(harness, monkeypatch, caps
     _planning_llm(state, monkeypatch)
     runs = []
     _fake_runner(monkeypatch, runs)
+    from app.core import specs
+    monkeypatch.setattr(specs, "verify", lambda spec, w: [])  # the fake runner writes no tests (E-333: they count)
     asked = _menu(monkeypatch, "go")
     monkeypatch.setattr(C_chat.ChatSession, "turn", lambda *a, **k: pytest.fail("no plain turn for a big request"))
     Inputs.script = ["build a score system for the game with a high score file and a menu", "exit"]

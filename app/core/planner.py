@@ -95,22 +95,50 @@ def _invoke(llm, messages, timeout_s: float = PLAN_TIMEOUT_S) -> str:
 DISCUSSION_MAX_CHARS = 4000
 
 
-def with_discussion(request: str, messages: list, max_chars: int = DISCUSSION_MAX_CHARS, folder: str = "") -> str:
+_OFFERED = ": only this, which CodeMitra offered"
+_TALK = "\n\nBuild what we discussed just before"  # what follows it is the discussion, not the request
+_OFFER_START = re.compile(r"^.*?\b(?:(?:shall|should|can|may) i|(?:do you )?want me to|would you like me to|"
+                          r"ready (?:for me )?to|ok(?:ay)? (?:for me )?to|good to)\s+(?:now\s+)?", re.I)
+
+
+def offer_title(offer: str, talk: str = "") -> str:
+    """"Should I create the backend now?" -> "Create the backend": the task a yes agrees to."""
+    said = re.sub(r"[\s?.!]+$", "", _OFFER_START.sub("", " ".join((offer or "").split()), count=1))
+    said = re.sub(r"\s+(?:right )?now$", "", said, flags=re.I)
+    if talk and re.search(r"\b(this|that|it)$", said, re.I):  # "Plan and build this": say what
+        said += f": {' '.join(talk.split())[:80]}"
+    return said[:1].upper() + said[1:]
+
+
+def with_discussion(request: str, messages: list, max_chars: int = DISCUSSION_MAX_CHARS, folder: str = "",
+                    offer: str = "") -> str:
     """"ok lets build it" after talking an idea through: the task is the discussion, not those four words.
-    The last few user messages and CodeMitra's last answer, newest kept first when it is too long (live 2026-11-11)."""
+    The last few user messages and CodeMitra's last answer, newest kept first when it is too long (live 2026-11-11).
+    `offer`: `request` is a yes to this offer: the offer is the task (E-332, live 2026-12-23: the planner got only
+    "yes" and planned another project; with "ok" it planned the last finished work again)."""
     from langchain_core.messages import AIMessage, HumanMessage
 
     talk = [m for m in messages if isinstance(m, (HumanMessage, AIMessage)) and str(m.content or "").strip()
             and not getattr(m, "tool_calls", None)]
-    users = [str(m.content).strip() for m in talk if isinstance(m, HumanMessage)
+    users = [str(m.content).split(_TALK)[0].strip() for m in talk if isinstance(m, HumanMessage)
              and not str(m.content).lstrip().startswith(("[CodeMitra", "✗"))][-4:]  # CodeMitra's own notes are not yours
-    answer = next((str(m.content).strip() for m in reversed(talk) if isinstance(m, AIMessage)), "")
+    answers = [str(m.content).strip() for m in talk if isinstance(m, AIMessage)]
     parts = [f"- {u[:1200]}" for u in users]
-    text = "\n".join(parts) + (f"\n\nCodeMitra's last answer:\n{answer[:2000]}" if answer else "")
+    text = "\n".join(parts) + (f"\n\nCodeMitra's last answer:\n{answers[-1][:2000]}" if answers else "")
+    if offer and answers[-3:-1]:  # what "Phase 1" is was often said an answer or two before the offer
+        text = "CodeMitra's answers before that:\n" + "\n\n".join(a[:1200] for a in answers[-3:-1]) + \
+            "\n\nWhat the user said:\n" + text
+        max_chars += 2400
     if len(text) > max_chars:
         text = text[-max_chars:]
     where = f" The work is in the folder `{folder}/`: stay in it." if folder else ""  # E-325
-    return f"{request}\n\nBuild what we discussed just before.{where} What you said, in order:\n{text}" if text else request
+    if offer:
+        return (f"{offer_title(offer, users[-1] if users else '')}{_TALK}{_OFFERED} (\"{offer}\") and the user agreed to "
+                f"(\"{request}\"). What was asked for earlier and is built already is done: do not plan it again. "
+                "When a plan document in the project already describes this work, plan the work itself (the code that "
+                "does it), not the document or its folder again."
+                f"{where} The discussion, for the details:\n{text}")
+    return f"{request}{_TALK}.{where} What you said, in order:\n{text}" if text else request
 
 
 def _words(text: str) -> set[str]:
@@ -123,7 +151,8 @@ def context_pack(root: Path, task: str) -> str:
     from app.core import tools as T
     ws = T.Workspace(Path(root))
     parts = []
-    brief = resume.brief(Path(root), max_chars=1200)
+    # E-332: for a yes to an offer the last plan is finished work; shown here, the 9B planned it a second time
+    brief = "" if _OFFERED in task else resume.brief(Path(root), max_chars=1200)
     if brief:
         parts.append(brief)
     from app.core import specs
@@ -144,6 +173,8 @@ def context_pack(root: Path, task: str) -> str:
     for line in tree:
         rel = line.strip().rstrip("/")
         if not rel.endswith((".py", ".md", ".js", ".ts", ".toml", ".json")) or "(" in rel:
+            continue
+        if re.match(r"(?:.*/)?specs/F-\d+", rel):  # an earlier feature's spec: finished work, not this request
             continue
         score = len(want & _words(Path(rel).stem.replace("_", " ").replace("-", " ")))
         score += 0.5 if rel.endswith(".py") else 0
@@ -190,12 +221,52 @@ _PATH = re.compile(r"(?<![\w./\\-])([\w.-]+(?:[/\\][\w.-]+)*\.(?:py|md|txt|json|
 _PATH_LINE = re.compile(r"^\s*-\s*(?:Files|Done when)\s*:|·\s*check\s*:", re.I)
 
 
+_PARTS = frozenset({"docs", "doc", "src", "lib", "static", "templates", "assets", "scripts", "data", "examples", "public"})
+
+
+def _by_project(text: str) -> tuple[list[str], list[str]]:
+    """(project folders, paths outside any) of a spec in a folder of projects; `docs/` is a part, not a project."""
+    from app.core import tools as T
+    paths = spec_paths(text)
+    loose = {p for p in paths if "/" not in p or p.split("/")[0] in T.SHARED_DIRS | _PARTS}
+    return sorted({p.split("/")[0] for p in paths if p not in loose}), sorted(loose)
+
+
+def place_in_project(text: str, root: Path | None) -> str:
+    """E-335: a spec whose work is in one project folder but whose tests (or a new file) are at the top of a folder
+    of projects: code puts them inside that folder, everywhere the spec names them. A file that is there stays."""
+    from app.core import tools as T
+    if root is None or not T.is_multi_project(Path(root)):
+        return text
+    tops, loose = _by_project(text)
+    if len(tops) != 1:
+        return text  # which project is not clear: the planner is asked
+    for p in loose:
+        if "/" not in p and (Path(root) / p).exists():
+            continue
+        text = re.sub(r"(?<![\w./\\-])" + re.escape(p) + r"(?![\w/])", f"{tops[0]}/{p}", text)
+    return text
+
+
+def full_tests(text: str, root: Path, focus: str = "", default: str = "python -m pytest -q") -> str:
+    """E-334: the test command for the end of a build: in a folder of projects the spec's own project folder(s) and
+    test files, never every project's (one of them opened a game window at each build)."""
+    from app.core import tools as T
+    if not T.is_multi_project(Path(root)):
+        return default
+    tops, loose = _by_project(text)
+    tests = [p for p in loose if re.search(r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$", p)]
+    what = tops + tests or ([focus] if focus else [])
+    return " ".join([default, *what])
+
+
 def spec_paths(text: str) -> list[str]:
     """The file paths a spec's tasks and checks name: in backticks on Files, Done when and check lines (a
     criterion's own words, "README.md links ...", are not paths)."""
     out = []
     for line in (text or "").splitlines():
         if _PATH_LINE.search(line):
+            line = re.split(r"·\s*check\s*:", line, maxsplit=1, flags=re.I)[-1]  # a criterion's words are not paths
             for code in re.findall(r"`([^`]+)`", line):
                 out += [p.replace("\\", "/") for p in _PATH.findall(code)]
     return out
@@ -219,7 +290,7 @@ def folder_problem(text: str, root: Path | None) -> str:
     if loose:
         return (f"this folder holds several projects, but {', '.join(loose[:3])} "
                 f"{'is' if len(loose) == 1 else 'are'} not inside a project folder: put every file, tests too, "
-                "under one project folder (e.g. `calculator/tests/test_ac1_x.py`)")
+                f"under one project folder (e.g. `{(_by_project(text)[0] or ['<folder>'])[0]}/tests/test_ac1_x.py`)")
     tops = sorted({p.split("/")[0] for p in paths})
     if len(tops) > 1:
         return f"the files are in {len(tops)} project folders ({', '.join(tops)}): keep this feature in one"
@@ -230,31 +301,43 @@ def make_spec(llm, task: str, pack: str, *, feedback: str = "", previous: str = 
               root: Path | None = None) -> tuple[str, str]:
     """Stage 2.2: (spec text, problem). A feature spec (criteria with checks, needs, tasks in the runnable plan
     format); one repair round when specs.check (or, in a folder of projects, folder_problem) finds problems."""
-    from langchain_core.messages import HumanMessage, SystemMessage
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
     from app.core import specs
 
     def problems(t: str) -> str:
-        _, p = specs.check(t)
-        where = folder_problem(t, root)
-        return "; ".join(x.rstrip(".") for x in (p, where) if x) + "." if (p or where) else ""
+        spec, p = specs.check(t)
+        found = [x.rstrip(".") for x in (p, folder_problem(t, root), old_checks(spec, root)) if x]
+        return "; ".join(found) + "." if found else ""
 
     ask = f"Request:\n{task}\n\nProject:\n{pack}"
     if previous:
         ask += f"\n\nYour previous spec:\n{previous}\n\nChange it like this: {feedback}"
     msgs = [SystemMessage(content=SPEC_PROMPT), HumanMessage(content=ask)]
-    text = extract_spec(_invoke(llm, msgs))
+    text = place_in_project(extract_spec(_invoke(llm, msgs)), root)
     problem = problems(text)
     if problem:
-        msgs += [HumanMessage(content=f"The spec cannot run: {problem} Write the whole spec again, fixed.")]
-        text = extract_spec(_invoke(llm, msgs))
+        msgs += [AIMessage(content=text),
+                 HumanMessage(content=f"The spec cannot run: {problem} Write the whole spec again, fixed.")]
+        text = place_in_project(extract_spec(_invoke(llm, msgs)), root)
         problem = problems(text)
     return text, problem
+
+
+def old_checks(spec, root: Path | None) -> str:
+    """E-335 (live 2026-12-23): AC-2 of a new project was "passed" by another feature's test_ac2_requirements.py."""
+    if root is None:
+        return ""
+    old = sorted({p for c in spec.criteria if not c.by_you for p in _PATH.findall(c.check)
+                  if re.match(r"test_ac\d+_", Path(p).name) and (Path(root) / p).is_file()})
+    return (f"{', '.join(old[:3])} {'is' if len(old) == 1 else 'are'} there already, from an earlier feature: give this "
+            "feature's checks new file names") if old else ""
 
 
 def extract_spec(text: str) -> str:
     """The spec from the reply: from its '# Feature' line (thinking or chatter before it dropped)."""
     text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
     text = re.sub(r"^```(?:markdown|md)?\s*\n|\n```\s*$", "", text)
+    text = re.sub(r"(?m)(?<=[.!?)`])[ \t]+<one or two sentences>[ \t]*$", "", text)  # copied after a finished line
     at = re.search(r"^#\s*Feature", text, re.M)
     return (text[at.start():] if at else text).strip() + "\n"
 
@@ -293,10 +376,28 @@ def replan_failed(llm, plan_text: str, failures: dict) -> str:
     return "" if problem or not n else text
 
 
-def resume_note(task: str, plan_path: Path | None, results: dict, final_tests: str, stopped_at: str = "") -> str:
+def end_problems(final: str, final_passed: bool, before: dict | None, not_met: list[str]) -> tuple[list[str], bool]:
+    """E-333: (what keeps a build whose steps all passed from being done, whether it is only that the project's tests
+    failed before it too). Live 2026-12-23: four builds said "done" next to "2 errors". No tests at all is no failure."""
+    out = []
+    failed = not final_passed and not _NO_TESTS.search(final or "")
+    was = str((before or {}).get("summary") or "")
+    old = failed and bool(before) and not before.get("passed") and bool(re.search(r"\d+ (failed|error)|timed out", was))
+    if failed:
+        out.append(f"the project's tests fail: {final}" + (f" (before this build too: {was})" if old else ""))
+    if not_met:
+        out.append(f"not met: {', '.join(not_met)}")
+    return out, old and not not_met
+
+
+_NO_TESTS = re.compile(r"no tests ran(?! .*error)|collected 0 items(?! .*error)")
+
+
+def resume_note(task: str, plan_path: Path | None, results: dict, final_tests: str, stopped_at: str = "",
+                problems: list[str] | None = None) -> str:
     """`.codemitra/resume.md`: what the plan did, so "where did we stop" is instant next time. `stopped_at`: the step
     you stopped it at; "all tasks passed" is said only when every task ran and passed (E-318)."""
-    lines = [f"# Plan: {task[:120]}", f"{time.strftime('%Y-%m-%d %H:%M')}"
+    lines = [f"# Plan: {task.splitlines()[0][:120] if task.strip() else ''}", f"{time.strftime('%Y-%m-%d %H:%M')}"
              + (f" · plan file: {plan_path.name}" if plan_path else "")]
     next_step = ""
     for tid, r in results.items():
@@ -310,6 +411,8 @@ def resume_note(task: str, plan_path: Path | None, results: dict, final_tests: s
         lines.append(f"Next: you stopped it at {stopped_at}; look at the changes, then ask again for what is left.")
     elif next_step or not results:
         lines.append(f"Next: {next_step or 'nothing was built; ask again when you want it.'}")
+    elif problems:
+        lines.append(f"Next: the steps are built, but {'; '.join(problems)}.")
     else:
         lines.append("Next: all tasks passed; review the changes (`git diff`).")
     return "\n".join(lines) + "\n"

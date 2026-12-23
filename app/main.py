@@ -1734,6 +1734,15 @@ def _chat():
 
     _do_flag = {"on": False}  # D-111: set by /do for the next plan
 
+    def _plan_task(said: str, talked: bool) -> str:
+        """What the planner is asked: your message, with the discussion when it leans on it; for a yes the work
+        CodeMitra offered (E-332: "yes" alone reached the planner, which picked a project itself)."""
+        from app.core.chat import _last_answer, is_go_ahead, offered_phase
+        offered = offered_phase(_last_answer(messages, len(messages))) if is_go_ahead(said) else None
+        if offered or talked or refers_back(said) or (is_go_ahead(said) and len(said.split()) <= 3):
+            return planner_mod.with_discussion(said, messages, folder=chat.focus, offer=offered[1] if offered else "")
+        return said
+
     def _plan_first(task: str) -> dict:
         """P4 + Stage 2.2: a feature spec (criteria with checks, needs, tasks) from a small context pack; you approve
         it: Go / Change / Save / Cancel (auto mode: Go). Missing libraries are offered for install first. Returns
@@ -1745,7 +1754,7 @@ def _chat():
                            "steps · `/do <task>` skips it", style="m.tool"))
         pack = planner_mod.context_pack(pathlib.Path(cfg["workspace"]), task)
         text, feedback, choice = "", "", None
-        rounds = 0
+        rounds = fixes = 0
         for _round in range(6):
             rounds = _round + 1
             try:
@@ -1770,12 +1779,18 @@ def _chat():
                                unattended=False, auto=True, source="harness")
                 break
             do_now = False  # you are asked now, so the next round asks too
+            _build = [] if looks_only else [("go", "Build it anyway" if problem else "Go: approve and build it step by step")]
+            _fix = [("fix", "Let CodeMitra fix that first")] if problem and fixes < 2 else []  # E-335
             choice = ui.menu.choose(console, "Approve this spec?" + (f" ({session_mode} mode builds nothing: shift+tab "
                                                                      "to another mode to build)" if looks_only else ""),
-                                    ([] if looks_only else [("go", "Go: approve and build it step by step")])
-                                    + [("change", "Change it (say how)"),
-                                       ("save", "Approve and save it for /run (unattended)"), ("cancel", "Cancel")],
-                                    default="change" if problem else "save" if looks_only else "go")
+                                    (_fix + [("change", "Change it (say how)")] + _build if problem else
+                                     _build + [("change", "Change it (say how)")])
+                                    + [("save", "Approve and save it for /run (unattended)"), ("cancel", "Cancel")],
+                                    default=_fix[0][0] if _fix else "change" if problem else "save" if looks_only else "go")
+            if choice == "fix":
+                fixes += 1
+                feedback = f"fix this and keep the rest: {problem}"
+                continue
             if choice != "change":
                 break
             try:
@@ -1829,7 +1844,7 @@ def _chat():
             console.print(Text("  " + _end, style="m.info"))
         elif _branch:
             # D-111 W4: back in Chat, you choose what happens to the task commits
-            _default = "k" if done["ok"] else "l"  # unfinished work is not merged unless you say so
+            _default = "k" if done["ok"] or done["only_old"] else "l"  # unfinished work is not merged unless you say so
             _pick, _asked = _default, _has_tty() and session_mode != "auto"
             _both = _wb.mixed(_branch, done.get("files") or [])
             if _asked:
@@ -1849,13 +1864,16 @@ def _chat():
                 if session_changes:
                     session_changes.pop()
         _note = _hn.save(_root, _hn.Note(
-            "change", "done" if done["ok"] else "not_checked" if done["nothing"] else ("stopped" if done.get("paused") or done.get("stopped_at") else "failed"), task.splitlines()[0][:120],
+            "change", "done" if done["ok"] else "not_checked" if done["nothing"] or done["only_old"] else ("stopped" if done.get("paused") or done.get("stopped_at") else "failed"), task.splitlines()[0][:120],
             changed=([] if done["nothing"] else [f"{done['passed']} of {done['total']} tasks"]) + ([_end] if _end else []),
-            checked=["every task's check", f"the whole suite: {done['final']}"] if done["ok"] else [],
-            not_checked=[] if done["ok"] else [f"what you meant: this plan's checks pass already; the whole suite: "
+            checked=["every task's check"] + ([] if done["no_tests"] else [f"the project's tests: {done['final']}"])
+            if done["ok"] else ["every task's check"] if done["problems"] else [],
+            not_checked=([f"{', '.join(done['open'])}: yours to check"] if done["open"] else [])
+            + (["the project has no tests"] if done["no_tests"] else []) if done["ok"] else done["problems"] if done["problems"] else [f"what you meant: this plan's checks pass already; the whole suite: "
                                                f"{done['final']}"] if done["nothing"] else [f"you stopped it at {done['stopped_at']}: the whole suite was not run"]
             if done.get("stopped_at") else ["the tasks that failed: see .codemitra/reports/"],
             next="say what is still wrong: an error, a wrong result or a failing test" if done["nothing"] else
+                 "say \"fix the failing tests\", or what does not hold yet" if done["problems"] else
                  "/run the saved spec to resume" if done.get("paused") else
                  "look at the changes, then ask again for what is left" if done.get("stopped_at") else ("nothing" if done["ok"] else
                  "read the report: fix plan, fix the test, a hint, or drop")), chat.rec)
@@ -1901,8 +1919,9 @@ def _chat():
         titles = {t.id: t.title for t in tasks}
         # E-208: in a folder of projects the spec lives in one project folder: the chat works on it from now on,
         # and the full tests after the steps are that project's, never every project's together
-        folder = planner_mod.spec_folder(text) if chat._projects() else ""
-        full_tests = f"python -m pytest -q {folder}" if folder else "python -m pytest -q"
+        _tops = planner_mod._by_project(text)[0] if chat._projects() else []
+        folder = _tops[0] if len(_tops) == 1 else ""
+        full_tests = planner_mod.full_tests(text, chat.ws.root, chat.focus)  # E-334
         if folder and folder != chat.focus:
             chat.focus = folder
             chat.rec.write("focus", turn=chat.turn_no, folder=folder, by="spec")
@@ -1917,7 +1936,9 @@ def _chat():
             chat.work.update(spec=pathlib.Path(path).name, feature=spec.feature)
         chat.ws.journal = []
         results: dict = {}
-        final = "not run"
+        final, suite_ok, tests_before = "not run", False, {}
+        checked: list = []  # every criterion after the build, and your answers
+        answers: dict = {}
         paused = ""
         stopped_at = ""  # E-318: the step you stopped the build at
         nothing = False  # E-326: every check of the plan passed before any work
@@ -1960,7 +1981,8 @@ def _chat():
 
         try:
             out = _plan(text, record_ctx=_plan_ctx, fail_first=spec is not None)
-            results, final = dict(out["tasks"]), out["final_tests"]
+            results, final, suite_ok = dict(out["tasks"]), out["final_tests"], bool(out.get("final_tests_passed"))
+            tests_before = out.get("tests_before") or {}
             env = dict(out.get("needs_env") or {}) if not paused else {}
             if env:  # Stage 2.4 (E-152): a task stopped on a missing library: install it (your OK), run those again
                 still = _offer_installs(names=sorted(set(env.values())), why="A step needs")
@@ -1978,7 +2000,7 @@ def _chat():
                     # their checks already failed before their work: no fail-first on the rerun
                     out3 = _plan(sub, record_ctx={**_plan_ctx, "after_install": True})
                     results.update(out3["tasks"])
-                    final = out3["final_tests"]
+                    final, suite_ok = out3["final_tests"], bool(out3.get("final_tests_passed"))
                     env = dict(out3.get("needs_env") or {})
             failed = {tid: f"{r.get('tests', '')} · {str(r.get('summary', ''))[:300]}"
                       for tid, r in results.items() if r.get("status") not in ("passed", "needs_env")}
@@ -2011,7 +2033,7 @@ def _chat():
                     console.print(Markdown(retry[retry.find("### "):]))
                     out2 = _plan(retry, record_ctx={**_plan_ctx, "replan": True}, fail_first=spec is not None)
                     results.update(out2["tasks"])
-                    final = out2["final_tests"]
+                    final, suite_ok = out2["final_tests"], bool(out2.get("final_tests_passed"))
                 else:
                     console.print(Text("  the planner could not split them further: your call", style="m.info"))
         except KeyboardInterrupt:
@@ -2028,14 +2050,12 @@ def _chat():
             chat.work.update(spec="", feature="", task_id="")
         for tid, r in results.items():
             r["title"] = titles.get(tid, "")
-        note = planner_mod.resume_note(task, path, results, final, stopped_at)
-        if paused:  # E-214: say why nothing (more) was built, not "tests failed"
-            note += f"\nPaused before the next step: {paused}. Nothing is half-done.\n"
+        built_all = bool(results) and not stopped_at and all(r.get("status") == "passed" for r in results.values())
+        note = ""
         if spec is not None:
             # Stage 2.3: every criterion's own check once more after the build (a later task may have broken an
             # earlier one), and the "you check" ones asked: your answer is recorded, never assumed
             checked = specs_mod.verify(spec, chat.ws) if results and not stopped_at else []
-            answers = {}
             for r in checked:
                 if r["status"] != "you":
                     continue
@@ -2057,14 +2077,21 @@ def _chat():
                 from app.core import spec_status as ss_mod  # Stage 2.7: the history `codemitra status` reads
                 ss_mod.record_criteria(pathlib.Path(cfg["workspace"]), pathlib.Path(path).name, spec.feature,
                                        checked, answers, source="chat build")
-            mine_open = [r for r in checked if r["status"] == "you" and r["id"] not in answers]
+        mine_open = [r for r in checked if r["status"] == "you" and r["id"] not in answers]
+        not_met = [r["id"] for r in checked if r["status"] == "failed" or answers.get(r["id"]) == "no"]
+        problems, only_old = planner_mod.end_problems(final, suite_ok, tests_before, not_met) if built_all else ([], False)
+        if spec is not None:
             if mine_open:  # never counted as verified
                 note += "You check (not verified by CodeMitra):\n" + "\n".join(
                     f"- {r['id']}: {r['text']}" for r in mine_open) + "\n"
             ok_all = bool(checked) and all(r["status"] in ("passed", "you") for r in checked) and \
                 "no" not in answers.values()
+            ok_all = ok_all and (not problems or only_old)
             specs_mod.set_status(path, (f"built: {line}" if ok_all else f"in progress: {line}") if checked
                                  else f"in progress: stopped at {stopped_at}" if stopped_at else "in progress: not built")
+        note = planner_mod.resume_note(task, path, results, final, stopped_at, problems) + (
+            # E-214: say why nothing (more) was built, not "tests failed"
+            f"\nPaused before the next step: {paused}. Nothing is half-done.\n" if paused else "") + note
         from app.core import evidence as ev_mod
         from app.core import turnfacts as tf_mod
         built = ev_mod.changed_line(tf_mod.change_rows(list(chat.ws.journal or []), chat.ws.root))
@@ -2081,15 +2108,20 @@ def _chat():
             session_changes.append(journal)
         from langchain_core.messages import AIMessage as _AIMessage
         messages.append(HumanMessage(content=task))
+        in_folders = {T_top for e in journal if (T_top := chat.project_of(e["path"]))}
+        if len(in_folders) == 1 and not folder:  # E-332: the next message is about what was just built
+            chat.focus = in_folders.pop()
+            chat.rec.write("focus", turn=chat.turn_no, folder=chat.focus, by="build")
         messages.append(_AIMessage(content="I planned this and built it step by step:\n" + note))
-        ok = bool(results) and not stopped_at and all(r.get("status") == "passed" for r in results.values())
+        ok = built_all and not problems  # E-333: never "done" next to failing tests or a criterion that does not hold
         chat.turn_log.append({"no": len(chat.turn_log) + 1, "user": task[:300],
                               "outcome": "paused" if paused else "stopped_by_user" if stopped_at else "tests_passed" if ok
                               else "tests_failed",
                               "files": [e["path"] for e in journal]})
         return {"ok": ok, "passed": sum(1 for r in results.values() if r.get("status") == "passed"),
                 "total": len(tasks) if stopped_at else len(results), "paused": paused, "final": final,
-                "stopped_at": stopped_at, "nothing": nothing,
+                "stopped_at": stopped_at, "nothing": nothing, "problems": problems, "only_old": only_old,
+                "open": [r["id"] for r in mine_open], "no_tests": built_all and not suite_ok and not problems,
                 "files": sorted({T_rel for e in journal if (T_rel := _change_mod.rel(chat.ws, e))})}
 
     def _after_workflow(workflow: str, status: str) -> str:
@@ -3127,8 +3159,7 @@ def _chat():
 
             if request_kind == "big" and (force_kind or not one_codemitra or idea_yes):  # D-065 P4/P5: plan first
                 _t_plan = time.monotonic()
-                _plan_info = _plan_first(planner_mod.with_discussion(user_input, messages, folder=chat.focus) if talked_first or refers_back(user_input)
-                                         else user_input) or {}
+                _plan_info = _plan_first(_plan_task(user_input, talked_first)) or {}
                 chat.note_request(user_input, "big", "plan_first", _plan_info.pop("outcome", "plan_cancelled"),
                                   seconds=time.monotonic() - _t_plan, **_plan_info)
                 continue
@@ -3167,8 +3198,7 @@ def _chat():
                     if turn.plan_goal:  # Stage 2.1 (SPEC_DRIVEN S0): plan it for real, Go runs the step runner
                         del messages[_before_turn:]  # _run_planned adds the request and what was built
                         _t_plan = time.monotonic()
-                        _plan_info = _plan_first(planner_mod.with_discussion(user_input, messages, folder=chat.focus) if talked_first or refers_back(user_input)
-                                                 else user_input) or {}
+                        _plan_info = _plan_first(_plan_task(user_input, talked_first)) or {}
                         _outcome = _plan_info.pop("outcome", "plan_cancelled")
                         if getattr(chat, "_trial_arm", "") == "change":  # D-111 W5: the change arm's outcome
                             router_mod.log_outcome(pathlib.Path(cfg["workspace"]), "tests_passed" if _outcome

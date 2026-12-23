@@ -601,6 +601,7 @@ _BACK = re.compile(r"\b(continue|carry on|keep going|go on|resume|pick up where|
                    r"where (we|you|i) (left|stopped)|finish (it|that|this|them)|try again)\b", re.IGNORECASE)
 
 
+_NEW_PROJECT = re.compile(r"\b(?:a|an|another|one more)\s+(?:brand\s+|completely\s+)?new\s+(?:project|repo)\b", re.I)
 CLAIM_CHECK_S = 45  # E-327: the limit of the check of a "tests pass" claim
 
 
@@ -1054,6 +1055,9 @@ class ChatSession:
         if named and named != self.focus:  # "we are talking about neon chomp": the focus follows the user
             self.focus = named
             self.rec.write("focus", turn=self.turn_no, folder=named, by="user")
+        elif self.focus and not named and _NEW_PROJECT.search(str(user)):  # E-332: the last project is not this one
+            self.focus = ""
+            self.rec.write("focus", turn=self.turn_no, folder="", by="user")
         said = " ".join(str(user).split())
         self._last_user = said if len(said) <= 50 else said[:49] + "…"
 
@@ -1086,6 +1090,9 @@ class ChatSession:
             self.rec.write("focus", turn=self.turn_no, folder=folder, by=name)
         elif folder and name in CHANGE_TOOLS:
             self.focus = folder
+
+    def project_of(self, path: str) -> str:
+        return T.project_dir(self.ws.root, str(path))
 
     def focus_note(self) -> str:
         """One line that keeps the model on the project being worked on, when the folder holds several."""

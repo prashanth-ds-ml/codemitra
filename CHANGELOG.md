@@ -17,6 +17,10 @@ Everything since v0.8.9, the last published release. Version 0.9.0 (below) was n
 - **`exit` closes at once.** The conversation notes and the dashboard are finished by a small background process; no rating question any more.
 - The closing line says "Done" only for a change that was not stopped and whose tests did not fail, and says so when tests did not run or do not cover the change.
 - Fixed: in a folder with many thousands of files, every message waited while CodeMitra read all of them; code search there now stops after 15 s and says so.
+- **"Yes" builds what CodeMitra just offered,** in the project you were talking about.
+- **"Done" is said only when the project's tests pass and every criterion holds.** Tests that failed before the build too are named as such.
+- **After a build only that project's tests run,** never those of the other projects in the folder.
+- A spec with a known problem offers "Let CodeMitra fix that first" before building.
 - **`/kaggle start` runs in the background:** you keep working, and the status line shows the step and how many minutes it takes. "Ready" now means the address answers. `/kaggle stop` also ends the waiting.
 - **A stuck fix stops by itself:** after 3 tries that leave as many failing tests (6 tries at most), it says what fails and asks you.
 - **A hanging test is named,** with the line it hangs on, instead of only "timed out".

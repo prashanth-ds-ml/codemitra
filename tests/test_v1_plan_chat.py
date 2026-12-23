@@ -52,6 +52,9 @@ def chat(harness, monkeypatch):  # noqa: F811
     monkeypatch.setattr(planner, "make_spec",
                         lambda *a, **k: (SPEC, st["problems"].pop(0) if st["problems"] else ""))
     monkeypatch.setattr(L, "run_plan", build)
+    from app.core import specs
+    monkeypatch.setattr(specs, "verify", lambda spec, w: [  # this fake build writes no tests (E-333: they count)
+        {"id": c.id, "text": c.text, "check": c.check, "status": "passed", "summary": ""} for c in spec.criteria])
     monkeypatch.setattr(main.sys.stdin, "isatty", lambda: True, raising=False)
 
     def talk(*lines):
@@ -85,7 +88,7 @@ def test_e292_a_plan_works_on_its_own_branch_and_keep_merges_it(chat):
     assert WB.current(st["ws"]) == "main" and "codemitra/" not in g(st["ws"], "branch")
     assert "codemitra: T1" in g(st["ws"], "log", "--format=%s")
     from app.core import handoff_note
-    assert "the whole suite: 2 passed" in handoff_note.last(st["ws"]).checked   # E-296: the run's own result
+    assert "the project's tests: 2 passed" in handoff_note.last(st["ws"]).checked   # E-296: the run's own result
 
 
 def test_e286_dropping_a_plan_puts_your_unsaved_edits_back(chat):

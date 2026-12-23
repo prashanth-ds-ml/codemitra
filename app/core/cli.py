@@ -131,6 +131,9 @@ def cmd_solve(task: str = "", *, test: str = "python -m pytest -q", plan: str = 
         fid = ss_mod.feature_of(plan)
         spec = specs_mod.parse(plan_text, fid)  # Stage 2.3: a spec (it has criteria) runs fail-first, unattended too
         ctx = {"plan": Path(plan).name, **({"spec": Path(plan).name, "feature": fid} if fid else {})}
+        if test == "python -m pytest -q":  # E-334: the default: this plan's project only
+            from app.core.planner import full_tests
+            test = full_tests(plan_text, ws.root)
         out = run_plan(plan_text, ws, llm, full_test_command=test, max_steps=max_steps, on_event=printer,
                        record_dir=runs, num_ctx=num_ctx, fail_first=bool(spec.criteria), record_ctx=ctx,
                        resume=resume, fallback_llm=fallback, fallback_ctx=fallback_ctx)
@@ -145,7 +148,7 @@ def cmd_solve(task: str = "", *, test: str = "python -m pytest -q", plan: str = 
                 console.print(Text(f"  criteria: {out['criteria_line']}", style="m.tool"))
         runs.mkdir(parents=True, exist_ok=True)
         (runs / "result.json").write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
-        ok = out["final_tests_passed"]
+        ok = out["final_tests_passed"] and all(r["status"] in ("passed", "you") for r in out.get("criteria") or [])
         if as_json:
             print(json.dumps(out, indent=2))
         else:

@@ -6,6 +6,7 @@ local-codex review and this project's planning. Add a lesson whenever an error c
 
 | ID | Area | Rule | Learned from |
 |---|---|---|---|
+| L-088 | Context | A short answer ("yes", "ok", "continue") is never passed on alone: whoever gets it next gets what it answers, and the folder it is about | E-325, E-332 |
 | L-087 | Honesty | "Ready", "done" and "passed" are said only after the thing itself was tried and answered; a failed self-test that prints a warning and goes on is a lie to the next step | E-327, E-330 |
 | L-086 | Loops | A limit the model is only told about is not a limit: code ends the loop, and the note says why. What the model gets after a failure must say where it failed, or it guesses | E-323, E-324 |
 | L-085 | Performance | Work that runs on every turn is tried in a very big folder too (100,000 files), and has a limit on files, bytes and time; every test project had under 50 files, so a step that reads everything looked instant | E-320, E-321 |
