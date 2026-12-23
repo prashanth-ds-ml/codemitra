@@ -43,7 +43,7 @@ or Kaggle) and a memory check (**✓** fine; **⚠ / ✗** not enough free memor
 | **enter** / **shift+enter** | send / new line |
 | **shift+tab** | ask before each change (default) → auto-edit → plan only (reads, changes nothing) |
 | **esc** | stop the work; a message you lined up is sent next |
-| typing while it works | shown under the live line; **enter** lines it up as your next message, **↑** takes it back |
+| typing while it works | goes into the box at the bottom, as always; **enter** lines it up as your next message, **↑** takes it back |
 | **tab** | on the empty line: take the grey suggestion (enter sends it) |
 | **esc** twice | clear the line; on the empty line: go back to an earlier message (`/rewind`) |
 | **?** then enter | every key |

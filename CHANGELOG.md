@@ -21,6 +21,7 @@ Everything since v0.8.9, the last published release. Version 0.9.0 (below) was n
 
 ### Added
 - **Type while CodeMitra works (D-113):** what you type is shown; Enter lines it up as your next message, ↑ takes it back, esc stops the work. A pasted error message stays one message. (Windows; elsewhere ctrl+c stops, as before.)
+- **The box at the bottom stays (D-114):** your input line and the status line (model, mode, context, folder, this machine) keep their place while CodeMitra works, not only while it waits.
 - **See what it does (D-113):** one live line ("Editing settings.py · 41s") and, for a plan, its steps ticking off. Files read one after another take one line.
 - **A start that knows you (D-113):** what you did last, how it ended and what is next; a suggested next message in grey (Tab takes it); one tip.
 - **`/rewind`, or esc twice on the empty line (D-113):** back to an earlier message: its files, the conversation, or both. It says so first when your own later edits would be lost.

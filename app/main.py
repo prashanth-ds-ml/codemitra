@@ -1105,14 +1105,6 @@ def _chat():
     from app.core.chat import ChatSession, Hooks, repair_history
     from app.core.cli import EventPrinter
 
-    _turn_clock = {"start": time.monotonic()}
-
-    def _working_footer(live_speed, writing):
-        """Under the live answer while CodeMitra works: this machine and the speed (the status line is hidden then)."""
-        from app.ui import sysmon as _sysmon
-        return _sysmon.working_footer(time.monotonic() - _turn_clock["start"], _sysmon.current(),
-                                      speed=live_speed or chat.last_speed, writing=writing)
-
     typed = ui.TypeAhead()       # D-113: what you type while CodeMitra works
     ui.keys.use(typed)           # every question puts the keys typed before it aside, into the same place
     reads = ui.Reads(console)    # files read one after another are shown as one line
@@ -1135,8 +1127,8 @@ def _chat():
                                    folded=ui_state.folded,
                                    label=f"Thinking · step {step}" + (f" · read {held} file{'s' * (held > 1)}" if held
                                                                       else ""),
-                                   thinking_line=False, footer=_working_footer,
-                                   queued=lambda: ui.work.queued_lines(typed), before_answer=reads.flush)
+                                   thinking_line=False, before_answer=reads.flush,
+                                   under=lambda speed: ui.box.lines(typed, console.width, speed))
 
     def _chat_show(name, args, out, ok):
         if name == "read_file" and ok:
@@ -1327,31 +1319,37 @@ def _chat():
 
     from app.ui import sysmon
 
-    def _machine_block() -> dict:
+    def _machine_block(speed: float | None = None) -> dict:
         """Right side of the status line: last answer's speed, CPU, RAM free, GPU (only what you can act on).
         RAM is orange below 2 GB, or below what the model still needs before its first load."""
         need = (getattr(_fit, "need_ram_gb", 0) or 0) if (_fit is not None and not chat.turn_no) else 0
         sample = sysmon.current()
-        args = dict(speed=chat.last_speed, slow=chat.speed_is_slow, ram_warn_gb=max(2.0, need))
+        args = dict(speed=speed or chat.last_speed, slow=chat.speed_is_slow, ram_warn_gb=max(2.0, need))
         return {"right": sysmon.segments(sample, **args), "right_compact": sysmon.segments(sample, compact=True, **args)}
 
-    input_box = ui.InputBox(
-        workspace=cfg["workspace"],
-        commands=list(_COMMAND_HELP),
-        state=ui_state,
-        message=ui.prompt_message,
-        top=_HELP_TOP,
-        toolbar=lambda: ui.framed_status(
+    def _status(speed: float | None = None, width: int | None = None) -> list[tuple[str, str]]:
+        """The status line: under your input, and under everything CodeMitra shows while it works (D-114)."""
+        return ui.status_line(
             model=model if chat.role == "chat" else f"{chat.role} · {model}",
             mode=ui.mode_label(ui_state.mode),
             total_tokens=ctx_used,          # E-025: what is in the context now, not the sum of all calls
             context_limit=num_ctx,
             cwd=shell_agent.get_cwd(),
             notice=ui_state.current_notice(),
+            width=width,
             **dict(zip(("backend", "backend_level"),
                        backend_mod.status_text(bsession.kind, model, num_ctx, health.s))),
-            **_machine_block(),
-        ),
+            **_machine_block(speed),
+        )
+
+    ui.box.use_status(_status)
+    input_box = ui.InputBox(
+        workspace=cfg["workspace"],
+        commands=list(_COMMAND_HELP),
+        state=ui_state,
+        message=ui.prompt_message,
+        top=_HELP_TOP,
+        toolbar=lambda: ui.framed_status(_status()),
         print_folded=_print_folded,
     )
     typed_ahead = ""
@@ -2247,6 +2245,7 @@ def _chat():
         ui.notify.ready(console)
         # D-113: a message you lined up while CodeMitra worked is sent now; when something went wrong meanwhile
         # (typed_ahead is set) nothing is sent by itself: everything waits in the input box
+        ui.keys.drain()  # E-322: keys typed just before the box opens reach it in one burst, which reads as a paste
         _lined_up = "" if typed_ahead else typed.next()
         if _lined_up:
             console.print(Text("\n› " + _lined_up, style="m.you"))
@@ -3100,7 +3099,6 @@ def _chat():
 
         console.print()
         turn_started = time.monotonic()
-        _turn_clock["start"] = turn_started  # the working footer counts from here
         ui.notify.working(console)
 
         try:
@@ -3383,7 +3381,7 @@ def _compact(
         + failure_summary
     )
 
-    with console.status("[m.dim]Compacting history...[/m.dim]", spinner_style="m.accent"):
+    with ui.work.Working(console, "Summarising the older turns"):
         summary_msg = llm.invoke([HM(content=summarise_prompt)])
     if rec is not None:  # the compaction call is traced too (item 0)
         rec.trace([HM(content=summarise_prompt)], summary_msg, model=str(getattr(llm, "model", "") or ""),

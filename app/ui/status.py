@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import time
 
+from prompt_toolkit.utils import get_cwidth
+
 
 _branch_cache: dict[str, tuple[float, str]] = {}
 
@@ -56,25 +58,28 @@ def status_line(
         style = {"warn": "class:status.warn", "err": "class:status.warn", "info": "class:status.accent"}.get(
             backend_level, "class:status")
         head = [("class:status", "  "), (style, backend), ("class:status", " · ")]
-    parts: list[tuple[str, str]] = head + [
+    must: list[tuple[str, str]] = head + [
         ("class:status.accent", mode),
         ("class:status", " · "),
         (ctx_style, f"ctx {pct}%"),
-        ("class:status", f" · {folder}"),
     ]
-    if branch:
-        parts.append(("class:status", f" ({branch})"))
+    tail: list[tuple[str, str]] = []
     if pct >= 80:
-        parts.append(("class:status.warn", "  /compact soon"))
+        tail.append(("class:status.warn", "  /compact soon"))
     if notice:
-        parts.append(("class:status.accent", f"   {notice}"))
+        tail.append(("class:status.accent", f"   {notice}"))
     elif not right:
-        parts.append(("class:status.rule", "   shift+tab mode · /help"))
+        tail.append(("class:status.rule", "   shift+tab mode · /help"))
+    columns = width or shutil.get_terminal_size((100, 24)).columns
+    where = [("class:status", f" · {folder}")] + ([("class:status", f" ({branch})")] if branch else [])
+    while where and _text_len(must + where + tail) > columns - 1:  # a narrow window: one line; the branch goes
+        where.pop()                                                # first, then the folder (D-114)
+    parts = must + where + tail
     return parts + _right_aligned(parts, right, right_compact, width)
 
 
 def _text_len(parts: list[tuple[str, str]]) -> int:
-    return sum(len(t) for _, t in parts)
+    return sum(get_cwidth(t) for _, t in parts)  # 💻 and ☁ can take two columns
 
 
 def _right_aligned(left, right, compact, width) -> list[tuple[str, str]]:
@@ -97,6 +102,6 @@ def prompt_message() -> list[tuple[str, str]]:
     return [("", "\n"), ("class:status.rule", _rule() + "\n"), ("class:prompt", "› ")]
 
 
-def framed_status(**kwargs) -> list[tuple[str, str]]:
+def framed_status(status: list[tuple[str, str]]) -> list[tuple[str, str]]:
     """A rule under the input, then the status line."""
-    return [("class:status.rule", _rule() + "\n")] + status_line(**kwargs)
+    return [("class:status.rule", _rule() + "\n")] + status

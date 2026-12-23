@@ -5,7 +5,7 @@ what you typed meanwhile. It is redrawn in place and leaves nothing behind; fini
       ◐ 2 Save the choice
       ○ 3 Tests
     ⠋ Writing settings.py · 41s  esc to stop
-      next: "also add a reset button"
+    (and the box under it: ui/box.py)
 """
 from __future__ import annotations
 
@@ -14,11 +14,10 @@ from contextlib import contextmanager
 from typing import Callable
 
 from rich.console import Group
-from rich.live import Live
 from rich.spinner import Spinner
 from rich.text import Text
 
-from app.ui import keys
+from app.ui import box, keys
 
 MAX_STEPS = 8     # a longer plan shows the steps around the current one
 MAX_TARGET = 60
@@ -44,21 +43,6 @@ def label_for(tool: str, args: dict | None) -> str:
 def took(seconds: float) -> str:
     mins, secs = divmod(int(seconds), 60)
     return f"{mins}m {secs:02d}s" if mins else f"{secs}s"
-
-
-def queued_lines(store) -> list[Text]:
-    """What you typed while it works: the messages lined up, then the line being typed."""
-    if not store:
-        return []
-    out = []
-    for text in list(store.queue)[-3:]:
-        shown = " ".join(text.split())
-        out.append(Text.assemble(("  next: ", "m.dim"), (shown if len(shown) <= 80 else shown[:79] + "…", "m.you"),
-                                 no_wrap=True, overflow="ellipsis"))
-    if store.text:
-        out.append(Text.assemble(("  › ", "m.accent"), (" ".join(store.text.split("\n"))[-90:], "m.you"), ("▏", "m.accent"),
-                                 ("  enter: send next", "m.faint"), no_wrap=True, overflow="ellipsis"))
-    return out
 
 
 class Steps:
@@ -105,7 +89,7 @@ class Working:
         self.store = store if store is not None else keys.current()
         self.started = clock()
         self.spinner = Spinner("dots", style="m.accent")
-        self._live: Live | None = None
+        self._live: box.LiveBox | None = None
         self._watch: keys.KeyWatcher | None = None
         self._outer: Working | None = None
         self._held = 0  # questions open now, one inside another: back on screen only after the last one
@@ -118,12 +102,13 @@ class Working:
                     overflow="ellipsis")
         line.append("  esc to stop" if self.on_esc else "  ctrl+c to stop", style="m.faint")
         self.spinner.text = line
-        return Group(*(self.steps.lines() if self.steps else []), self.spinner, *queued_lines(self.store))
+        return box.Above(Group(*(self.steps.lines() if self.steps else []), self.spinner),
+                         box.lines(self.store, self.console.width))
 
     def _start(self) -> None:
         if self._held or self._live is not None:
             return
-        self._live = Live(self, console=self.console, refresh_per_second=8, transient=True)
+        self._live = box.LiveBox(self, console=self.console, refresh_per_second=8, transient=True)
         self._live.start()
         if self.store is not None:
             on_esc = self.on_esc or (lambda: setattr(self.store, "stop_asked", True))

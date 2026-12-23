@@ -74,6 +74,11 @@ def _console_keys():
     return msvcrt.getwch, msvcrt.kbhit
 
 
+def can_read() -> bool:
+    """What you type while CodeMitra works can be read here (a Windows console)."""
+    return _console_keys()[0] is not None
+
+
 def read_pending(store: TypeAhead, getch, kbhit, on_esc=None) -> None:
     """Read every key waiting in the console into `store`, without waiting for more."""
     while kbhit():

@@ -530,7 +530,7 @@ def test_the_answer_shows_what_was_read_first():
     c = term()
     order = []
     ui.stream_reply(c, iter([AIMessageChunk(content="Hi "), AIMessageChunk(content="there")]),
-                    before_answer=lambda: order.append(c.export_text(clear=False)), queued=lambda: [])
+                    before_answer=lambda: order.append(c.export_text(clear=False)), under=lambda speed: [])
     assert order == [""] and "Hi there" in c.export_text()
 
 

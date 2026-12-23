@@ -40,6 +40,7 @@ Claude embeds the file at the top of the README once you send it (B6).
 
 ### D-113: the terminal (before it ships; about 10 minutes)
 - [ ] Start it in a project you worked in: "Last time …" is true, and Tab takes the grey suggestion.
+- [ ] The box and the status line stay at the bottom while it thinks, writes and builds (D-114); no flicker? Make the window narrow: still one line?
 - [ ] Ask something long; type a second message and Enter while it answers: you see it, and it is sent when the answer ends.
 - [ ] Type half a message while it works, then let it finish: the text waits in the input box.
 - [ ] `/plan <small task>`, Go: the steps tick off, the live line says what it does; esc stops it, and the note says where.

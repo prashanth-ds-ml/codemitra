@@ -15,6 +15,7 @@ from app.ui.theme import md as Markdown  # D-076: theme styles + Phosphor code
 from rich.spinner import Spinner
 from rich.text import Text
 
+from app.ui import box
 from app.ui.render import format_tokens, thinking_done
 
 OPEN, CLOSE = "<think>", "</think>"
@@ -149,14 +150,12 @@ def stream_reply(
     stop=None,
     folded=None,
     thinking_line: bool = True,
-    footer: Callable | None = None,
-    queued: Callable | None = None,
+    under: Callable | None = None,
     before_answer: Callable | None = None,
 ) -> StreamResult:
     """Consume model chunks, drawing the thinking timer and the answer live. Returns the merged message.
-    `footer(live_speed, writing)`: a line under the live part while CodeMitra works (this machine, the speed);
-    `writing` is True once the answer (not the thinking timer) is on screen. `queued()`: the lines you typed meanwhile
-    (D-113). `before_answer()` runs once, just before the first words are shown."""
+    `under(live_speed)`: the lines under the live part, the box at the bottom (D-114); with it, a "Writing" line stands
+    under the answer while it is written. `before_answer()` runs once, just before the first words are shown."""
     res = StreamResult()
     start = clock()
     splitter = ThinkSplitter()
@@ -166,6 +165,7 @@ def stream_reply(
     cur_start = 0           # lines of the block being written that are already printed for good
     think_shown = False
     state = {"view": thinking}
+    writing = _Thinking(start, clock, "Writing")
     pace = {"first": None, "n": 0}  # chunks since the first one: the live speed in the footer
 
     def live_speed() -> float | None:
@@ -176,12 +176,13 @@ def stream_reply(
 
     class _View:
         def __rich__(self_inner):
-            under = [footer(live_speed(), state["view"] is not thinking)] if footer is not None else []
-            under += queued() if queued is not None else []
-            return Group(state["view"], *under) if under else state["view"]
+            if under is None:
+                return state["view"]
+            busy = state["view"] is not thinking
+            return box.Above(state["view"], ([writing.__rich__()] if busy else []) + under(live_speed()))
 
     def max_lines() -> int:
-        return max(8, console.size.height - 6 - (len(queued()) if queued is not None else 0))
+        return max(3, console.size.height - 3 - len(under(None))) if under is not None else max(8, console.size.height - 6)
 
     def show_thinking_line(live: Live) -> None:
         nonlocal think_shown
@@ -232,7 +233,7 @@ def stream_reply(
             rest = block_part(current, cur_start)
             state["view"] = Markdown(rest) if rest.strip() else Text("")
 
-    live = Live(_View(), console=console, refresh_per_second=10, transient=True)
+    live = box.LiveBox(_View(), console=console, refresh_per_second=10, transient=True)
     live.start()
     try:
         for chunk in chunks:

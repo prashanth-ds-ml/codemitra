@@ -71,20 +71,7 @@ def test_a_long_code_block_keeps_every_line_once():
     assert "```" not in out                       # the cut fence is rendered as code, not shown as text
 
 
-def test_the_footer_is_drawn_under_the_live_part():
+def test_the_box_is_drawn_under_the_live_part():
     seen = []
-
-    def footer(speed, writing):
-        seen.append((speed, writing))
-        return sysmon.working_footer(3, sysmon.Sample(cpu_pct=10, ram_free_gb=6.0), speed=speed, writing=writing)
-
-    _run(LIST[:400], footer=footer)
-    assert seen and any(w for _, w in seen)                             # shown while the answer is written
-
-
-def test_working_footer_text():
-    s = sysmon.Sample(cpu_pct=35, ram_free_gb=1.2, gpu_used_gb=5.2, gpu_total_gb=8, gpu_pct=92, gpu_temp_c=74)
-    t = sysmon.working_footer(12.4, s, speed=24)
-    assert t.plain == "  working 12s · 24 tok/s · CPU 35% · RAM 1.2G free · GPU 5.2/8G 92% 74°C   esc to stop"
-    assert any(span.style == "m.err" and t.plain[span.start:span.end] == "RAM 1.2G free" for span in t.spans)
-    assert "esc to stop" not in sysmon.working_footer(1, s, writing=False).plain
+    _run(LIST[:400], under=lambda speed: seen.append(speed) or [])
+    assert seen                                                         # asked for while the answer is written

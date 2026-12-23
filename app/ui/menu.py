@@ -28,6 +28,19 @@ def menu_lines(options: list[str], selected: int) -> list[tuple[str, str]]:
     return out
 
 
+def _status_rows() -> list:
+    """The rule and the status line under a question, as under your input (D-114); nothing outside the chat."""
+    from prompt_toolkit.layout.containers import Window
+    from prompt_toolkit.layout.controls import FormattedTextControl
+
+    from app.ui import box
+    from app.ui.status import _rule
+
+    if not box.status_parts():
+        return []
+    return [Window(FormattedTextControl(lambda: [("class:status.rule", _rule() + "\n")] + box.status_parts()), height=2)]
+
+
 def _run_inline(options: list[str], default: int) -> int | None:
     from prompt_toolkit.application import Application
     from prompt_toolkit.key_binding import KeyBindings
@@ -72,8 +85,8 @@ def _run_inline(options: list[str], default: int) -> int | None:
         "menu.option": P["text"],
         "menu.hint": P["faint"],
     })])
-    app = Application(layout=Layout(HSplit([Window(control, height=len(options) + 1)])),
-                      key_bindings=kb, style=style, full_screen=False, erase_when_done=True)
+    app = Application(layout=Layout(HSplit([Window(control, height=len(options) + 1), *_status_rows()])),
+                      key_bindings=kb, style=style, full_screen=False, erase_when_done=True, refresh_interval=1)
     return app.run()
 
 
@@ -186,8 +199,8 @@ def _run_ticks(options: list[str], ticked: set[int]) -> set[int] | None:
         "menu.option": P["text"],
         "menu.hint": P["faint"],
     })])
-    app = Application(layout=Layout(HSplit([Window(control, height=len(options) + 1)])),
-                      key_bindings=kb, style=style, full_screen=False, erase_when_done=True)
+    app = Application(layout=Layout(HSplit([Window(control, height=len(options) + 1), *_status_rows()])),
+                      key_bindings=kb, style=style, full_screen=False, erase_when_done=True, refresh_interval=1)
     return app.run()
 
 
