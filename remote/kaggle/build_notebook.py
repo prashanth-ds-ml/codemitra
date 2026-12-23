@@ -248,38 +248,79 @@ proxy = subprocess.Popen([sys.executable, "/kaggle/working/proxy.py", TOKEN, str
                          stdout=open("/kaggle/working/proxy.log", "w"), stderr=subprocess.STDOUT)
 !wget -q -O /kaggle/working/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
 !chmod +x /kaggle/working/cloudflared
-tunnel = subprocess.Popen(["/kaggle/working/cloudflared", "tunnel", "--url", f"http://127.0.0.1:{PORT}",
-                           "--no-autoupdate"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-public = None
-tunnel_log = open("/kaggle/working/tunnel.log", "w")
 import queue
-tunnel_lines = queue.Queue()  # audit: a bare readline() blocks past the 90 s when cloudflared prints nothing
-threading.Thread(target=lambda: [tunnel_lines.put(l) for l in tunnel.stdout], daemon=True).start()
-t_end = time.time() + 90
-while time.time() < t_end and public is None:
+import urllib.parse
+ADDRESS_MIN = 15      # how long to try for an address that works
+NEXT_TUNNEL_S = 180   # an address that does not work after this: open one more next to it (at most 3)
+
+
+def open_tunnel(n):
+    # a Cloudflare quick tunnel -> (its process, its address or None)
+    proc = subprocess.Popen(["/kaggle/working/cloudflared", "tunnel", "--url", f"http://127.0.0.1:{PORT}",
+                             "--no-autoupdate"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    lines, log = queue.Queue(), open(f"/kaggle/working/tunnel{n}.log", "w")
+    # audit: a bare readline() blocks past the 90 s when cloudflared prints nothing
+    threading.Thread(target=lambda: [lines.put(l) for l in proc.stdout], daemon=True).start()
+    end, found = time.time() + 90, None
+    while time.time() < end and found is None:
+        try:
+            line = lines.get(timeout=max(0.1, end - time.time()))
+        except queue.Empty:
+            break
+        log.write(line)
+        found = re.search(r"https://[a-z0-9-]+\\.trycloudflare\\.com", line)
+    threading.Thread(target=lambda: [log.write(lines.get()) for _ in iter(int, 1)], daemon=True).start()
+    return proc, found.group(0) if found else None
+
+
+def published(address):
+    # whether Cloudflare's own DNS knows the name; asked first over https, because looking a name up too early makes
+    # the computer remember for minutes that it does not exist
+    host = address.split("//")[1]
+    ask = urllib.request.Request("https://cloudflare-dns.com/dns-query?type=A&name=" + urllib.parse.quote(host),
+                                 headers={"accept": "application/dns-json"})
     try:
-        line = tunnel_lines.get(timeout=max(0.1, t_end - time.time()))
-    except queue.Empty:
-        break
-    tunnel_log.write(line)
-    found = re.search(r"https://[a-z0-9-]+\\.trycloudflare\\.com", line)
-    if found:
-        public = found.group(0)
-if not public:
-    say("error", detail="no tunnel URL")
-    raise SystemExit("No tunnel URL: see /kaggle/working/tunnel.log")
-threading.Thread(target=lambda: [tunnel_log.write(tunnel_lines.get()) for _ in iter(int, 1)], daemon=True).start()
-URL = f"{public}/{TOKEN}"
-for _ in range(30):  # a new tunnel name takes a few seconds to resolve
-    try:
-        with urllib.request.urlopen(URL + "/api/tags", timeout=15) as r:
-            names = [m["name"] for m in json.loads(r.read().decode()).get("models", [])]
-        print("✓ the tunnel works · models:", ", ".join(names))
-        break
+        with urllib.request.urlopen(ask, timeout=10) as r:
+            return bool(json.loads(r.read().decode()).get("Answer"))
     except Exception:
-        time.sleep(3)
-else:
-    print("⚠ the tunnel did not answer yet; try the line below anyway in a minute")
+        return True  # cannot ask: try the address itself
+
+
+def works(address):
+    try:
+        with urllib.request.urlopen(f"{address}/{TOKEN}/api/tags", timeout=15) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+# E-330: "ready" is said only for an address that answers. New addresses took 8 minutes to work (23 Dec 2026)
+tunnels, opened, tries, public, t0 = [], 0.0, 0, None, time.time()
+while public is None and time.time() - t0 < ADDRESS_MIN * 60:
+    if tries < 3 and (not tunnels or time.time() - opened > NEXT_TUNNEL_S):
+        tries, opened = tries + 1, time.time()
+        proc, address = open_tunnel(tries)
+        if address:
+            tunnels.append((proc, address))
+            say("address", n=tries)
+        else:
+            proc.kill()
+    if not tunnels and tries >= 3:
+        break
+    for proc, address in tunnels:
+        if proc.poll() is None and published(address) and works(address):
+            tunnel, public = proc, address
+            break
+    else:
+        time.sleep(5)
+if public is None:
+    say("error", detail=f"Cloudflare gave no working address in {(time.time() - t0) / 60:.0f} min; start it again")
+    raise SystemExit("No working tunnel address: see /kaggle/working/tunnel1.log")
+for proc, _ in tunnels:
+    if proc is not tunnel:
+        proc.kill()
+URL = f"{public}/{TOKEN}"
+print(f"✓ the tunnel works after {time.time() - t0:.0f} s")
 open(READY_FILE, "w").close()  # E-136: the watchdog stands down; the idle stop below takes over
 say("ready", url=public, model=MODEL, context=CONTEXT)  # the token is not printed: CodeMitra already has it
 print()

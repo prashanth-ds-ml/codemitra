@@ -595,6 +595,22 @@ def _short_diff(rel: str, old: str | None, new: str | None) -> tuple[str, int, i
     return (text[:MAX_DIFF_CHARS] + ("\n… (cut)" if len(text) > MAX_DIFF_CHARS else "")), added, removed
 
 
+STUCK_STOP = "the fixes are not getting closer: the tests still fail"  # E-324
+
+_BACK = re.compile(r"\b(continue|carry on|keep going|go on|resume|pick up where|(recent|last|previous|earlier) turns?|"
+                   r"where (we|you|i) (left|stopped)|finish (it|that|this|them)|try again)\b", re.IGNORECASE)
+
+
+CLAIM_CHECK_S = 45  # E-327: the limit of the check of a "tests pass" claim
+
+
+def refers_back(text: str) -> bool:
+    """E-325: a short message that means the work before it ("go through the recent turns and continue"), not a task
+    of its own: on its own it tells a planner nothing."""
+    words = (text or "").split()
+    return 0 < len(words) <= 20 and bool(_BACK.search(text)) and not re.search(r"[\w-]+\.[a-z]{1,5}\b|[`\"]", text)
+
+
 def turn_outcome(res) -> str:
     """One label per turn for the dashboard and the training-data filter (D-041)."""
     if getattr(res, "plan_goal", ""):
@@ -769,6 +785,7 @@ class TurnResult:
     unverified: list = field(default_factory=list)  # E-110: claims no tool result of the turn backs (verdict false)
     recalled: str = ""  # E-226: one line for claims from an earlier session's summary, not checked again now
     switch_to: str = ""  # E-114: the phase a phase handed over to (look -> change / plan)
+    give_up: str = ""    # E-324: why the turn has to stop now (its fixes make no progress)
     plan_goal: str = ""  # Stage 2.1: the request goes to the real planner and step runner (main runs it)
     uncovered: list = field(default_factory=list)  # E-186: changed code files no test names (passed = unchecked)
     empty: bool = False  # audit B3 #1: the turn ended on an empty model reply (after the one nudge)
@@ -796,6 +813,7 @@ class ChatSession:
         # I-41: .codemitra/memory.md kept after work turns (the terminal chat turns it on; tests and score runs
         # leave it off). memory_llm: () -> the model for the one short "Where we are" call
         self.keep_memory, self.memory_llm = False, None
+        self.check_claims = False  # E-327: run the tests when an answer says they pass unchecked (the chat: on)
         self.ws.before_read_outside = self._before_read_outside  # must-have 12 (every path, explain included)
         self.ws.spill_dir = self.ws.root / ".codemitra" / "output"
         # every step of every turn, scrubbed, one file per day: follow a session live, replay it later (D-022)
@@ -851,6 +869,8 @@ class ChatSession:
         self.deep: dict | None = None        # D-078 1b: a deep dive's progress (searches, pages) in this turn
         self.look_budget: int | None = None  # the step budget of the last phase
         self._test_fails, self._no_tests_said = 0, False  # D-078 #2: failing test runs after changes this turn
+        self._best_fails, self._no_gain = None, 0  # E-324: the fewest failures so far; rounds since it got better
+        self._last_arm = ""  # E-325: who did the last edit work, the chat ("direct") or the planner ("change")
         self._journal = None  # D-109 C2: this turn's debug journal, from its first failed round
         self._fail_first_done = False  # D-109 C4: the new tests were run on the old code this turn
         self._blocked_by_turn: dict[int, str] = {}  # D-109 C5: turn -> the failure it said it was blocked by
@@ -1483,9 +1503,12 @@ class ChatSession:
         phase, once per turn."""
         if name != "make_change" or not self.hooks.planner:
             return name
+        if not self._trial_arm and self._last_arm == "direct" and refers_back(user):
+            return name  # E-325: "continue" goes on with the chat's own work, which it has in front of it
         if not self._trial_arm:
             from app.core import router as ROUTER
             self._trial_arm = ROUTER.edit_arm(self.ws.root, self.turn_no, str(user))
+            self._last_arm = self._trial_arm
             self.rec.write("edit_trial", turn=self.turn_no, arm=self._trial_arm)
         return "propose_plan" if self._trial_arm == "change" else name
 
@@ -1717,7 +1740,7 @@ class ChatSession:
         self._last_auto = (out, ok)
         res.uncovered = T.uncovered(self.ws.root, self._turn_changed(res))
         if ok:
-            self._test_fails = 0
+            self._test_fails, self._best_fails, self._no_gain = 0, None, 0
             weak = self._fail_first(res, folder)
             if weak:  # D-109 C4 (Q10): the new tests pass on the code before the change: they test nothing new
                 names = ", ".join(f"`{w}`" for w in weak[:3])
@@ -1737,12 +1760,19 @@ class ChatSession:
             self._journal = DJ.Journal(self.ws.root, self._prev_user_full or "")
         self._journal.add(DJ.hypothesis(res.text), ", ".join(self._turn_changed(res)) or "(no file)", summary)
         journal = self._journal.for_prompt()
-        if self._test_fails >= rounds:
+        count = T.fail_count(out)
+        better = self._best_fails is not None and count < self._best_fails
+        self._no_gain = 0 if better or self._best_fails is None else self._no_gain + 1
+        self._best_fails = count if self._best_fails is None else min(count, self._best_fails)
+        # E-324 (live 2026-12-23: told to stop after 3 rounds, the model went on for 38 minutes): code stops it. It
+        # goes on past `rounds` only while each try leaves fewer failing tests, and never past twice that
+        if self._no_gain >= rounds - 1 or self._test_fails >= 2 * rounds or (self._test_fails >= rounds and not better):
+            res.give_up = f"{STUCK_STOP} ({self._test_fails} tries, {summary[:160]})"
             return (f"[CodeMitra: the tests still fail after {self._test_fails} rounds of fixes ({summary}). Stop "
                     "changing code. Tell the user honestly what still fails, why you think it fails (use the journal "
                     f"below: which hypotheses the results ruled out), and what you would try next.{journal}]")
         return (f"[CodeMitra: the tests ran after your change and failed ({summary}). Round {self._test_fails} of "
-                f"{rounds}. The failures:\n{out.strip()[:1500]}\n{journal}Read the failing line. Before your next "
+                f"{max(rounds, self._test_fails)}{', fewer failures than before' if better else ''}. The failures:\n{out.strip()[:1500]}\n{journal}Read the failing line. Before your next "
                 "change write one line `Cause: <what is wrong and why>`, then fix that cause; the tests run again "
                 "after your next change.]")
 
@@ -1859,6 +1889,7 @@ class ChatSession:
         self._new_turn(str(user))
         self.turn_tools, self.deep = [], None
         self._test_fails, self._no_tests_said, self._last_auto = 0, False, None
+        self._best_fails, self._no_gain = None, 0
         self._journal, self._fail_first_done = None, False
         self._check_corrections(of_turn=self.turn_no - 1)  # attributed to the turn they correct
         self.rec.write("turn_start", **self._start_row(str(user)))
@@ -1894,6 +1925,7 @@ class ChatSession:
             self._remember_left(res.journal)
             self._keep_memory(res, str(user), "interrupted", where=False)
             raise
+        self._check_test_claim(messages, res)
         facts = self._end_facts(res.text or "", res.journal, last_test_ok=res.last_test_ok,
                                 stop_reason=res.stop_reason, outcome=turn_outcome(res),
                                 recalled=recalled_text(messages))
@@ -1968,6 +2000,36 @@ class ChatSession:
             except AttributeError:
                 pass
         return out
+
+    def _check_test_claim(self, messages: list, res: TurnResult) -> None:
+        """E-327 (live 2026-12-23: "all tests passing" twice, 12 were failing): an answer that says the tests pass in a
+        turn that ran none is checked now: the tests run once, with a short limit, and their result is shown and
+        recorded with the turn. Never raises: a check must not break a finished turn."""
+        try:
+            if (not self.check_claims or res.stopped or res.journal or not (res.text or "").strip()
+                    or any(n in ("run_tests", "run_command") for n, _, _ in self.turn_tools)):
+                return
+            earlier = {"changed": bool(self._session_changed), "tests_ok": self._session_tests_ok}
+            said = grounding.claims(res.text, self.turn_tools, earlier=earlier, recalled=recalled_text(messages))
+            if not any(c["kind"] == "tests" and c["verdict"] in ("false", "recalled") for c in said):
+                return
+            folder = self.focus
+            if not T.has_tests(self.ws.path(folder) if folder else self.ws.root):
+                return
+            allowed, self.allowed_tools = self.allowed_tools, None
+            self.ws.test_timeout_s = CLAIM_CHECK_S
+            try:
+                args = {"folder": folder} if folder else {}
+                out, ok = self._run("run_tests", args, self._run_plan)
+            finally:
+                self.allowed_tools, self.ws.test_timeout_s = allowed, 0
+            res.tests_run += 1
+            res.last_test_ok, res.last_test_summary = ok, (T.test_summary(out) or "")[:200]
+            self.hooks.show("run_tests", {"claim_check": True}, out, ok)
+            self.turn_tools.append(("run_tests", ok, out))
+            self._tool_row(res.steps, "run_tests", args, ok, out, claim_check=True)
+        except Exception as exc:  # noqa: BLE001
+            self.rec.write("claim_check_error", turn=self.turn_no, error=f"{type(exc).__name__}: {exc}"[:300])
 
     def _wrap_up(self, messages: list, res: TurnResult, reason: str) -> TurnResult:
         """The loop was cut short: one call without tools, so the user still hears what was done (E-024)."""

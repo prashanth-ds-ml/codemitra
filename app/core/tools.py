@@ -47,6 +47,7 @@ class Workspace:
     allowed_outside: set = field(default_factory=set)  # folders the user allowed this session (asked once each)
     python: str = ""  # E-132: the Python its tests use when the caller knows it (the benchmark's own)
     pythonpath: str = ""  # D-100: a folder its tests import from too (the workspace root of a project in it)
+    test_timeout_s: int = 0  # E-327: a shorter limit for the chat's own quick check; 0 = TEST_TIMEOUT_S
     rules_given: set = field(default_factory=set)  # D-109 C1: project rules already given (the chat clears it per turn)
 
     def __post_init__(self):
@@ -933,6 +934,8 @@ _PYTEST_SUMMARY = re.compile(r"\b\d+ (passed|failed|errors?|skipped|xfailed|xpas
 
 def test_summary(out: str) -> str:
     """pytest's result line ("2 failed, 30 passed in 1.2s"), not the last line (often a warning, E-047)."""
+    if (hung := re.search(r"Tests timed out after \d+s[^\n]*", (out or "")[:300])):  # E-323: that is the result
+        return hung.group(0)
     for line in reversed((out or "").splitlines()):
         if _PYTEST_SUMMARY.search(line):
             return line.strip().strip("=").strip()
@@ -1139,6 +1142,92 @@ def exit_code_hint(out: str) -> str:
     return fix
 
 
+FIRST_FAILURE_S = 30  # E-323: after a hang, a second run up to the first failing test
+_STACK_LINE = re.compile(r'^(Timeout \(\d|Thread 0x|Current thread 0x|Extension modules:|  File ".*", line \d+ in |'
+                         r"\+{5,}|~{5,}|  <no Python frame>)")
+_STACK_FRAME = re.compile(r'^  File "(.+)", line (\d+) in (\S+)')
+
+
+def _text(value) -> str:
+    return value.decode("utf-8", "replace") if isinstance(value, bytes) else (value or "")
+
+
+def _without_stacks(err: str) -> str:
+    """The error output without the stacks of tests that were slow but did finish (we asked pytest for them)."""
+    if "Timeout (" not in (err or ""):
+        return err or ""
+    return "\n".join(ln for ln in err.splitlines() if not _STACK_LINE.match(ln))
+
+
+def hang_place(root: Path, printed: str) -> tuple[str, list[tuple[str, int, str]]]:
+    """E-323: where a hanging run was, from the last stack pytest printed: (the test function, the project's own
+    frames, innermost first). ("", []) when there is none."""
+    at = printed.rfind("Timeout (")
+    if at < 0:
+        return "", []
+    best: list[tuple[str, int, str]] = []
+    here: list[tuple[str, int, str]] = []
+    for ln in [*printed[at:].splitlines(), "Thread 0x"]:
+        if ln.startswith(("Thread 0x", "Current thread 0x")):
+            best, here = max(best, here, key=len), []
+        elif (m := _STACK_FRAME.match(ln)):
+            try:
+                rel = Path(m.group(1)).resolve().relative_to(Path(root).resolve())
+            except (ValueError, OSError):
+                continue
+            if not {"site-packages", ".venv", "venv", "env"} & set(rel.parts):
+                here.append((rel.as_posix(), int(m.group(2)), m.group(3)))
+    test = next((f for p, _, f in reversed(best) if p.rsplit("/", 1)[-1].startswith("test_") or p.endswith("_test.py")), "")
+    return test, best
+
+
+def hang_report(root: Path, limit: float, out: str, err: str, first_failure) -> str:
+    """E-323 (live 2026-12-23: "Tests timed out after 120s." eight times, 16 minutes, and the model guessed at the
+    cause each time): which test never ended, the line it was on, how the tests before it went, and the first of
+    their failures. `first_failure()` runs the tests up to the first failing one."""
+    printed = f"{out}\n{err}"
+    test, frames = hang_place(root, printed)
+    head = f"Tests timed out after {limit:.0f}s"
+    if frames:
+        rel, line, func = frames[0]
+        head += f": {test or 'a test'} never ended, it was at {rel}:{line} in {func}"
+    rows = [head]
+    if frames:
+        try:
+            code = (Path(root) / rel).read_text(encoding="utf-8", errors="replace").splitlines()[line - 1].strip()
+            rows.append(f"  > {code[:160]}")
+        except (OSError, IndexError):
+            pass
+        if len(frames) > 1:
+            rows.append("  called from: " + " <- ".join(f"{p}:{n} in {f}" for p, n, f in frames[1:5]))
+        rows.append("Most likely a loop there that never ends (a case in which nothing moves forward), or it waits for "
+                    "something.")
+    marks = "".join(re.findall(r"^(?:\S+\.py )?([.FEsxX]+)(?=\s|\[|$|Timeout)", out, re.M))
+    failed = marks.count("F") + marks.count("E") + len(re.findall(r" (?:FAILED|ERROR)\b", out))
+    passed = marks.count(".") + len(re.findall(r" PASSED\b", out))
+    if failed or passed:
+        rows.append(f"Before it: {passed} passed, {failed} failed (so the imports and the test setup work).")
+    if failed:
+        try:
+            shown = capsule(first_failure() or "", max_tests=1)
+        except (subprocess.TimeoutExpired, OSError):
+            shown = ""
+        if shown:
+            rows.append("The first failing test:\n" + shown.rsplit("\n\n", 1)[0])
+    if not frames and (tail := [ln for ln in printed.splitlines() if ln.strip()][-10:]):
+        rows.append("The last lines it printed:\n" + "\n".join(tail))
+    return "\n".join(rows)
+
+
+def fail_count(out: str) -> int:
+    """How many tests failed, to compare two runs. A run that never ended is worse than any that did."""
+    summary = test_summary(out)
+    if "Tests timed out" in summary:
+        return 10**6
+    found = [int(n) for n in re.findall(r"(\d+) (?:failed|errors?)\b", summary)]
+    return sum(found) if found else 10**5  # it did not even start
+
+
 def run_tests(ws: Workspace, command: str | None = None, extra: list[str] | None = None,
               folder: str = "") -> TestRun:
     """`folder`: run inside one project folder of the workspace (E-126), as you would run that project's tests."""
@@ -1156,15 +1245,22 @@ def run_tests(ws: Workspace, command: str | None = None, extra: list[str] | None
     from app.core import proc as P
     from app.core.scrub import child_env
     env = child_env(PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
+    limit = ws.test_timeout_s or TEST_TIMEOUT_S
+    if "pytest" in cmd:  # E-323: a test that hangs prints where it is; without this a timeout said nothing
+        env["PYTEST_ADDOPTS"] = f"{env.get('PYTEST_ADDOPTS', '')} -o faulthandler_timeout={max(1, limit // 4)}".strip()
     if folder or ws.pythonpath:  # E-208: a project's tests may import it from the workspace root (`from calculator_app.engine ...`)
         env["PYTHONPATH"] = os.pathsep.join(x for x in (env.get("PYTHONPATH", ""), str(ws.root) if folder else "",
                                                         ws.pythonpath) if x)
+    def _go(argv: list[str], seconds: float):
+        return P.run(argv, cwd=cwd, capture_output=True, text=True, timeout=seconds, encoding="utf-8",
+                     errors="replace", env=env)
+
     try:
-        proc = P.run(args, cwd=cwd, capture_output=True, text=True, timeout=TEST_TIMEOUT_S,
-                              encoding="utf-8", errors="replace", env=env)
-        out, ok = (proc.stdout + proc.stderr).strip(), proc.returncode == 0
-    except subprocess.TimeoutExpired:
-        out, ok = f"Tests timed out after {TEST_TIMEOUT_S}s.", False
+        proc = _go(args, limit)
+        out, ok = (proc.stdout + _without_stacks(proc.stderr)).strip(), proc.returncode == 0
+    except subprocess.TimeoutExpired as exc:
+        out, ok = hang_report(ws.root, limit, _text(exc.output), _text(exc.stderr),
+                              lambda: _go([*args, "-x"], FIRST_FAILURE_S).stdout if "pytest" in cmd else ""), False
     except OSError as exc:
         out, ok = f"Could not run '{cmd}': {exc}", False
     secs = time.monotonic() - t0

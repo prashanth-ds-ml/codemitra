@@ -34,12 +34,27 @@ STAGE_TEXT = {
     "loading": "loading it at full context",
     "loaded": "model loaded",
     "tunnel": "opening the tunnel",
+    "address": "waiting for Cloudflare to publish its address",
     "ready": "ready",
 }
 
 
 class KaggleError(Exception):
     """A problem the user can fix; the message says how."""
+
+
+class Cancelled(KaggleError):
+    """The user stopped a start that was still going (`/kaggle stop`): nothing to report."""
+
+
+def plain_problem(problem: str) -> str:
+    """A failed probe in plain words."""
+    low = (problem or "").lower()
+    if "getaddrinfo" in low or "name or service" in low or "nodename" in low or "name resolution" in low:
+        return "Cloudflare has not published the address yet, or this computer does not see it yet"
+    if "timed out" in low or "timeout" in low:
+        return "it does not reply in time"
+    return problem
 
 
 class NoInternet(KaggleError):
@@ -123,6 +138,7 @@ def client():
     except (SystemExit, OSError) as exc:  # older kaggle versions authenticate on import
         raise KaggleError(_CREDS_HELP) from exc
     api = KaggleApi()
+    api.already_printed_version_warning = True  # E-331: its upgrade advice, printed into the chat at every call
     # E-129: the library reads KAGGLE_CONFIG_DIR once, at import, and keeps its values in one dict shared by every
     # client: a key saved (or a folder set) after the first import was ignored. Read them fresh, per client.
     api.config_dir, api.config, api.config_values = str(key_path().parent), str(key_path()), {}
@@ -224,7 +240,7 @@ def setup(source: str = "", *, echo=print, api_factory=None, next_hint: bool = T
         backend.save_prefs(kaggle_account=user, kaggle_internet={})  # E-137: this is the account CodeMitra uses now
     echo(f"✓ signed in to Kaggle as {user} (key: {key_source()}) · " + quota_line(q))
     if not q.get("total_h"):
-        echo("⚠ no GPU hours shown: verify your phone on kaggle.com → Settings (GPU and internet need it)")
+        echo("⚠  no GPU hours shown: verify your phone on kaggle.com → Settings (GPU and internet need it)")
     if not next_hint:  # I-34: the caller runs the setup checklist next (it checks the phone itself)
         return True
     if q.get("total_h"):  # E-137: hours are shown before the phone is verified too; notebooks get internet only after it
@@ -397,8 +413,9 @@ def _log_lines(api, ref: str, q: Queue, stop: threading.Event) -> None:
 
 
 def start(model: str, ctx: int = 262_144, *, idle_min: int = 30, max_hours: float = 11.5, wait_min: float = 20,
-          echo=print, api=None, sleep=time.sleep) -> dict:
-    """Upload and run the notebook, follow it until ready, point CodeMitra at it. Returns the remote settings."""
+          echo=print, api=None, sleep=time.sleep, cancel: threading.Event | None = None) -> dict:
+    """Upload and run the notebook, follow it until ready, point CodeMitra at it. Returns the remote settings.
+    `cancel`: set by the chat's `/kaggle stop`, ends a start that runs in the background (raises Cancelled)."""
     from app import remote
     api = api or client()
     user = check_account(api, echo)  # E-137: name the account; refuse one that is not the account set up
@@ -413,12 +430,12 @@ def start(model: str, ctx: int = 262_144, *, idle_min: int = 30, max_hours: floa
         elif status in ("QUEUED", "RUNNING"):
             r = remote.active()
             if _connected(r, state):
-                echo("  ☁ already running: CodeMitra uses it (`codemitra kaggle stop` ends it).")
+                echo("  ☁  already running: CodeMitra uses it (`codemitra kaggle stop` ends it).")
                 return r
             echo(f"  ⏳ a run is already {status.lower()}: following it")
             waited = (time.time() - float(state["pushed"])) / 60 if state.get("pushed") else 0.0
             # audit: following again restarted the 2-hour queue window; only what is left of it now
-            return _follow(api, ref, state, ctx, wait_min, echo, sleep,
+            return _follow(api, ref, state, ctx, wait_min, echo, sleep, cancel=cancel,
                            queue_min=max(5.0, QUEUE_MAX_MIN - waited) if status == "QUEUED" else QUEUE_MAX_MIN)
     q = quota(api)
     echo("  " + quota_line(q))
@@ -448,7 +465,7 @@ def start(model: str, ctx: int = 262_144, *, idle_min: int = 30, max_hours: floa
         _remember_internet(user, False)
         raise NoInternet(NO_INTERNET.format(user=user) + " (Kaggle saved this notebook with internet off; the run "
                           "ends by itself within a minute of starting.)")
-    return _follow(api, ref, state, ctx, wait_min, echo, sleep)
+    return _follow(api, ref, state, ctx, wait_min, echo, sleep, cancel=cancel)
 
 
 READY_MAX_MIN = 45   # E-136: the notebook stops itself if it is not ready this long after it starts
@@ -456,7 +473,8 @@ TICK_S = 60          # E-136: a long step says it is still going every minute (i
 NET_LOSS_MAX_S = 600  # E-285: how long the follow keeps trying while Kaggle does not answer
 QUEUE_MAX_MIN = 120  # E-135: Kaggle may hold a GPU run in its queue for over an hour; no hours are used meanwhile
 ADDRESS_GAP_S = 15     # E-276: the ready notebook's tunnel address was not in DNS for ~2 min (live 2026-12-16);
-ADDRESS_TRIES = 20     # 30 s of retries gave up on a working notebook, so wait up to 5 min for it
+ADDRESS_TRIES = 40     # 30 s of retries gave up on a working notebook, so wait up to 10 min for it (E-330: 5 was short)
+TUNNEL_MAX_MIN = 18    # E-330: the notebook tries addresses for up to 15 min before it says "ready" or fails
 
 
 def queued_too_long(state: dict, now: float | None = None) -> bool:
@@ -513,7 +531,7 @@ def _record_start(state: dict, queue_s: float, marks: dict[str, int]) -> str:
 
 
 def _follow(api, ref: str, state: dict, ctx: int, wait_min: float, echo, sleep, queue_min: float = QUEUE_MAX_MIN,
-            clock=time.time) -> dict:
+            clock=time.time, cancel: threading.Event | None = None) -> dict:
     """Follow the run: up to queue_min in Kaggle's queue, then wait_min from when it runs (E-135: the queue time
     used to count against the 20 minutes, so a long queue gave up and the server that came up later sat unused)."""
     from app import remote
@@ -525,7 +543,13 @@ def _follow(api, ref: str, state: dict, ctx: int, wait_min: float, echo, sleep, 
     seen: set[str] = set()
     search_ok = False  # must-have 10: set by the notebook's "search" line
     lost_since = 0.0  # E-285: when Kaggle stopped answering the status check (0 = it answers)
+
+    def _go_on() -> None:
+        if cancel is not None and cancel.is_set():
+            raise Cancelled("you stopped it")
+
     while clock() < deadline:
+        _go_on()
         try:
             status, failure = run_status(api, ref)
             lost_since = 0.0
@@ -556,6 +580,7 @@ def _follow(api, ref: str, state: dict, ctx: int, wait_min: float, echo, sleep, 
         threading.Thread(target=_log_lines, args=(api, ref, q, stop), daemon=True).start()
         buffer = ""
         while clock() < deadline:
+            _go_on()
             if step and clock() - tick >= TICK_S:  # E-136: a long step shows it is still going
                 tick = clock()
                 echo(f"  · still {step.split(' (')[0]} · {int((tick - step_t) // 60)} min")
@@ -592,27 +617,35 @@ def _follow(api, ref: str, state: dict, ctx: int, wait_min: float, echo, sleep, 
                 elif stage == "ready" and fields.get("url"):
                     stop.set()
                     url = fields["url"].rstrip("/") + "/" + state["token"]
+                    state.update(public=fields["url"])  # E-331: known from here on, so `stop` can reach the notebook
+                    save_state(state)
                     models, problem = remote.probe(url, timeout=30)
                     if problem:  # E-276: a new tunnel's name can take minutes to reach this computer's DNS
                         echo("  · waiting for its new address to reach this computer")
                     for _ in range(ADDRESS_TRIES):
                         if not problem:
                             break
+                        _go_on()
                         sleep(ADDRESS_GAP_S)
                         models, problem = remote.probe(url, timeout=30)
                     if problem:
-                        raise KaggleError(f"The notebook is ready but its address does not answer: {problem}")
+                        raise KaggleError(
+                            f"The notebook is ready but its address does not answer from here after "
+                            f"{ADDRESS_TRIES * ADDRESS_GAP_S // 60} min ({plain_problem(problem)}). It keeps running: "
+                            f"`codemitra kaggle start` tries again without a new queue, `codemitra kaggle stop` ends it")
                     data = remote.set_remote(url, ctx, "kaggle")
                     state.update(started=time.time(), public=fields["url"], search=search_ok)
                     line = _record_start(state, queue_s, marks) if marks else ""
                     save_state(state)
                     if line:
-                        echo(f"  ⏱ {line}")
-                    echo(f"  ☁ ready: every CodeMitra window now uses Kaggle ({state.get('model')} at {ctx // 1024}K)")
+                        echo(f"  ⏱  {line}")
+                    echo(f"  ☁  ready: every CodeMitra window now uses Kaggle ({state.get('model')} at {ctx // 1024}K)")
                     return data
                 elif stage in STAGE_TEXT:
                     echo(f"  · {STAGE_TEXT[stage]}")
                     step, step_t, tick = STAGE_TEXT[stage], clock(), clock()
+                    if stage == "tunnel":  # E-330: the notebook itself waits this long for a working address
+                        deadline = max(deadline, clock() + TUNNEL_MAX_MIN * 60)
         stop.set()
         sleep(5)
     if not running:
@@ -642,7 +675,7 @@ def stop(*, echo=print, api=None, sleep=time.sleep, wait_s: float = 90) -> None:
             with urllib.request.urlopen(req, timeout=30):
                 asked = True
         except Exception as exc:  # noqa: BLE001
-            echo(f"  ⚠ the notebook did not answer ({type(exc).__name__}); it stops by itself after "
+            echo(f"  ⚠  the notebook did not answer ({type(exc).__name__}); it stops by itself after "
                  f"{state.get('idle_min', 30)} min unused")
     if remote.active() and remote.active().get("name") == "kaggle":
         remote.clear()
@@ -666,10 +699,10 @@ def stop(*, echo=print, api=None, sleep=time.sleep, wait_s: float = 90) -> None:
         elif state.get("ref"):  # E-225: no address to ask (queued, or not ready yet): say what happens to the run
             status, _ = run_status(api, state["ref"])
             if status == "QUEUED":
-                echo(f"  ⚠ the Kaggle run is still in Kaggle's queue: CodeMitra cannot cancel it from here (no GPU "
+                echo(f"  ⚠  the Kaggle run is still in Kaggle's queue: CodeMitra cannot cancel it from here (no GPU "
                      f"hours are used while it waits). To remove it: {state.get('url')}")
             elif status == "RUNNING":
-                echo(f"  ⚠ the Kaggle run is starting and has no address yet: it stops itself {READY_MAX_MIN} min "
+                echo(f"  ⚠  the Kaggle run is starting and has no address yet: it stops itself {READY_MAX_MIN} min "
                      f"after it started if not ready, or {state.get('idle_min', 30)} min unused. To end it now: "
                      f"{state.get('url')}")
         echo("  " + quota_line(quota(api)))
@@ -702,7 +735,7 @@ def status(*, echo=print, api=None) -> None:
         echo(f"Kaggle: {exc}")
     if r:
         models, err = remote.probe(r["url"], timeout=15)
-        echo(f"CodeMitra uses: ☁ {r.get('name')} · {remote.shown(r['url'])} · " +
+        echo(f"CodeMitra uses: ☁  {r.get('name')} · {remote.shown(r['url'])} · " +
              (f"✗ not answering ({err})" if err else "✓ answering"))
     else:
         echo("CodeMitra uses: this machine's Ollama")

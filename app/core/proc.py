@@ -47,11 +47,11 @@ def run(args, *, timeout: float, input: str | None = None, **kw) -> subprocess.C
             out, err = p.communicate(input, timeout=timeout)
         except subprocess.TimeoutExpired:
             kill_tree(p)
-            try:
-                p.communicate(timeout=10)
-            except subprocess.TimeoutExpired:
-                pass
-            raise
+            try:  # E-323: what it printed before it hung says where it hung
+                out, err = p.communicate(timeout=10)
+            except subprocess.TimeoutExpired as late:
+                out, err = late.output, late.stderr
+            raise subprocess.TimeoutExpired(args, timeout, output=out, stderr=err) from None
         except BaseException:
             kill_tree(p)
             raise

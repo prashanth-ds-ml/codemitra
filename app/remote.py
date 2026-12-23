@@ -124,10 +124,10 @@ def check_alive(cfg: dict, echo=print, timeout: float = 15.0) -> bool:
     cfg["_remote_died"] = name  # the chat writes the "Kaggle ended" report on the last session (D-062 B3)
     if name == "kaggle":
         clear()
-        echo("☁ the Kaggle GPU is not answering: its run has ended (30 min unused, its time limit, or stopped on "
+        echo("☁  the Kaggle GPU is not answering: its run has ended (30 min unused, its time limit, or stopped on "
              "Kaggle). Using this machine's Ollama. `codemitra kaggle start` starts a new one.")
     else:
-        echo(f"☁ {name} ({shown(r['url'])}) is not answering: using this machine's Ollama for now. "
+        echo(f"☁  {name} ({shown(r['url'])}) is not answering: using this machine's Ollama for now. "
              "`codemitra remote off` forgets it.")
     return False
 

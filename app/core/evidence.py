@@ -67,6 +67,9 @@ def changed_line(rows: list[dict]) -> str:
             parts.append(f"new `{rel}` ({plus} lines)")
             continue
         plus, minus = counts(r.get("diff", ""))
+        if not plus and not minus:
+            parts.append(f"`{rel}` (changed and put back)")
+            continue
         where = line_ranges(r.get("diff", ""))
         parts.append(f"`{rel}{':' + where if where else ''}` (+{plus} -{minus})")
     if made:
@@ -77,8 +80,10 @@ def changed_line(rows: list[dict]) -> str:
 
 
 def ran_line(tools: list[tuple[str, bool, str]], args_of: list[dict] | None = None) -> str:
-    """The tests and commands of the turn, the last result of each distinct one."""
+    """The tests and commands of the turn, the last result of each distinct one; more than MAX_COMMANDS commands as a
+    count and the last one (E-328: 11 of them filled the screen)."""
     seen: dict[str, str] = {}
+    commands: list[str] = []
     for i, (name, ok, out) in enumerate(tools):
         if name not in ("run_tests", "run_command"):
             continue
@@ -86,13 +91,34 @@ def ran_line(tools: list[tuple[str, bool, str]], args_of: list[dict] | None = No
         label = "tests" if name == "run_tests" else f"`{str(a.get('command', 'a command'))[:60]}`"
         if name == "run_tests" and (a.get("path") or a.get("folder")):
             label = f"tests ({a.get('path') or a.get('folder')})"
-        first = (out or "").strip().splitlines()[0][:90] if (out or "").strip() else ""
-        result = _summary(first, out) if name == "run_tests" else ("ok" if ok else f"failed: {first}")
+        first = (out or "").strip().splitlines()[0][:200 if name == "run_tests" else 90] if (out or "").strip() else ""
+        result = _summary(first, out) if name == "run_tests" else ("ok" if ok else _why(first, out))
+        if name == "run_command":
+            commands = [c for c in commands if c != label] + [label]
+        seen.pop(label, None)
         seen[label] = result
+    if len(commands) > MAX_COMMANDS:
+        failed = sum(1 for c in commands if seen[c] != "ok")
+        last = f"{commands[-1]}: {seen[commands[-1]]}"
+        seen = {k: v for k, v in seen.items() if k not in commands}
+        seen[f"{len(commands)} commands"] = (f"{failed} failed" if failed else "all ok") + f", the last {last}"
     return " · ".join(f"{k}: {v}" for k, v in seen.items())
 
 
+MAX_COMMANDS = 3
+
+
+def _why(first: str, out: str) -> str:
+    """Why a command failed; its report starts with "Command: ...", which says nothing."""
+    if not first.startswith("Command:"):
+        return f"failed: {first}"
+    code = re.search(r"^Exit code: (\S+)\s*(\[TIMEOUT\])?", out or "", re.M)
+    return "timed out" if code and code.group(2) else f"failed (exit {code.group(1)})" if code else "failed"
+
+
 def _summary(first: str, out: str) -> str:
+    if "Tests timed out" in first:
+        return first[first.index("Tests timed out"):]
     m = re.search(r"\d+ (?:failed|passed)[^\n]*?in [\d.]+s", out or "")
     return m.group(0) if m else first
 

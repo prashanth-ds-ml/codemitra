@@ -3,6 +3,8 @@
 Current state only; the history of this file is at the end of [PROGRESS_LOG.md](PROGRESS_LOG.md). The plan is
 [ROADMAP.md](ROADMAP.md), "Final plan (D-104)"; the release list is [RELEASE.md](RELEASE.md).
 
+**2026-12-23 (evening): the first long live session after D-114 was watched, and what it showed is fixed (E-323..E-331, and E-048).** On the local branch `v1-ui`: not pushed, not in the daily install. Tests that hang say where; a stuck turn is ended by code; "continue" goes on with the same work; "tests pass" is checked; Kaggle starts in the background and says "ready" only for a working address; the box stays together. Full suite 2,354 passed; checked in a real Windows console with a fake model. **Not checked yet:** the new notebook on Kaggle itself, and all of it with the real model.
+
 **2026-12-23 (later): the box and the status line stay at the bottom while it works (D-114), and E-322 is fixed.** In the daily install; pushed to `main` the same day.
 
 **2026-12-23: the terminal experience for v1.0 is built (D-113), on the local branch `v1-ui`; in the daily install and pushed to `main` the same day.** The queue, live steps, welcome, suggestions, themes, `/rewind` and quick exit; three older bugs fixed on the way (E-317..E-319). Checked in a real Windows console with real key presses and a fake model; not yet with the real model. Your first try found E-320 (no sign of life, and a very slow start, in a folder of 131,000 files), fixed with E-321. **Next:** R3, real use of the five workflows (USER_TESTS, "D-113" and "the five workflows in real use").

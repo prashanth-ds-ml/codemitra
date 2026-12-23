@@ -85,14 +85,14 @@ def test_starting_is_kept_until_the_remote_answers():
 
 def test_status_text():
     up = B.HealthState(state="up", name="kaggle", hours_left=28.14)
-    assert B.status_text(B.REMOTE, "mimo-v2.6:9b", 262144, up) == ("☁ kaggle · mimo-v2.6 256K · 28.1 h left", "ok")
+    assert B.status_text(B.REMOTE, "mimo-v2.6:9b", 262144, up) == ("☁  kaggle · mimo-v2.6 256K · 28.1 h left", "ok")
     low = B.HealthState(state="up", name="kaggle", hours_left=0.5)
     assert B.status_text(B.REMOTE, "mimo-v2.6:9b", 262144, low)[1] == "warn"
     down = B.HealthState(state="down", name="kaggle")
-    assert B.status_text(B.REMOTE, "mimo-v2.6:9b", 262144, down) == ("☁ kaggle not answering · mimo-v2.6 256K", "err")
+    assert B.status_text(B.REMOTE, "mimo-v2.6:9b", 262144, down) == ("☁  kaggle not answering · mimo-v2.6 256K", "err")
     assert B.status_text(B.LAPTOP, "qwen3.5:4b", 65536, B.HealthState()) == ("💻 laptop · qwen3.5 64K", "ok")
     starting = B.HealthState(state="starting", stage="loading the model")
-    assert B.status_text(B.LAPTOP, "qwen3.5:4b", 65536, starting)[0].endswith("☁ starting: loading the model")
+    assert B.status_text(B.LAPTOP, "qwen3.5:4b", 65536, starting)[0].endswith("☁  starting: loading the model")
 
 
 # ── B6 prefs ──────────────────────────────────────────────────────────────────

@@ -11,6 +11,9 @@ from app.agents import shell as shell_agent
 from app import main as M
 
 
+ANNOUNCED = {"command": ""}  # the command the chat has just put on screen (E-329: it was shown twice)
+
+
 def _choose_approval_option(
     title: str,
     prompt: str,
@@ -27,8 +30,9 @@ def _choose_approval_option(
         last = lines.pop().strip()
         if last.endswith("?"):
             question = last
-    M.console.print()
-    M.console.print(ui.tool_line(title))
+    if title:
+        M.console.print()
+        M.console.print(ui.tool_line(title))
     detail = "\n".join(lines).strip()
     if detail:
         M.console.print(ui.detail_block(detail))
@@ -90,12 +94,15 @@ def _confirm_shell(command: str, cwd: str) -> str | None:
     # Inline code (python -c, node -e, ...) is never covered by "trusted": the program name says nothing about
     # what the code does (2026-11-06: `python -c "os.makedirs(...)"` ran without asking).
     if memory.is_shell_command_trusted(workspace, cwd, command_name) and not shell_agent.runs_inline_code(command):
-        _print_approval_result(f"Trusted `{command_name}` in {cwd}", approved=True)
-        return command
+        return command  # E-329: you said so before; the command itself is on screen
 
+    from app.ui.render import SHELL_SHOWN
+    on_screen = command == ANNOUNCED["command"] and len(command) <= SHELL_SHOWN and command == " ".join(command.split())
+    here = pathlib.Path(cwd).resolve() == pathlib.Path(workspace).resolve()
+    detail = "" if on_screen and here else f"in {cwd}" if on_screen else f"{command}\nin {cwd}"
     choice = _choose_approval_option(
-        "Run shell command",
-        f"{command}\nin {cwd}\n\nRun this command?",
+        "" if on_screen else "Run shell command",
+        f"{detail}\n\nRun this command?",
         [
             ("approve", "Yes"),
             ("trust", f"Yes, and don't ask again for `{command_name}` in this directory"),
@@ -109,7 +116,8 @@ def _confirm_shell(command: str, cwd: str) -> str | None:
         _print_approval_result(f"Approved and trusted `{command_name}` in {cwd}", approved=True)
         return command
     if choice == "amend":
-        return _amend_command(command)
+        with ui.work.hold():
+            return _amend_command(command)
     approved = choice == "approve"
     if not approved:
         _print_approval_result("Skipped", approved=False)

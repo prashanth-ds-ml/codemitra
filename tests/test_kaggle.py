@@ -198,7 +198,7 @@ def test_the_auto_notebook_stops_itself_and_reports_stages():
     assert "IDLE_MIN = 0" in manual and "TOKEN = secrets.token_urlsafe(24)" in manual
     # audit 2026-12-10: the automatic notebook never prints its token into the Kaggle log; by hand it must
     assert "BY_HAND = False" in code and "BY_HAND = True" in manual
-    assert "tunnel_lines.get(timeout=" in code  # the tunnel wait has a real timeout
+    assert "lines.get(timeout=" in code  # the tunnel wait has a real timeout
 
 
 def test_kaggle_dependencies_include_what_kaggle_forgets():

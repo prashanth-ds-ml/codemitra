@@ -1102,7 +1102,7 @@ def _chat():
 
     # Compact before the model's context is full: at most 80% of num_ctx (D-033).
     auto_compact_threshold = config.compact_threshold(cfg, num_ctx)  # 80% of the context (E-046)
-    from app.core.chat import ChatSession, Hooks, repair_history
+    from app.core.chat import ChatSession, Hooks, refers_back, repair_history
     from app.core.cli import EventPrinter
 
     typed = ui.TypeAhead()       # D-113: what you type while CodeMitra works
@@ -1118,6 +1118,16 @@ def _chat():
         with ui.work.hold():
             return console.input(prompt)
 
+    _screen = {"tool": False, "card": ""}  # a tool's lines were the last thing shown; the file whose card was shown
+
+    def _before_answer():
+        if reads.held:
+            _screen["tool"] = True
+        reads.flush()
+        if _screen["tool"]:  # E-329: a blank line between a tool's result and the words after it
+            console.print()
+            _screen["tool"] = False
+
     def _chat_stream(chunks, step=1):
         held = len(reads.held)
         with ui.work.hold(), ui.KeyWatcher(typed) as keys:  # the turn's live line makes room for this one (E-320)
@@ -1127,7 +1137,7 @@ def _chat():
                                    folded=ui_state.folded,
                                    label=f"Thinking · step {step}" + (f" · read {held} file{'s' * (held > 1)}" if held
                                                                       else ""),
-                                   thinking_line=False, before_answer=reads.flush,
+                                   thinking_line=False, before_answer=_before_answer,
                                    under=lambda speed: ui.box.lines(typed, console.width, speed))
 
     def _chat_show(name, args, out, ok):
@@ -1135,6 +1145,7 @@ def _chat():
             reads.add(name, args, out)
             return
         reads.flush()
+        _screen["tool"] = True
         if name in ("run_command", "run_plan"):
             return  # shown by their own hooks
         if name == "run_tests":
@@ -1144,7 +1155,8 @@ def _chat():
             return
         if name in ("write_file", "edit_file"):
             first, _, warning = out.partition("\n")
-            if chat.mode == "approve" and ok:  # the card was just shown: one result line, no repeat
+            card, _screen["card"] = _screen["card"], ""
+            if ok and card and card == str(args.get("path", "")).replace("\\", "/"):  # its card was just shown: no repeat
                 console.print(Text("  ⎿  " + first, style="m.dim"))
             else:
                 console.print(ui.tool_line("Write" if name == "write_file" else "Edit",
@@ -1161,6 +1173,7 @@ def _chat():
     def _chat_confirm_write(rel, old, new):
         """New files as a card, edits as numbered hunks; the full text is behind ctrl+o (user feedback)."""
         view, hidden = ui.files.change_view(rel, old, new)
+        _screen["card"] = str(rel).replace("\\", "/")
         console.print()
         console.print(view)
         if hidden:
@@ -1206,6 +1219,7 @@ def _chat():
         return choice == "approve"
 
     def _chat_shell(command, approved: bool = False):
+        from app.commands import approvals as approvals_mod
         from app.core.score import is_install
         if is_install(command) and not approved and session_mode == "auto":
             # E-154: auto mode runs commands without asking; installing packages changes your environment, so it
@@ -1224,9 +1238,16 @@ def _chat():
                 return (f"✗ Not run: the user declined `{command[:120]}`. Tell them what it would do, or do the work "
                         "another way."), False
         reads.flush()
+        console.print()
         console.print(ui.shell_start(command))
-        with ui.work.hold():  # the command has the terminal: its output, and the keys it may ask for
-            result = shell_agent.execute(command=command, cwd=None, console=console)
+        approvals_mod.ANNOUNCED["command"] = command
+        try:
+            # E-329: its output prints above the live line and the box (a hanging command showed nothing at all).
+            # It gets no keys: they are yours, for your next message and esc
+            with _busy(ui.work.label_for("run_command", {"command": command})):
+                result = shell_agent.execute(command=command, cwd=None, console=console)
+        finally:
+            approvals_mod.ANNOUNCED["command"] = ""
         console.print(ui.shell_done(result))
         ui_state.folded.remember(f"Output of {command}", result.output)
         return (result.to_llm_summary(spill_dir=chat.ws.spill_dir),  # D-102 P13: long output to a file
@@ -1435,7 +1456,7 @@ def _chat():
         remote_mod.apply(cfg)
         _apply_role(chat.role, quiet=True)
         bsession.kind, chat.backend_kind = backend_mod.REMOTE, "remote"
-        console.print(Text(f"  ☁ {reason} → {cfg.get('remote') or 'remote'} · {model} {num_ctx // 1024}K",
+        console.print(Text(f"  ☁  {reason} → {cfg.get('remote') or 'remote'} · {model} {num_ctx // 1024}K",
                            style="m.tool"))
 
     _talk_cache: dict = {}
@@ -1509,24 +1530,40 @@ def _chat():
             kaggle_mod.save_state({**st, "ended": time.time()})
         _to_laptop(reason, report=True)
 
+    _kaggle_start: dict = {"cancel": None}  # the background start that runs now
+
     def _start_kaggle_background() -> None:
         """B5 a: start Kaggle while you keep working here; the next turn after it is ready moves write work there."""
         import threading as _threading
+        if health.s.state == "starting":
+            console.print(Text(f"  ☁  Kaggle is starting already: {health.s.stage or 'a moment'} · `/kaggle stop` stops it",
+                               style="m.info"))
+            return
         health.starting("uploading the notebook")
+        cancel = _kaggle_start["cancel"] = _threading.Event()
+
+        def stage(line) -> None:
+            said = str(line).strip(" ·✓⏳☁").strip()
+            if not cancel.is_set() and not said.startswith("still "):  # the status line counts the minutes itself
+                health.starting(said[:60])
 
         def run():
             try:
-                kaggle_mod.start(model, 262_144,
-                                 echo=lambda s: health.starting(str(s).strip(" ·✓⏳☁").strip()[:60]))
+                kaggle_mod.start(model, 262_144, echo=stage, cancel=cancel)
                 health.check()
+            except kaggle_mod.Cancelled:
+                pass  # you stopped it: `/kaggle stop` said so
             except Exception as exc:  # noqa: BLE001 - reported before the next turn
+                if cancel.is_set():
+                    return
                 health.s.state, health.s.stage = "none", ""
                 hint = " · `/kaggle check` walks you through it" if isinstance(exc, kaggle_mod.NoInternet) else ""
                 bsession.notes.append(_in_chat(f"Kaggle did not start: {exc}{hint}"))
 
         _threading.Thread(target=run, daemon=True, name="codemitra-kaggle-start").start()
-        console.print(Text("  ☁ starting Kaggle in the background (4-8 min): keep working; the status line shows "
-                           "its progress and write work moves there when it is ready", style="m.tool"))
+        console.print(Text("  ☁  starting Kaggle in the background (4-8 min, longer when Kaggle has a queue): keep "
+                           "working; the status line shows how far it is, and your work moves there when it is ready",
+                           style="m.tool"))
 
     def _has_kaggle_key() -> bool:
         return kaggle_mod.has_key()
@@ -1547,7 +1584,7 @@ def _chat():
         if answer in backend_mod.USE_VALUES:
             backend_mod.save_prefs(kaggle_use=answer, onboarded=True)
             if answer != "never":
-                _say_line(f"☁ Kaggle {backend_mod.USE_TEXT[answer]} · `/kaggle use now|when-needed|never` "
+                _say_line(f"☁  Kaggle {backend_mod.USE_TEXT[answer]} · `/kaggle use now|when-needed|never` "
                           "changes it", "m.faint")
             return answer
         backend_mod.save_prefs(later_day=time.strftime("%Y-%m-%d"), onboarded=True)
@@ -1591,7 +1628,7 @@ def _chat():
                 else:
                     backend_mod.save_prefs(later_day=time.strftime("%Y-%m-%d"), onboarded=True)
             elif use in ("now", "when-needed"):
-                _say_line("☁ Kaggle: no key on this machine any more · `/kaggle setup <token>`", "m.info")
+                _say_line("☁  Kaggle: no key on this machine any more · `/kaggle setup <token>`", "m.info")
             return
         console.print(Text("  checking Kaggle …", style="m.faint"))
         # E-242: two Kaggle API calls (60 s timeout each) held the first prompt up to 2 minutes; wait a few seconds
@@ -1612,13 +1649,13 @@ def _chat():
             if use == "now":
                 _start_kaggle_background()  # the start checks again and says what is wrong
             else:
-                _say_line(f"☁ Kaggle did not answer in {KAGGLE_START_CHECK_S:.0f} s: working on this machine · "
+                _say_line(f"☁  Kaggle did not answer in {KAGGLE_START_CHECK_S:.0f} s: working on this machine · "
                           "`/kaggle status` checks again", "m.faint")
             return
         r = _box["r"]
         if r["problem"]:                                             # case 4: something to fix, with the fix
             if use is not None or not backend_mod.asked_later_today():
-                _say_line("☁ " + r["problem"], "m.info")
+                _say_line("☁  " + r["problem"], "m.info")
             return
         if use is None:                                              # case 2: works, never asked
             if not interactive or backend_mod.asked_later_today():
@@ -1629,7 +1666,7 @@ def _chat():
         if use == "now":                                             # case 3: said yes
             _start_kaggle_background()
         else:
-            _say_line(f"☁ Kaggle ready · {r['left_h']:.1f} h left · starts when you ask for work "
+            _say_line(f"☁  Kaggle ready · {r['left_h']:.1f} h left · starts when you ask for work "
                       "(`/kaggle start` now)", "m.faint")
 
     def _maybe_offer_kaggle() -> None:
@@ -1673,6 +1710,7 @@ def _chat():
         return get_local_llm(model, temperature, base_url=cfg.get("ollama_local_base_url"), num_ctx=num_ctx,
                              num_gpu=num_gpu, reasoning=False if _think_cache[model] else None)
 
+    chat.check_claims = True  # E-327
     chat.keep_memory, chat.memory_llm = True, _reply_llm  # I-41: .codemitra/memory.md after every work turn
 
     if one_codemitra:  # sessions closed without `exit` were not remembered yet: catch up in the background (D-071)
@@ -1723,7 +1761,7 @@ def _chat():
                 return {"outcome": "error", "choice": "", "rounds": rounds, "reason": str(exc)[:300]}
             console.print(Markdown(text))
             if problem:
-                console.print(Text(f"  ⚠ the spec still has a problem: {problem}", style="m.info"))
+                console.print(Text(f"  ⚠  the spec still has a problem: {problem}", style="m.info"))
             if (session_mode == "auto" or (do_now and not looks_only)) and not problem:
                 choice = "go"
                 console.print(Text("  /do: approved automatically, building it now" if do_now
@@ -1811,18 +1849,20 @@ def _chat():
                 if session_changes:
                     session_changes.pop()
         _note = _hn.save(_root, _hn.Note(
-            "change", "done" if done["ok"] else ("stopped" if done.get("paused") or done.get("stopped_at") else "failed"), task.splitlines()[0][:120],
-            changed=[f"{done['passed']} of {done['total']} tasks"] + ([_end] if _end else []),
+            "change", "done" if done["ok"] else "not_checked" if done["nothing"] else ("stopped" if done.get("paused") or done.get("stopped_at") else "failed"), task.splitlines()[0][:120],
+            changed=([] if done["nothing"] else [f"{done['passed']} of {done['total']} tasks"]) + ([_end] if _end else []),
             checked=["every task's check", f"the whole suite: {done['final']}"] if done["ok"] else [],
-            not_checked=[] if done["ok"] else [f"you stopped it at {done['stopped_at']}: the whole suite was not run"]
+            not_checked=[] if done["ok"] else [f"what you meant: this plan's checks pass already; the whole suite: "
+                                               f"{done['final']}"] if done["nothing"] else [f"you stopped it at {done['stopped_at']}: the whole suite was not run"]
             if done.get("stopped_at") else ["the tasks that failed: see .codemitra/reports/"],
-            next="/run the saved spec to resume" if done.get("paused") else
+            next="say what is still wrong: an error, a wrong result or a failing test" if done["nothing"] else
+                 "/run the saved spec to resume" if done.get("paused") else
                  "look at the changes, then ask again for what is left" if done.get("stopped_at") else ("nothing" if done["ok"] else
                  "read the report: fix plan, fix the test, a hint, or drop")), chat.rec)
         console.print()
         console.print(ui.note_card(_hn.short(_note)))
         ui_state.suggestion = _after_workflow("change", _note.status)
-        return {"outcome": "paused" if done.get("paused") else "interrupted" if done.get("stopped_at") else "tests_passed" if done["ok"] else "tests_failed",
+        return {"outcome": "nothing_to_build" if done["nothing"] else "paused" if done.get("paused") else "interrupted" if done.get("stopped_at") else "tests_passed" if done["ok"] else "tests_failed",
                 "choice": "go", "rounds": rounds,
                 "steps_passed": done["passed"], "steps_total": done["total"], "feature": fid}
 
@@ -1848,7 +1888,7 @@ def _chat():
             if not ok:
                 still.append(name)
         if still:
-            console.print(Text(f"  ⚠ still missing: {', '.join(still)}", style="m.info"))
+            console.print(Text(f"  ⚠  still missing: {', '.join(still)}", style="m.info"))
         return still
 
     def _run_planned(task: str, text: str, path, spec=None, git: bool = False) -> dict:
@@ -1880,6 +1920,7 @@ def _chat():
         final = "not run"
         paused = ""
         stopped_at = ""  # E-318: the step you stopped the build at
+        nothing = False  # E-326: every check of the plan passed before any work
         live: list = []  # the steps of each run, and how each one ended
 
         def _plan(plan_text: str, **kw) -> dict:
@@ -1948,9 +1989,18 @@ def _chat():
                 console.print(Text(f"  ⏸ stopped before the next step ({paused}); nothing is half-done. Ask again "
                                    "when there is room (`/free` helps).", style="m.info"))
             if env:
-                console.print(Text(f"  ⚠ still needs installing: {', '.join(sorted(set(env.values())))} "
+                console.print(Text(f"  ⚠  still needs installing: {', '.join(sorted(set(env.values())))} "
                                    "(the steps that need it keep their work; `/run` the spec again after)", style="m.info"))
-            if failed and not paused:  # E-214: no re-plan of a pause
+            if (spec is not None and not paused and results and not chat.ws.journal
+                    and all(r.get("status") == "check_passes" for r in results.values())):
+                # E-326 (live 2026-12-23): every check of the plan passed before any work; planning it again gave
+                # the same checks, and "failed, 0 of 2 tasks" said nothing about what is wrong
+                nothing = all(r["status"] in ("passed", "you") for r in specs_mod.verify(spec, chat.ws))
+            if nothing:
+                console.print(Text("  – nothing to build: every check of this plan passes already. If something is "
+                                   "still wrong, say what you see (an error, a wrong result, a failing test).",
+                                   style="m.info"))
+            elif failed and not paused:  # E-214: no re-plan of a pause
                 console.print(Text(f"  ↻ {len(failed)} step(s) did not pass: re-planning them once, smaller …",
                                    style="m.info"))
                 with _busy("Planning the failed steps again"):
@@ -2039,7 +2089,7 @@ def _chat():
                               "files": [e["path"] for e in journal]})
         return {"ok": ok, "passed": sum(1 for r in results.values() if r.get("status") == "passed"),
                 "total": len(tasks) if stopped_at else len(results), "paused": paused, "final": final,
-                "stopped_at": stopped_at,
+                "stopped_at": stopped_at, "nothing": nothing,
                 "files": sorted({T_rel for e in journal if (T_rel := _change_mod.rel(chat.ws, e))})}
 
     def _after_workflow(workflow: str, status: str) -> str:
@@ -2219,7 +2269,7 @@ def _chat():
     try:
         _kaggle_at_start()
     except Exception as _exc:  # noqa: BLE001 - E-211: CodeMitra is local-first; an optional check never stops the start
-        _say_line(f"☁ Kaggle check failed ({type(_exc).__name__}); working on this machine", "m.faint")
+        _say_line(f"☁  Kaggle check failed ({type(_exc).__name__}); working on this machine", "m.faint")
     _learning_notices(harness)
     for _note in _START_NOTES:  # audit: printed before the screen was cleared, so never seen
         console.print(Text("  " + _note, style="m.faint"))
@@ -2321,7 +2371,7 @@ def _chat():
                 from app.core import try_app as _late_mod
                 _late = _late_mod.new_traceback(try_running)
                 if _late:  # E-219: an error the running app printed after /try returned (a click in a GUI, a request)
-                    console.print(Text(f"  ⚠ `{try_running.label}` printed an error since it started:", style="m.info"))
+                    console.print(Text(f"  ⚠  `{try_running.label}` printed an error since it started:", style="m.info"))
                     console.print(Text("\n".join(_late.splitlines()[-12:]), style="m.faint"))
                     if session_mode != "auto" and ui.menu.choose(
                             console, "Fix it with the debug flow? (your message is the bug report)",
@@ -2806,23 +2856,22 @@ def _chat():
                                             open_url=webbrowser.open)
                 try:
                     if sub == "start":
-                        console.print(ui.note_line("starting a Kaggle GPU (4-8 min) · ctrl+c: keep chatting here "
-                                                   "while it starts in the background", style="m.dim"))
-                        try:
-                            kaggle_mod.start(model, 262_144, echo=_kaggle_echo)
-                        except kaggle_mod.NoInternet as exc:  # I-34: walk through the fix, then start again
-                            _kaggle_echo(f"✗ {exc}", style="m.err")
-                            if not _walk():
-                                continue
-                            kaggle_mod.start(model, 262_144, echo=_kaggle_echo)
-                        health.check()
-                        _want = backend_mod.route(session_mode, chat.role)
-                        if _want == backend_mod.REMOTE:
-                            _to_remote("Kaggle is ready")  # this chat now talks to Kaggle at its context
+                        if remote_mod.active() and health.check().state == "up":
+                            _want = backend_mod.route(session_mode, chat.role)
+                            if _want == backend_mod.REMOTE and bsession.kind != backend_mod.REMOTE:
+                                _to_remote("Kaggle is ready")  # this chat now talks to Kaggle at its context
+                            else:
+                                console.print(Text("  ☁  Kaggle is ready already" + (
+                                    "" if _want == backend_mod.REMOTE else
+                                    f"; {backend_mod.why(_want, session_mode, chat.role)} until you leave it"),
+                                    style="m.tool"))
                         else:
-                            console.print(Text(f"  ☁ Kaggle is ready; {backend_mod.why(_want, session_mode, chat.role)}"
-                                               " until you leave it", style="m.tool"))
+                            _start_kaggle_background()  # E-331: a queue of 30 minutes held the chat
                     elif sub == "stop":
+                        if _kaggle_start["cancel"] is not None and health.s.state == "starting":
+                            _kaggle_start["cancel"].set()
+                            health.s.state, health.s.stage = "none", ""
+                            _kaggle_echo("  ✓ no longer waiting for the Kaggle start")
                         kaggle_mod.stop(echo=_kaggle_echo)
                         health.check()
                         if bsession.kind == backend_mod.REMOTE:
@@ -2834,7 +2883,7 @@ def _chat():
                                  "first write work) · `/kaggle use never` (this machine only)")
                         else:
                             backend_mod.save_prefs(kaggle_use=value, onboarded=True)
-                            console.print(Text(f"  ☁ Kaggle {backend_mod.USE_TEXT[value]}", style="m.tool"))
+                            console.print(Text(f"  ☁  Kaggle {backend_mod.USE_TEXT[value]}", style="m.tool"))
                             if value == "now" and health.s.state not in ("up", "starting") and _has_kaggle_key():
                                 _start_kaggle_background()
                     elif sub == "setup":
@@ -2854,10 +2903,7 @@ def _chat():
                 except kaggle_mod.KaggleError as exc:
                     _kaggle_echo(f"✗ {exc}", style="m.err")
                 except KeyboardInterrupt:
-                    if sub == "start":  # E-236: nothing followed the run after ctrl+c; the background follower does
-                        _kaggle_echo("stopped waiting here: following the run in the background instead", "m.info")
-                        _start_kaggle_background()
-                    elif sub == "stop":
+                    if sub == "stop":
                         _kaggle_echo("stopped waiting; the stop was asked for: `/kaggle status` shows the run", "m.info")
                     else:
                         _kaggle_echo("Interrupted.", "m.dim")
@@ -3041,6 +3087,8 @@ def _chat():
 
         rewind_points.append(rewind_mod.Point(user_input, len(messages), len(session_changes)))
         # ── Where this turn runs: laptop or Kaggle (D-062) ─────────────────────────
+        if remote_mod.active():  # E-331: an earlier start gave up, a later one connected: that failure is old news
+            bsession.notes[:] = [n for n in bsession.notes if not n.startswith("Kaggle did not start")]
         for _note in bsession.notes:
             console.print(Text("  ✗ " + _note, style="m.err"))
         bsession.notes.clear()
@@ -3079,7 +3127,7 @@ def _chat():
 
             if request_kind == "big" and (force_kind or not one_codemitra or idea_yes):  # D-065 P4/P5: plan first
                 _t_plan = time.monotonic()
-                _plan_info = _plan_first(planner_mod.with_discussion(user_input, messages) if talked_first
+                _plan_info = _plan_first(planner_mod.with_discussion(user_input, messages, folder=chat.focus) if talked_first or refers_back(user_input)
                                          else user_input) or {}
                 chat.note_request(user_input, "big", "plan_first", _plan_info.pop("outcome", "plan_cancelled"),
                                   seconds=time.monotonic() - _t_plan, **_plan_info)
@@ -3119,7 +3167,7 @@ def _chat():
                     if turn.plan_goal:  # Stage 2.1 (SPEC_DRIVEN S0): plan it for real, Go runs the step runner
                         del messages[_before_turn:]  # _run_planned adds the request and what was built
                         _t_plan = time.monotonic()
-                        _plan_info = _plan_first(planner_mod.with_discussion(user_input, messages) if talked_first
+                        _plan_info = _plan_first(planner_mod.with_discussion(user_input, messages, folder=chat.focus) if talked_first or refers_back(user_input)
                                                  else user_input) or {}
                         _outcome = _plan_info.pop("outcome", "plan_cancelled")
                         if getattr(chat, "_trial_arm", "") == "change":  # D-111 W5: the change arm's outcome
@@ -3158,6 +3206,9 @@ def _chat():
                 pass  # the stream said so already, under the partial answer
             elif turn.stopped and turn.stop_reason:
                 console.print(ui.tool_line("Stopped", ok=False, detail=turn.stop_reason))
+                if turn.give_up:  # E-324
+                    console.print(Text("  your call: say what to try next · `/undo` takes these changes back · "
+                                       "\"continue\" gives it another round", style="m.info"))
             elif not ai_reply:
                 console.print(ui.tool_line("Empty reply", ok=False, detail="the model wrote no answer. Try again."))
             if getattr(chat, "last_evidence", ""):  # Stage 2.6: CodeMitra's own record of the change

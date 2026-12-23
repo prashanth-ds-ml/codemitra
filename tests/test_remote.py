@@ -127,7 +127,7 @@ def test_memory_check_and_free_skip_this_machine(monkeypatch):
     remote.set_remote("https://x.trycloudflare.com/tok", 262144)
     monkeypatch.setattr(config, "get_gpu_memory_info", lambda: pytest.fail("checked the local GPU"))
     f = fit.check("mimo-v2.6:9b", 262144)
-    assert f.verdict == "remote" and fit.summary(f) == "☁ runs on kaggle at 256K · this machine's RAM is not used"
+    assert f.verdict == "remote" and fit.summary(f) == "☁  runs on kaggle at 256K · this machine's RAM is not used"
     assert fit.advice(f) == []
     from app import main
     main._cmd_free("mimo-v2.6:9b", 262144, "x", tick=lambda *a: pytest.fail("offered to close programs"))

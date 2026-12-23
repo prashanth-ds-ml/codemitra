@@ -22,7 +22,7 @@ TRIAL_FILE = "edit_trial.jsonl"
 TRIAL_SIZE = 30
 CLOSE = 0.10          # success rates closer than this: keep the simpler arm
 ARMS = ("direct", "change")
-NOT_BUILT = ("plan_cancelled", "plan_saved", "interrupted", "needs_env", "paused")
+NOT_BUILT = ("plan_cancelled", "plan_saved", "interrupted", "needs_env", "paused", "nothing_to_build")
 GOOD = ("tests_passed", "answered", "untested")
 
 

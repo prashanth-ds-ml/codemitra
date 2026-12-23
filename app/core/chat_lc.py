@@ -351,6 +351,10 @@ class ChatStep(AgentMiddleware):
                 guard.tests_passed()  # Stage 2.5: progress: the edit counts start again
             if note:
                 added.append(C.HumanMessage(content=note))
+            if res.give_up:  # E-324: stopped by code, not by asking the model to stop
+                s.rec.write("loop_guard", turn=s.turn_no, step=step, check="no_progress", tool="run_tests")
+                t.wrap_reason = res.give_up
+                return added, True
         left = t.max_steps - step
         if 1 < left <= CALLS_LEFT_AT and not s.deciding:  # D-102 P4: only near the end (D-097: a turn is short)
             i = max(i for i, m in enumerate(added) if isinstance(m, C.ToolMessage))

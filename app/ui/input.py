@@ -348,6 +348,30 @@ def placeholder(state: UiState) -> list[tuple[str, str]]:
     return [("class:placeholder", "ask, or say what to change  ·  / commands  ·  @ files  ·  ? keys")]
 
 
+def keep_together(session: PromptSession) -> None:
+    """E-048 / E-329: the status line right under the input. prompt_toolkit gives all the room down to the end of the
+    window to the input, so the toolbar stood at the very bottom with a gap above it, and the box jumped when work
+    started. The room goes to an empty part under the toolbar; the menus float over all of it."""
+    from prompt_toolkit.layout.containers import FloatContainer, HSplit, Window
+    from prompt_toolkit.layout.dimension import Dimension
+    from prompt_toolkit.layout.layout import walk
+
+    layout = session.layout
+    inner = next((c for c in walk(layout.container) if isinstance(c, FloatContainer)), None)
+    if inner is None:  # another version of the library: its own layout stays
+        return
+    layout.current_window.dont_extend_height = Condition(lambda: True)
+    menus, inner.floats = inner.floats[:2], inner.floats[2:]
+
+    def room() -> Dimension:
+        # the toolbar's rows are covered by the menu too: with little space left the window scrolls up for it
+        return Dimension(min=0, preferred=MENU_ROWS if session.default_buffer.complete_state else 0)
+    layout.container = FloatContainer(HSplit([layout.container, Window(height=room)]), floats=menus)
+
+
+MENU_ROWS = 8
+
+
 class InputBox:
     def __init__(
         self,
@@ -392,6 +416,7 @@ class InputBox:
             refresh_interval=0.5,
             **kwargs,
         )
+        keep_together(self.session)
 
     def remember(self, text: str) -> None:
         """A message sent while CodeMitra worked goes into the ↑ history like any other."""

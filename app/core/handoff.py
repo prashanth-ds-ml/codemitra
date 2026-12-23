@@ -178,7 +178,7 @@ def build(*, reason: str, workspace: Path, turns: list[dict], laptop: str, summa
 
 def startup_line(turns: list[dict], workspace: Path, session_min: int | None, report: Path) -> str:
     """E-107: Kaggle ended while CodeMitra was closed: one line at start-up, the full report stays in its file.
-    '☁ Kaggle ended while CodeMitra was closed · last session 111 min, 30 turns, no files changed · report: …'"""
+    '☁  Kaggle ended while CodeMitra was closed · last session 111 min, 30 turns, no files changed · report: …'"""
     files = sorted({_rel(f, workspace) for t in turns for f in t.get("files", [])})
     parts = [f"last session {duration(session_min)}" if session_min is not None else "last session",
              f"{len(turns)} turn{'s' if len(turns) != 1 else ''}"]
@@ -191,7 +191,7 @@ def startup_line(turns: list[dict], workspace: Path, session_min: int | None, re
         where = report.parent.relative_to(workspace).as_posix() + "/"
     except ValueError:
         where = str(report.parent)
-    return f"☁ Kaggle ended while CodeMitra was closed · {', '.join(parts)} · report in {where}"
+    return f"☁  Kaggle ended while CodeMitra was closed · {', '.join(parts)} · report in {where}"
 
 
 def write(workspace: Path, text: str, now: float | None = None) -> Path:

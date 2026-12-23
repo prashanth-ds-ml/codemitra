@@ -104,7 +104,7 @@ def _detail(tool: str, output: str, ok: bool) -> str:
         return _short(first[0] if first else "failed", 120)
     lines = out.splitlines()
     if tool in ("read_file", "read_document"):
-        return f"{len(lines)} lines"
+        return f"{len(lines)} line{'s' * (len(lines) != 1)}"
     if tool in ("list_directory", "get_file_tree"):
         return f"{len(lines)} entries"
     if tool in ("search_text", "search_in_files", "grep_symbol", "find_definition"):
@@ -123,8 +123,11 @@ def agent_steps(steps) -> Group:
     return Group(*(step_line(s.tool, s.args, s.output, s.ok) for s in steps))
 
 
+SHELL_SHOWN = 90  # a longer command is cut on its line (the approval then shows all of it)
+
+
 def shell_start(command: str) -> Text:
-    return tool_line("Bash", _short(command, 90))
+    return tool_line("Bash", _short(command, SHELL_SHOWN))
 
 
 def shell_done(result) -> Text:
@@ -138,7 +141,7 @@ def shell_done(result) -> Text:
         t.append("timed out", style="m.err")
     elif result.exit_code == 0:
         n = len(result.output_lines)
-        t.append("done" + (f" · {n} lines of output" if n else ""), style="m.ok")
+        t.append("done" + (f" · {n} line{'s' * (n != 1)} of output" if n else ""), style="m.ok")
     else:
         t.append(f"failed · exit {result.exit_code}", style="m.err")
         last = next((ln.strip() for ln in reversed(getattr(result, "output_lines", []) or []) if ln.strip()), "")

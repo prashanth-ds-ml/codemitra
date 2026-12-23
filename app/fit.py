@@ -266,7 +266,7 @@ _WORD = {"ok": "comfortable", "tight": "tight: may be slow, or fail on long chat
 def summary(fit: Fit) -> str:
     """One line, e.g. '✓ needs ~6.8 GB RAM + 5.2 GB GPU · 9.4 GB free · comfortable'."""
     if fit.verdict == "remote":
-        return f"☁ runs on {fit.source} at {fit.context // 1024}K · this machine's RAM is not used"
+        return f"☁  runs on {fit.source} at {fit.context // 1024}K · this machine's RAM is not used"
     parts = []
     if fit.source == "loaded":
         parts.append("already loaded")

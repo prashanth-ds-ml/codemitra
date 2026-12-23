@@ -95,7 +95,7 @@ def _invoke(llm, messages, timeout_s: float = PLAN_TIMEOUT_S) -> str:
 DISCUSSION_MAX_CHARS = 4000
 
 
-def with_discussion(request: str, messages: list, max_chars: int = DISCUSSION_MAX_CHARS) -> str:
+def with_discussion(request: str, messages: list, max_chars: int = DISCUSSION_MAX_CHARS, folder: str = "") -> str:
     """"ok lets build it" after talking an idea through: the task is the discussion, not those four words.
     The last few user messages and CodeMitra's last answer, newest kept first when it is too long (live 2026-11-11)."""
     from langchain_core.messages import AIMessage, HumanMessage
@@ -109,7 +109,8 @@ def with_discussion(request: str, messages: list, max_chars: int = DISCUSSION_MA
     text = "\n".join(parts) + (f"\n\nCodeMitra's last answer:\n{answer[:2000]}" if answer else "")
     if len(text) > max_chars:
         text = text[-max_chars:]
-    return f"{request}\n\nBuild what we discussed just before. What you said, in order:\n{text}" if text else request
+    where = f" The work is in the folder `{folder}/`: stay in it." if folder else ""  # E-325
+    return f"{request}\n\nBuild what we discussed just before.{where} What you said, in order:\n{text}" if text else request
 
 
 def _words(text: str) -> set[str]:

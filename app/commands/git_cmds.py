@@ -161,7 +161,7 @@ def _cmd_github(workspace: str, line: str, ask) -> str:
                  f"Account setting: `{name or 'gh active account'}` · logged in with gh: "
                  f"{', '.join(GH.accounts()) or 'none'}"]
         if login and name and login.lower() != name.lower():
-            lines.append(f"⚠ the token signs in as {login}, not {name}")
+            lines.append(f"⚠  the token signs in as {login}, not {name}")
         st = GH.state(workspace, fetch=False)
         if st.get("repo"):
             lines.append(f"This project: `{st['branch'] or 'detached'}` → {st['url'] or 'no remote'}")

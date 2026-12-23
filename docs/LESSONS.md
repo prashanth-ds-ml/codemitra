@@ -6,6 +6,8 @@ local-codex review and this project's planning. Add a lesson whenever an error c
 
 | ID | Area | Rule | Learned from |
 |---|---|---|---|
+| L-087 | Honesty | "Ready", "done" and "passed" are said only after the thing itself was tried and answered; a failed self-test that prints a warning and goes on is a lie to the next step | E-327, E-330 |
+| L-086 | Loops | A limit the model is only told about is not a limit: code ends the loop, and the note says why. What the model gets after a failure must say where it failed, or it guesses | E-323, E-324 |
 | L-085 | Performance | Work that runs on every turn is tried in a very big folder too (100,000 files), and has a limit on files, bytes and time; every test project had under 50 files, so a step that reads everything looked instant | E-320, E-321 |
 | L-084 | Terminal | Try a terminal change in a real console with real key events, not only with a fake input: the first run showed a stopped build saying "all tasks passed", which 2,264 tests had not | E-318, E-319 |
 | L-083 | Design | A step that can throw work away (drop a branch, delete, first commit) is tested with the user's own unsaved, staged and secret files present, and with Ctrl+C in the middle; the happy path hid six bugs in W1-W8. A promise in the design ("works on a branch") gets a test through the chat itself, not only on the module: the branch code was tested and never called | E-286..E-294 |

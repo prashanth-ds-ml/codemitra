@@ -13,24 +13,70 @@ from tests.test_backend_chat import Inputs, harness  # noqa: F401 - the driven c
 from tests.test_kaggle import FakeApi
 
 
-def test_ctrl_c_during_kaggle_start_hands_the_run_to_the_background(harness, monkeypatch, capsys):  # noqa: F811
-    def start(*a, **kw):
-        raise KeyboardInterrupt
-    monkeypatch.setattr(kaggle, "start", start)
-    started = []
-    real_start = threading.Thread.start
+def _held_back(monkeypatch):
+    """Keep only the background Kaggle start from running; every other thread runs."""
+    started, real_start = [], threading.Thread.start
 
-    def fake_start(self):  # only the background Kaggle start is held back; every other thread runs
+    def fake_start(self):
         if self.name == "codemitra-kaggle-start":
-            started.append(self.name)
+            started.append(self)
         else:
             real_start(self)
     monkeypatch.setattr(threading.Thread, "start", fake_start)
-    Inputs.script = ["/kaggle start", "exit"]
+    return started
+
+
+def test_kaggle_start_runs_in_the_background_once(harness, monkeypatch, capsys):  # noqa: F811
+    """E-331 (was E-236): a 30-minute queue held the chat until ctrl+c; a second start is not a second follower."""
+    monkeypatch.setattr(kaggle, "start", lambda *a, **kw: 1 / 0)  # never called in the chat's own thread
+    started = _held_back(monkeypatch)
+    Inputs.script = ["/kaggle start", "/kaggle start", "exit"]
     main._chat()
     out = " ".join(capsys.readouterr().out.split())
-    assert "codemitra-kaggle-start" in started
-    assert "following the run in the background" in out
+    assert len(started) == 1 and "in the background" in out and "starting already: uploading the notebook" in out
+
+
+def test_kaggle_stop_ends_the_background_start_without_an_error(harness, monkeypatch, capsys):  # noqa: F811
+    stopped, seen = threading.Event(), []
+
+    def start(*a, cancel=None, **kw):
+        assert cancel.wait(20)
+        seen.append("cancelled")
+        stopped.set()
+        raise kaggle.Cancelled("you stopped it")
+
+    def after_stop():
+        assert stopped.wait(20)
+        return "hello"
+    monkeypatch.setattr(kaggle, "start", start)
+    monkeypatch.setattr(kaggle, "stop", lambda echo=print: echo("asked"))
+    Inputs.script = ["/kaggle start", "/kaggle stop", after_stop, "exit"]
+    main._chat()
+    out = " ".join(capsys.readouterr().out.split())
+    assert seen == ["cancelled"] and "no longer waiting" in out and "did not start" not in out
+
+
+def test_an_old_failed_start_is_not_reported_once_connected(harness, monkeypatch, capsys):  # noqa: F811
+    """Live 2026-12-23: "Kaggle is ready", then "Kaggle did not start: getaddrinfo failed" with the next message."""
+    failed = threading.Event()
+
+    def start(*a, **kw):
+        failed.set()
+        raise kaggle.KaggleError("address does not answer")
+
+    def connected():
+        assert failed.wait(20)
+        for t in threading.enumerate():
+            if t.name == "codemitra-kaggle-start":
+                t.join(20)
+        remote.set_remote("https://k.trycloudflare.com/tok", 262144, "kaggle")
+        return "/kaggle start"
+    monkeypatch.setattr(kaggle, "start", start)
+    Inputs.script = ["/kaggle start", connected, "write the feature", "exit"]
+    main._chat()
+    out = " ".join(capsys.readouterr().out.split())
+    assert "Kaggle is ready" in out and "did not start" not in out
+    remote.clear()
 
 
 def test_an_unknown_kaggle_subcommand_shows_usage_not_status(harness, monkeypatch, capsys):  # noqa: F811

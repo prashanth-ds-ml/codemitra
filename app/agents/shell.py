@@ -669,6 +669,20 @@ def _user_shell_args(command: str) -> list[str]:
     return [os.environ.get("SHELL") or "/bin/sh", "-c", command]
 
 
+def _wait(proc: subprocess.Popen, timeout: float) -> None:
+    """`proc.wait(timeout)` in short steps: on Windows one long wait cannot be interrupted, so esc did nothing until
+    the command ended by itself."""
+    end = time.monotonic() + timeout
+    while True:
+        left = end - time.monotonic()
+        try:
+            proc.wait(timeout=max(0.0, min(left, 0.2)))
+            return
+        except subprocess.TimeoutExpired:
+            if left <= 0:
+                raise
+
+
 def execute(
     command: str,
     cwd: str | None = None,
@@ -775,6 +789,9 @@ def execute(
         proc = subprocess.Popen(
             _user_shell_args(command) if typed_by_user else _model_command_args(command, resolved_cwd),
             cwd=resolved_cwd,
+            # E-329: the keyboard is the chat's (your next message, esc). A pipe nobody writes to, not DEVNULL: a
+            # program that asks something waits, as before, instead of crashing on an end of input
+            stdin=None if typed_by_user else subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -787,7 +804,7 @@ def execute(
         t = threading.Thread(target=_reader, args=(proc.stdout, "out"), daemon=True)
         t.start()
         try:
-            proc.wait(timeout=timeout)
+            _wait(proc, timeout)
         except subprocess.TimeoutExpired:
             P.kill_tree(proc)  # E-192: npm.cmd -> node, uvicorn reloaders: the whole tree, not only the parent
             t.join(timeout=2)

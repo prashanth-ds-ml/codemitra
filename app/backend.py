@@ -103,6 +103,7 @@ class HealthState:
     last_ok: float = 0.0
     error: str = ""
     stage: str = ""                  # while a background Kaggle start runs: "loading the model", ...
+    stage_t: float = 0.0             # since when it is at that stage (E-331: a queue of 30 min said nothing)
     checked: float = 0.0
 
 
@@ -156,6 +157,8 @@ class Health:
 
     def starting(self, stage: str) -> None:
         with self._lock:
+            if stage != self.s.stage or self.s.state != "starting":
+                self.s.stage_t = self.clock()
             self.s.state, self.s.stage, self.s.name = "starting", stage, "kaggle"
 
     def start(self) -> None:
@@ -186,23 +189,24 @@ def status_text(kind: str, model: str, num_ctx: int, h: HealthState) -> tuple[st
     ctx = f"{num_ctx // 1024}K" if num_ctx else ""
     if kind == REMOTE:
         if h.state == "down":
-            return f"☁ {h.name or 'remote'} not answering · {short} {ctx}", "err"
+            return f"☁  {h.name or 'remote'} not answering · {short} {ctx}", "err"
         if h.state == "offline":
-            return f"☁ {h.name or 'remote'} · offline (no internet here) · {short} {ctx}", "warn"
+            return f"☁  {h.name or 'remote'} · offline (no internet here) · {short} {ctx}", "warn"
         hours = ""
         level = "ok"
         if h.hours_left is not None:
             hours = f" · {h.hours_left:.1f} h left"
             if h.hours_left < LOW_HOURS:
                 level = "warn"
-        return f"☁ {h.name or 'remote'} · {short} {ctx}{hours}", level
+        return f"☁  {h.name or 'remote'} · {short} {ctx}{hours}", level
     extra = ""
     if h.state == "starting":
-        extra = f" · ☁ starting: {h.stage}" if h.stage else " · ☁ starting"
+        mins = int((time.time() - h.stage_t) // 60) if h.stage_t else 0
+        extra = f" · ☁  starting: {h.stage}" + (f" · {mins} min" if mins else "") if h.stage else " · ☁  starting"
     elif h.state == "up":
-        extra = f" · ☁ {h.name} ready"
+        extra = f" · ☁  {h.name} ready"
     elif h.state == "offline":
-        extra = f" · offline: ☁ {h.name} waits"
+        extra = f" · offline: ☁  {h.name} waits"
     return f"💻 laptop · {short} {ctx}{extra}", "info" if extra else "ok"
 
 

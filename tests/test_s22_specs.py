@@ -285,3 +285,25 @@ def test_after_go_the_criteria_are_verified_and_yours_are_asked(harness, monkeyp
     crit = [r for r in rows if r["kind"] == "criteria"]
     assert crit and [r["status"] for r in crit[0]["results"]] == ["passed", "passed", "you"]
     assert [r for r in rows if r["kind"] == "criteria_answers"][0]["author"] == "user"
+
+
+def test_a_plan_whose_checks_all_pass_already_is_not_called_failed(harness, monkeypatch, capsys):  # noqa: F811
+    """E-326 (live 2026-12-23): it was planned again, got the same checks, and ended as "failed, 0 of 2 tasks"."""
+    state, ws = harness
+    (ws / "codemitra.toml").write_text('architecture = "phased"\n', encoding="utf-8")
+    (ws / "tests").mkdir()
+    for name in ("test_ac1_docs.py", "test_ac2_link.py"):
+        (ws / "tests" / name).write_text("def test_ok():\n    assert True\n", encoding="utf-8")
+    monkeypatch.setattr(P, "make_spec", lambda llm, task, pack, **k: (SPEC, ""))
+    monkeypatch.setattr(P, "replan_failed", lambda *a, **k: 1 / 0)  # the same plan again finds the same
+    monkeypatch.setattr(L, "run_plan", lambda text, w, llm, **kw: {
+        "tasks": {"T1": {"status": "check_passes", "tests": "1 passed", "summary": "passes before the work"}},
+        "passed_tasks": 0, "total_tasks": 2, "final_tests_passed": False, "final_tests": "3 failed, 2 passed",
+        "needs_help": [], "check_passes": ["T1"]})
+    monkeypatch.setattr(main.ui.menu, "choose", lambda c, title, options, default=None: "go")
+    Inputs.script = ["build a new feature: export the settlements to a PDF report and add a download button in the "
+                     "app, with tests", "exit"]
+    main._chat()
+    out = " ".join(capsys.readouterr().out.split())
+    assert "nothing to build" in out and "[change] not_checked" in out and "3 failed, 2 passed" in out
+    assert "[change] failed" not in out

@@ -97,6 +97,9 @@ Guards on the loops (code, not prompts):
 - **Unverified claims** ("all tests pass" with no run behind it) are flagged (E-110).
 - **Project rules** (D-109 C1, `core/rules.py`): `.codemitra/rules/*.md`, a first line `paths: <globs>`; a read/write/
   edit/append of a matching file carries the rule's text in its result, once per turn (chat) or per run (solve).
+- **A stuck turn, chat** (E-324): 3 failing rounds without fewer failing tests, or 6 in all, end the turn by code
+  (`loop_guard`, check `no_progress`). A hanging run names the test and the line (E-323)
+- **"Tests pass" without a run, chat** (E-327): the tests run once (45 s at most) before the answer is judged
 - **Tests after a change, chat** (D-109): a failed round is written to the debug journal and the next note carries it
   and asks for a `Cause:` line (C2); the first passing run checks once that the turn's new test files fail on the code
   before its source changes, in a temporary copy; a test that passes there is named to the model (C4,

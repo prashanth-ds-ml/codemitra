@@ -75,7 +75,7 @@ def cmd_remote(
             raise typer.Exit(1)
         data = remote.set_remote(target, ctx, name)
         names = ", ".join(str(m.get("name")) for m in models) or "none yet"
-        M.console.print(f"☁ remote set: {name} · {remote.shown(data['url'])} · {ctx // 1024}K context · models: {names}\n"
+        M.console.print(f"☁  remote set: {name} · {remote.shown(data['url'])} · {ctx // 1024}K context · models: {names}\n"
                       "  Start (or restart) CodeMitra: every model call now goes there. `codemitra remote off` to go back.")
         return
     if action == "off":
@@ -88,7 +88,7 @@ def cmd_remote(
     models, err = remote.probe(r["url"], timeout=10)
     state = f"✗ not reachable ({err})" if err else "✓ reachable · models: " + (
         ", ".join(str(m.get("name")) for m in models) or "none")
-    M.console.print(f"☁ {r.get('name')} · {remote.shown(r['url'])} · {int(r.get('num_ctx') or 0) // 1024}K · {state}")
+    M.console.print(f"☁  {r.get('name')} · {remote.shown(r['url'])} · {int(r.get('num_ctx') or 0) // 1024}K · {state}")
 
 
 M.cli.command("remote")(cmd_remote)
@@ -135,7 +135,7 @@ def cmd_kaggle(
                 M.console.print("Usage: codemitra kaggle use now|when-needed|never")
                 raise typer.Exit(2)
             backend.save_prefs(kaggle_use=path, onboarded=True)
-            M.console.print(f"☁ Kaggle {backend.USE_TEXT[path]}")
+            M.console.print(f"☁  Kaggle {backend.USE_TEXT[path]}")
         elif action == "start":
             try:
                 kaggle.start(model or _kaggle_model(), ctx, idle_min=idle, max_hours=hours, echo=M.console.print)

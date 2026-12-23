@@ -116,7 +116,7 @@ def test_switching_between_kaggle_and_the_laptop(harness, capsys):
     assert len(reports) == 1 and "explain the code" in reports[0].read_text(encoding="utf-8")
     assert Inputs.defaults[-1] == "change the code"
     assert remote.active() is None  # a dead Kaggle address is forgotten
-    assert any("☁ kaggle" in t for t in Inputs.toolbars) and any("💻 laptop" in t for t in Inputs.toolbars)
+    assert any("☁  kaggle" in t for t in Inputs.toolbars) and any("💻 laptop" in t for t in Inputs.toolbars)
 
 
 def test_kaggle_dead_at_start_reports_on_the_last_session(harness, capsys):
