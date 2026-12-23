@@ -3,7 +3,7 @@
 Current state only; the history of this file is at the end of [PROGRESS_LOG.md](PROGRESS_LOG.md). The plan is
 [ROADMAP.md](ROADMAP.md), "Final plan (D-104)"; the release list is [RELEASE.md](RELEASE.md).
 
-**2026-12-23 (evening): the first long live session after D-114 was watched, and what it showed is fixed (E-323..E-331, and E-048).** On the local branch `v1-ui`: not pushed, not in the daily install. Tests that hang say where; a stuck turn is ended by code; "continue" goes on with the same work; "tests pass" is checked; Kaggle starts in the background and says "ready" only for a working address; the box stays together. Full suite 2,354 passed; checked in a real Windows console with a fake model. **Not checked yet:** the new notebook on Kaggle itself, and all of it with the real model.
+**2026-12-23 (evening): the first long live session after D-114 was watched, and what it showed is fixed (E-323..E-331, and E-048).** Pushed to `main` and in the daily install the same day. Tests that hang say where; a stuck turn is ended by code; "continue" goes on with the same work; "tests pass" is checked; Kaggle starts in the background and says "ready" only for a working address; the box stays together. Full suite 2,354 passed; checked in a real Windows console with a fake model. **Not checked yet:** the new notebook on Kaggle itself, and all of it with the real model.
 
 **2026-12-23 (later): the box and the status line stay at the bottom while it works (D-114), and E-322 is fixed.** In the daily install; pushed to `main` the same day.
 
