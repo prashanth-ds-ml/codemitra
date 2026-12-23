@@ -220,7 +220,7 @@ def test_push_in_the_chat_shows_its_note(harness, monkeypatch, capsys):  # noqa:
     Inputs.script = ["/push", "exit"]
     main._chat()
     out = " ".join(capsys.readouterr().out.split())
-    assert "[command] done: /push" in out
+    assert "✓ Done · /push" in out
     rows = _chat_rows(ws)
     assert any(r["kind"] == "run_end" and r.get("command") == "/push" and r["outcome"] == "done" for r in rows)
 

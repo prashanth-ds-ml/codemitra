@@ -11,6 +11,7 @@ from rich.console import Group
 from rich.text import Text
 
 from app.ui.theme import P
+from app.ui.words import plain, steps
 
 MARK = "●"
 ELBOW = "⎿"
@@ -227,25 +228,65 @@ def _took(seconds: float) -> str:
 
 
 _NOTE_HEAD = re.compile(r"\[(\w+)\] (\w+): ")
+_ENDED = {"done": ("✓ Done", "m.ok"), "failed": ("✗ Not done yet", "m.err"), "stopped": ("– Stopped", "m.info"),
+          "not_checked": ("– Not fully checked", "m.info")}
 
 
 def note_card(text: str) -> Text:
-    """A workflow's handoff note (its 5 lines, word for word): the outcome in colour, the labels dim, Next marked."""
-    out = Text()
-    for n, line in enumerate(str(text).splitlines()):
-        if n:
-            out.append("\n")
+    """How a workflow ended (D-115): its handoff note in plain words, without the lines that say nothing."""
+    out, failed = Text(), False
+    for line in str(text).splitlines():
         head = _NOTE_HEAD.match(line)
         if head:
-            style = {"done": "m.ok", "failed": "m.err"}.get(head.group(2), "m.info")
-            out.append(f"  {line}", style=f"bold {P['ok' if style == 'm.ok' else 'err' if style == 'm.err' else 'info']}")
+            said, style = _ENDED.get(head.group(2), (head.group(2), "m.info"))
+            title, failed = _short(line[head.end():], 80), head.group(2) == "failed"
+            out.append(f"  {said}", style=f"bold {P['ok' if style == 'm.ok' else 'err' if style == 'm.err' else 'info']}")
+            out.append(f" · {title}" if title else "", style="m.text")
             continue
         label, sep, rest = line.partition(": ")
-        if not sep:
-            out.append(f"  {line}", style="m.text")
+        if sep and rest in ("nothing", "nothing left"):
             continue
-        out.append(f"  {label}: ", style="m.accent" if label == "Next" else "m.faint")
-        out.append(rest, style="m.dim" if rest in ("nothing", "nothing left") else "m.text")
+        out.append("\n")
+        if not sep:
+            out.append(f"  {plain(line)}", style="m.text")
+            continue
+        label = "Still open" if failed and label == "Not checked" else label  # it was checked, and it does not hold
+        out.append(f"    {label}: ", style="m.accent" if label == "Next" else "m.faint")
+        out.append(steps(plain(rest)).replace("`", ""), style="m.text")
+    return out
+
+
+SPEC_FILES = 6
+
+
+def spec_card(spec, tasks, files: list[str], problem: str = "") -> Text:
+    """A spec at a glance, for your yes or no (D-115): the whole text is one choice away."""
+    def part(name: str) -> str:
+        m = re.search(rf"^##\s*{name}\s*\n(.*?)(?=^##\s|\Z)", spec.text, re.I | re.M | re.S)
+        return m.group(1).strip() if m else ""
+
+    out = Text.assemble(("  " + (spec.title or "The plan").replace("`", ""), "m.accent.b"))
+    goal = " ".join(part("Goal").replace("`", "").split())
+    if goal:
+        out.append("\n  " + _short(goal, 260), style="m.text")
+
+    def rows(label: str, items: list[str], marks: list[str] | None = None, style: str = "m.text") -> None:
+        if items:
+            out.append(f"\n\n  {label}", style="m.dim")
+        for n, item in enumerate(items):
+            out.append(f"\n    {marks[n] if marks else '•'} ", style="m.faint")
+            out.append(item.replace("`", ""), style=style)
+
+    rows(f"{len(tasks)} step{'s' if len(tasks) != 1 else ''}", [_short(t.title, 110) for t in tasks])
+    shown = files[:SPEC_FILES]
+    if shown:
+        rows("Files", [", ".join(shown) + (f" and {len(files) - len(shown)} more" if len(files) > len(shown) else "")])
+    rows("Done when", [_short(c.text, 150) + (" (you check)" if c.by_you else "") for c in spec.criteria],
+         [f"{re.sub(r'[^0-9]', '', c.id)}." for c in spec.criteria])
+    rows("Needs installing", [", ".join(spec.packages)] if spec.packages else [])
+    if problem:
+        out.append("\n\n  ⚠  A problem in this spec: ", style="m.err")
+        out.append(steps(problem), style="m.info")
     return out
 
 

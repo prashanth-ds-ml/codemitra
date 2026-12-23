@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from pathlib import Path
 
@@ -54,7 +55,7 @@ class EventPrinter:
         d = e.data
         if e.kind == "task":
             self.c.print()
-            self.c.print(Text(f"━━ {d['id']}: {d['title']}", style="m.accent.b"))
+            self.c.print(Text(f"━━ {ui.words.steps(d['id'] + ': ' + d['title'])}", style="m.accent.b"))
         elif e.kind == "think":
             self.c.print(Text(f"✻ thought · {d['tokens']} tokens", style="m.faint"))
         elif e.kind == "say":
@@ -63,18 +64,20 @@ class EventPrinter:
             if d["name"] != "run_tests":  # test runs are shown by the "tests" event
                 self.c.print(ui.step_line(_tool_name(d["name"]), d["args"], d["output"], d["ok"]))
         elif e.kind == "tests":
-            label = "Tests" + (" (all)" if d.get("final") else "")
-            self.c.print(ui.tool_line(label, ok=d["passed"], detail=("passed · " if d["passed"] else "failed · ")
-                                      + d["summary"]))
+            label = "Tests of the project" if d.get("final") else "Tests"
+            said = ui.words.plain(d["summary"])
+            word = "" if re.search(r"passed|failed|could not|no tests|timed out", said) else \
+                "passed · " if d["passed"] else "failed · "
+            self.c.print(ui.tool_line(label, ok=d["passed"], detail=word + said))
         elif e.kind == "note":
-            self.c.print(Text("  · " + d["text"], style="m.dim" if d.get("ok", True) else "m.err"))
+            self.c.print(Text("  · " + ui.words.steps(ui.words.plain(d["text"])), style="m.dim" if d.get("ok", True) else "m.err"))
         elif e.kind == "done":
             ok = d["status"] == "passed"
             self.c.print(ui.tool_line("Done" if ok else d["status"].capitalize(), ok=ok,
                                       detail=f"{d['summary'][:160]} · {d['steps']} steps · {d['seconds']}s"))
             for label, key in (("Verified", "verified"), ("Not verified", "not_verified")):  # D-104 B2
                 if d.get(key):
-                    self.c.print(Text(f"  {label}: {d[key]}", style="m.dim" if key == "verified" else "m.err"))
+                    self.c.print(Text(f"  {label}: {ui.words.plain(d[key])}", style="m.dim" if key == "verified" else "m.err"))
 
 
 _NAMES = {"list_files": "list_directory", "write_file": "create_file", "search": "search_text"}

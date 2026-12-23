@@ -158,6 +158,6 @@ def test_the_chat_sends_a_pasted_error_through_the_debug_flow(harness, monkeypat
     Inputs.script = [_report(ws), "exit"]  # D-111 W3: no terminal: the plan goes on unasked (recorded)
     main._chat()
     out = " ".join(capsys.readouterr().out.split())
-    assert "Fix plan" in out and "[fix] done" in out
+    assert "Fix plan" in out and "✓ Done · " in out
     assert "debug flow" in out and "Fixed and checked" in out and "test_repro_1.py" in out
     assert seen["root"] == ws.resolve()

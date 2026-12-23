@@ -183,5 +183,5 @@ def test_the_header_keeps_the_project_name_and_drops_developer_rows(harness, cap
     main._chat()
     out = capsys.readouterr().out
     assert "learning" not in out and "dashboard (not running)" not in out
-    tips_at = out.rfind("rate an answer")
+    tips_at = out.rfind("tip: ")
     assert tips_at > out.rfind("╰")  # the tips line comes after the header box

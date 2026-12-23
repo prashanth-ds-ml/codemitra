@@ -8,6 +8,8 @@ that fails without it. Before fixing anything, search this file and [LESSONS.md]
 
 | ID | Date | Milestone | Severity | Found by | Title | Status | Fix |
 |---|---|---|---|---|---|---|---|
+| E-337 | 2026-12-23 | v1.0 live use | Low | user's session, pictures | Lines broke in the middle of words ("l / ose") in the message you sent, and long lines went on at the left edge | prompt_toolkit's own drawing of the input stayed on the screen, and it breaks a line anywhere; rich wraps a text to column 0 | F-337 |
+| E-336 | 2026-12-23 | v1.0 live use | Low | user's session, pictures | "Here's what I found:" was marked Unverified in red | the "I found / I checked" rule took a sentence that only starts a list as a claim | F-336 |
 | E-335 | 2026-12-23 | v1.0 live use | High | user's session, watched by Claude | A spec CodeMitra knew was wrong ("tests are not inside a project folder") was offered with Go first and built; AC-2 was then "passed" by an old feature's test with the same name | fixed | F-335 |
 | E-334 | 2026-12-23 | v1.0 live use | High | user's session, watched by Claude | The tests at the end of a build ran for every project of the folder when the spec named two folders or a top-level test: another project's test_movement.py opened a game window each time | fixed | F-334 |
 | E-333 | 2026-12-23 | v1.0 live use | High | user's session, watched by Claude | Four builds ended "done, nothing left to check" next to "2 errors" (one also with AC-3 ✗): only the steps' own results counted. "check: manual review of ..." was run as a command and shown as failed | fixed | F-333 |

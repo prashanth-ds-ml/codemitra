@@ -13,6 +13,10 @@ _CHECKED = re.compile(
     r"\b(confirm(ed|s)?|verified|verify that|i (found|searched|looked (it )?up|checked)|we found|"
     r"according to (my|the) (search|results)|search(es)? (show|showed|shows|confirm)|found that)\b",
     re.IGNORECASE)
+# D-115 (live 2026-12-23): "Here's what I found:" only starts a list; it was marked Unverified in red
+_LEAD_IN = re.compile(r"^\W*(?:(?:so|ok|okay|now),?\s+)?(?:here(?:'|’)?s|here (?:is|are)|(?:this|these|below|that)(?:'|’)?s?"
+                      r"(?: (?:is|are))?)\s+(?:a (?:short )?(?:list|summary) of )?what (?:i|we)(?:(?:'|’)ve| have)?\s+"
+                      r"(?:found|checked|looked at|see)\b[^.!?\d]{0,40}[:.]?\s*$", re.I)
 # says the tests pass
 _TESTS = re.compile(r"\b(all (the )?tests? (now )?(pass|passed|passing)|tests? (now |all )?(pass|passed|are passing)|"
                     r"tests? (are )?(now )?(all )?(passing|green)|tests? (are )?green)\b", re.IGNORECASE)
@@ -199,7 +203,7 @@ def claims(text: str, tools: list[tuple[str, bool, str]], changed: bool = False,
         if changed and _DONE.search(s) and not says_untested:
             add("done", s, "true" if tested_ok else "false" if (tests_failed or stale) else "unchecked")
             continue
-        if _CHECKED.search(s):
+        if _CHECKED.search(s) and not _LEAD_IN.search(s):
             add("checked", s, "true" if _backed(s, evidence) else "false")
     return out
 
@@ -218,6 +222,12 @@ def false_claims(found: list[dict]) -> list[str]:
     change that no test run backs (D-078 #3: done / fixed needs the turn's last test run to have passed)."""
     return [c["text"] for c in found
             if c["verdict"] == "false" or (c["verdict"] == "unchecked" and c["kind"] == "done")]
+
+
+def only_a_look(claims: list[str]) -> bool:
+    """These claims say it looked something up; none says that something works, passes or was changed."""
+    return bool(claims) and not any(_TESTS.search(c) or _CHANGED.search(c) or _DONE.search(c) or _SUCCESS.search(c)
+                                    for c in claims)
 
 
 def recalled_line(found: list[dict]) -> str:

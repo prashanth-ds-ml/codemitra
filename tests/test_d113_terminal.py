@@ -212,7 +212,7 @@ def test_a_stopped_build_never_says_it_passed(chat, monkeypatch, capsys):  # noq
     st = chat["talk"]("/do add a report")
     note = handoff_note.last(st["ws"])
     resume_md = (st["ws"] / ".codemitra" / "resume.md").read_text(encoding="utf-8")
-    assert note.status == "stopped" and note.changed[0] == "1 of 2 tasks" and "stopped it at T2" in note.not_checked[0]
+    assert note.status == "stopped" and note.changed[0] == "1 of 2 steps" and "stopped it at T2" in note.not_checked[0]
     assert "all tasks passed" not in resume_md + capsys.readouterr().out and "T1 ✓" in resume_md
     assert "you stopped it at T2" in resume_md
 
@@ -520,10 +520,10 @@ def test_edited_since_ignores_line_endings(tmp_path):
 
 # ── the note ─────────────────────────────────────────────────────────────────
 
-def test_the_note_card_keeps_every_word():
+def test_the_note_card_says_how_it_ended_and_leaves_empty_lines_out():
     note = handoff_note.Note("fix", "done", "the crash", changed=["a.py"], next="/diff")
     assert [x.strip() for x in ui.note_card(handoff_note.short(note)).plain.splitlines()] == \
-        handoff_note.short(note).splitlines()
+        ["✓ Done · the crash", "Changed: a.py", "Next: /diff"]
 
 
 def test_the_answer_shows_what_was_read_first():

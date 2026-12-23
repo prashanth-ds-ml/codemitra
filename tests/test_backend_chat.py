@@ -132,7 +132,7 @@ def test_kaggle_dead_at_start_reports_on_the_last_session(harness, capsys):
     main._chat()
     out = " ".join(capsys.readouterr().out.split())
     # E-107: one line at start-up; the full report (with the turns) only in its file
-    assert "Kaggle ended while CodeMitra was closed" in out and "1 turn, no files changed" in out
+    assert "Kaggle ended while CodeMitra was closed" in out and "report in" not in out
     assert "build the paddle" not in out and "is not answering" not in out and "What you asked" not in out
     reports = list((ws / ".codemitra" / "reports").glob("kaggle-ended-*.md"))
     assert reports and "build the paddle" in reports[0].read_text(encoding="utf-8")
@@ -234,7 +234,7 @@ def test_case2_key_works_asks_when_with_when_needed_first(harness, monkeypatch, 
     Inputs.script = ["exit"]
     main._chat()  # case 3: said yes: one line, no question
     out = " ".join(capsys.readouterr().out.split())
-    assert asked == [] and "Kaggle ready · 28.1 h left · starts when you ask for work" in out
+    assert asked == [] and "starts when you ask for work" not in out  # D-115: ready is no news
 
 
 def test_case3_now_starts_in_the_background_at_start(harness, monkeypatch, tmp_path):
@@ -402,7 +402,7 @@ def test_a_big_request_is_planned_then_built_after_go(harness, monkeypatch, caps
     Inputs.script = ["build a score system for the game with a high score file and a menu", "exit"]
     main._chat()
     out = " ".join(capsys.readouterr().out.split())
-    assert "a spec first" in out and "Feature: score counter" in out  # Stage 2.2: a spec you approve
+    assert "a spec first" in out and "score counter" in out and "Done when" in out  # Stage 2.2: a spec you approve
     assert asked and asked[-1][0] == "Approve this spec?" and asked[-1][2] == "go"
     assert runs and runs[0]["git"] is False and "### T1: score class" in runs[0]["text"]
     resume_note = (ws / ".codemitra" / "resume.md").read_text(encoding="utf-8")

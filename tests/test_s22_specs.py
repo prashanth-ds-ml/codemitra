@@ -305,5 +305,5 @@ def test_a_plan_whose_checks_all_pass_already_is_not_called_failed(harness, monk
                      "app, with tests", "exit"]
     main._chat()
     out = " ".join(capsys.readouterr().out.split())
-    assert "nothing to build" in out and "[change] not_checked" in out and "3 failed, 2 passed" in out
-    assert "[change] failed" not in out
+    assert "nothing to build" in out and "– Not fully checked" in out and "3 of 5 tests failed" in out
+    assert "Not done yet" not in out

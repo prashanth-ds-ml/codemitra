@@ -461,8 +461,9 @@ def _offer_bigger_context(cfg: dict, model: str, num_ctx: int, *, best=None, cho
     return size if answer == "grow" else 0
 
 
-def _print_memory_fit(model: str, num_ctx: int, base_url: str) -> None:
+def _print_memory_fit(model: str, num_ctx: int, base_url: str, quiet_ok: bool = False) -> None:
     """Startup line: can this machine run the model at this context, and what to close if not (D-040).
+    `quiet_ok`: nothing is said when it fits (D-115, the start screen).
     Only warns; never blocks the start."""
     from app import fit as fit_mod
     try:
@@ -470,6 +471,8 @@ def _print_memory_fit(model: str, num_ctx: int, base_url: str) -> None:
     except Exception as exc:  # a failed check must not stop CodeMitra
         M.console.print(M.Text(f"  ? could not check memory: {exc}", style="m.faint"))
         return None
+    if quiet_ok and fit.verdict == "ok":
+        return fit
     style = {"ok": "m.ok", "tight": "m.info", "no": "m.err"}.get(fit.verdict, "m.faint")
     M.console.print(M.Text("  " + fit_mod.summary(fit), style=style))
     for line in fit_mod.advice(fit):

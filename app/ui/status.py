@@ -46,6 +46,7 @@ def status_line(
     right: list[tuple[str, str]] | None = None,
     right_compact: list[tuple[str, str]] | None = None,
     width: int | None = None,
+    project: str = "",
 ) -> list[tuple[str, str]]:
     """prompt_toolkit formatted text for the bottom toolbar. `backend` (D-062 B1), e.g. '☁ kaggle · qwen3.5 256K ·
     28.1 h left', replaces the model name: where the model runs, and the hours left."""
@@ -71,9 +72,13 @@ def status_line(
     elif not right:
         tail.append(("class:status.rule", "   shift+tab mode · /help"))
     columns = width or shutil.get_terminal_size((100, 24)).columns
-    where = [("class:status", f" · {folder}")] + ([("class:status", f" ({branch})")] if branch else [])
-    while where and _text_len(must + where + tail) > columns - 1:  # a narrow window: one line; the branch goes
-        where.pop()                                                # first, then the folder (D-114)
+    # D-115: in a folder of projects, the one CodeMitra works on. A narrow window: one line; the branch goes first,
+    # then the folder (D-114), the project last
+    here = [("class:status", f" · {folder}")]
+    works_on = [("class:status", " › "), ("class:status.accent", project)] if project else []
+    options = [here + works_on + ([("class:status", f" ({branch})")] if branch else []), here + works_on]
+    options += [[("class:status", " · "), ("class:status.accent", project)]] if project else []
+    where = next((w for w in options if _text_len(must + w + tail) <= columns - 1), [])
     parts = must + where + tail
     return parts + _right_aligned(parts, right, right_compact, width)
 

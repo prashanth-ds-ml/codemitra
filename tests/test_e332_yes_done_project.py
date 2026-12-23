@@ -151,7 +151,7 @@ def test_failing_tests_at_the_end_are_never_done(harness, monkeypatch):  # noqa:
 
 def test_a_criterion_that_does_not_hold_is_never_done(harness, monkeypatch):  # noqa: F811
     note, _ = _build(harness, monkeypatch, passed=True, final="3 passed", mine="no")
-    assert note.status == "failed" and note.not_checked == ["not met: AC-3"]
+    assert note.status == "failed" and note.not_checked[0].startswith("not met: AC-3 (a developer reads")
 
 
 def test_tests_that_failed_before_are_said_and_not_called_done(harness, monkeypatch):  # noqa: F811
@@ -161,7 +161,7 @@ def test_tests_that_failed_before_are_said_and_not_called_done(harness, monkeypa
 
 def test_done_says_what_is_yours_to_check(harness, monkeypatch):  # noqa: F811
     note, _ = _build(harness, monkeypatch, passed=True, final="3 passed")
-    assert note.status == "done" and note.not_checked == ["AC-3: yours to check"]
+    assert note.status == "done" and note.not_checked[0].startswith("yours to check: a developer reads")
 
 
 @pytest.mark.parametrize("check, yours", [("you check", True), ("manual review of `a/README.md`", True),
@@ -232,7 +232,7 @@ def test_a_known_problem_offers_the_fix_first(harness, monkeypatch):  # noqa: F8
     monkeypatch.setattr(main.ui.menu, "choose", choose)
     Inputs.script = ["build a new feature: a page that shows math functions with sliders and graphs, with tests", "exit"]
     main._chat()
-    assert asked[0] == (["fix", "change", "go", "save", "cancel"], "fix")
+    assert asked[0] == (["fix", "change", "full", "go", "save", "cancel"], "fix")
     assert "no task makes AC-3 true" in said[1]
     assert asked[2][1] == "change" and "fix" not in asked[2][0]  # tried twice: now it is your call
     assert not list((ws / ".codemitra" / "runs").glob("plan-*"))

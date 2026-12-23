@@ -148,7 +148,7 @@ Projects (W7): `/new <name>` · `/add <library>`.
 Changes and git: `/diff` · `/undo [all]` · `/rewind` (D-113, `core/rewind.py`) · `/commit [msg] [--generate]` · `/push` · `/pull` · `/github [use <account>]`.
 Feedback: `/good [note]` · `/bad [why]` · `/rate <1-5>` · `+` / `-` on the empty prompt.
 Session: `/help` (the 12 most used; `/help all` every command, W7) · `/status` · `/doctor` · `/free` · `/model` · `/model use <m>` · `/context [128k|256k|auto]` ·
-`/think on|off` · `/mode` · `/role` · `/compact` · `/clear` · `/resume` · `/copy` · `/logs` · `/report` · `/theme [name]` · `?` (keys) · `exit`.
+`/think on|off` · `/mode` · `/project [name|off]` (D-115: the project worked on, in a folder of several) · `/role` · `/compact` · `/clear` · `/resume` · `/copy` · `/logs` · `/report` · `/theme [name]` · `?` (keys) · `exit`.
 Leaving (D-113, `core/after_exit.py`): in a terminal, `exit` starts a small background process and closes; it labels how
 the answers went, saves the conversation's threads, rebuilds the dashboard and counts the signals to review. With no
 terminal the same work runs before leaving. If it cannot run, the next start catches the threads up.
@@ -213,7 +213,7 @@ make it, add it, push now) are `answer` rows next to the older row kinds (`try_s
 
 `core/handoff_note.py`: a workflow ends with a `Note` written by code (workflow, status done / stopped / failed /
 not_checked, title, changed, checked, not checked, next; the model's one "why" line labelled as its view). Saved in
-`.codemitra/handoffs.jsonl` (secrets masked, a damaged line skipped) plus a `handoff` row in the run log; shown as 5 lines; `/last` shows the full note. The
+`.codemitra/handoffs.jsonl` (secrets masked, a damaged line skipped) plus a `handoff` row in the run log; shown as a card in plain words, empty lines left out (D-115); the chat keeps the exact 5 lines; `/last` shows the full note. The
 chat keeps the last 3 notes of the last 12 hours in mind: they go next to your message with the knowledge notes
 (recorded as `knowledge` names `handoff`), never in the fixed prompt.
 W9: `/try` ends with a `run` note (ended / still running / crashed / could not start, the command and log file in

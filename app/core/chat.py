@@ -859,6 +859,8 @@ class ChatSession:
         self.thinking: bool | None = None  # the model's thinking setting for this role (None = model default)
         self._prev_user_full = ""   # the last request in full, to notice when you ask the same thing again
         self._handed_off = ""       # E-215: the request this turn handed to the planner (its turn is not a new ask)
+        self.pinned = False         # D-115: /project picked the focus
+        self._several = (-1e9, False)
         self.focus = ""             # E-126: the project folder this conversation works on (several in one folder)
         self._last_answer_text = ""  # D-079: the last answer and whether it worked on files, for the next verdict
         self._last_did_work = False
@@ -1053,10 +1055,10 @@ class ChatSession:
         self._prev_user_full = str(user)
         named = self._named_project(str(user))
         if named and named != self.focus:  # "we are talking about neon chomp": the focus follows the user
-            self.focus = named
+            self.focus, self.pinned = named, False
             self.rec.write("focus", turn=self.turn_no, folder=named, by="user")
         elif self.focus and not named and _NEW_PROJECT.search(str(user)):  # E-332: the last project is not this one
-            self.focus = ""
+            self.focus, self.pinned = "", False
             self.rec.write("focus", turn=self.turn_no, folder="", by="user")
         said = " ".join(str(user).split())
         self._last_user = said if len(said) <= 50 else said[:49] + "…"
@@ -1072,6 +1074,18 @@ class ChatSession:
         except OSError:
             return []
 
+    def several_projects(self) -> bool:
+        """For the status line, drawn twice a second: looked up at most every 10 seconds."""
+        now = time.monotonic()
+        if now - self._several[0] > 10:
+            self._several = (now, T.is_multi_project(self.ws.root))
+        return self._several[1]
+
+    def work_on(self, folder: str) -> None:
+        """`/project`: you picked it, so a file CodeMitra touches elsewhere does not move it; naming another does."""
+        self.focus, self.pinned = folder, bool(folder)
+        self.rec.write("focus", turn=self.turn_no, folder=folder, by="project")
+
     def _named_project(self, text: str) -> str:
         """The project folder the message names ("neon chomp", "neon_chomp/", "brick breaker"), or ''."""
         low = re.sub(r"[_\-/\\.]+", " ", (text or "").lower())
@@ -1082,7 +1096,7 @@ class ChatSession:
     def _touch_project(self, name: str, args: dict) -> None:
         """A file changed or read in a project folder makes that folder the focus (E-126)."""
         path = str(args.get("path") or "")
-        if not path or name not in CHANGE_TOOLS + ("read_file", "make_dir"):
+        if self.pinned or not path or name not in CHANGE_TOOLS + ("read_file", "make_dir"):
             return
         folder = T.project_dir(self.ws.root, path)
         if folder and folder != self.focus and (name != "read_file" or not self.focus):

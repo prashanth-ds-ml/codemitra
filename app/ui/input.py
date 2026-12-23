@@ -416,6 +416,9 @@ class InputBox:
             refresh_interval=0.5,
             **kwargs,
         )
+        # D-115: the box goes when you press Enter and the chat prints your message, whole words per line
+        self.session.app.erase_when_done = True
+        self.shown = ""
         keep_together(self.session)
 
     def remember(self, text: str) -> None:
@@ -424,7 +427,10 @@ class InputBox:
 
     def prompt(self, default: str = "") -> str:
         """The next message, with folded pastes expanded. Raises EOFError when the user quits."""
-        text = rating(self.state, self.session.prompt(default=default))
+        self.shown = ""
+        typed = self.session.prompt(default=default)
+        self.shown = typed.strip()  # a long paste stays folded on the screen
+        text = rating(self.state, typed)
         if text in (RATE_GOOD, RATE_BAD):
             return text
         out = expand_pastes(self.state, text)

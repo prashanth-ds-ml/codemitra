@@ -213,6 +213,8 @@ def _print_phase0_status(cwd: str | None = None) -> None:
 
 
 RATE_HINT_EVERY = 5           # D-079: the 'worked? + / -' hint at most once in this many turns
+KAGGLE_FEW_HOURS = 3.0
+REVIEW_STEP = 25  # D-115: the start mentions the answers that wait for your review again after this many more
 OFFLINE_KAGGLE = "no internet on this machine: Kaggle keeps running and is used again when you are back online"
 
 
@@ -357,6 +359,7 @@ _COMMAND_HELP = [
         ("/context",       "Context use and when it compacts · /context 128k|256k|auto changes the size"),
         ("/think on|off",  "Show or hide the model's reasoning"),
         ("/mode [name]",   "Show or change the session mode"),
+        ("/project [name]", "The project CodeMitra works on, in a folder that holds several"),
         ("! <command>",    "Run a shell command in the workspace (e.g. ! pytest -q)"),
         ("/test [cmd]",    "Run the tests (default: pytest)"),
         ("/fix <cmd>",     "Run a command, and edit + retry until it passes (bounded)"),
@@ -387,7 +390,7 @@ _HELP_TOP = ("/help", "/plan <task>", "/try [args]", "/fix <cmd>", "/test [cmd]"
 # D-113: `/help all` and the groups it is read in; a command in no group is listed under "More"
 _HELP_GROUPS = (
     ("Every day", ("/plan", "/try", "/test", "/fix", "/diff", "/undo", "/rewind", "/review", "/copy", "/last", "!")),
-    ("Your project", ("/new", "/add", "/init", "/rules", "/spec", "/commit", "/push", "/github")),
+    ("Your project", ("/project", "/new", "/add", "/init", "/rules", "/spec", "/commit", "/push", "/github")),
     ("This chat", ("/help", "/status", "/mode", "/theme", "/context", "/compact", "/clear", "/resume", "/good", "/bad",
                    "/rate", "exit")),
     ("Model and machine", ("/model", "/role", "/think", "/free", "/kaggle", "/doctor")),
@@ -1150,7 +1153,7 @@ def _chat():
             return  # shown by their own hooks
         if name == "run_tests":
             first = out.splitlines()[0] if out else ""
-            console.print(ui.tool_line("Tests", ok=ok, detail=first))
+            console.print(ui.tool_line("Tests", ok=ok, detail=ui.words.plain(first)))
             ui_state.folded.remember("Test output", out)
             return
         if name in ("write_file", "edit_file"):
@@ -1254,7 +1257,7 @@ def _chat():
                 result.ok or result.still_running)  # E-041: running != failed
 
     if _me_created:
-        console.print(Text(f"  ✎ created {_me_created}: add your name, mail signature, tone and stack; CodeMitra reads it "
+        console.print(Text(f"  ✎  created {_me_created}: add your name, mail signature, tone and stack; CodeMitra reads it "
                            "every turn", style="m.faint"))
     chat = ChatSession(
         workspace=cfg["workspace"],
@@ -1292,15 +1295,13 @@ def _chat():
         folder=_tail_display(str(cfg["workspace"]), 60),
         context=num_ctx,
         placement=_placement,
-        mcp_servers=_mcp_names,
-        loaded=loaded,
         roles=_roles_line,
         version=_version_line,
         dashboard=_dash_line,
     ))
     if _fit_note:
         console.print(Text("  " + _fit_note, style="m.info"))
-    _fit = _print_memory_fit(model, num_ctx, cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434")
+    _fit = _print_memory_fit(model, num_ctx, cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434", quiet_ok=True)
     if cfg.get("remote") == "kaggle":  # Kaggle's own count of your GPU hours (D-061)
         try:
             from app import kaggle as _kaggle
@@ -1358,6 +1359,7 @@ def _chat():
             cwd=shell_agent.get_cwd(),
             notice=ui_state.current_notice(),
             width=width,
+            project=chat.focus if chat.several_projects() else "",
             **dict(zip(("backend", "backend_level"),
                        backend_mod.status_text(bsession.kind, model, num_ctx, health.s))),
             **_machine_block(speed),
@@ -1516,7 +1518,9 @@ def _chat():
                      kaggle={"session_min": session_min, "left_h": health.s.hours_left})
         path = handoff.write(ws_path, handoff.build(**facts))  # the file keeps every turn
         if startup:  # E-107: one line; the last session is in the file and in "where did we stop"
-            console.print(Text("  " + handoff.startup_line(all_turns, ws_path, session_min, path), style="m.info"))
+            # D-115: "Last time" below says what it was; `/resume` and the report have the rest
+            console.print(Text("  " + handoff.startup_line(all_turns, ws_path, session_min, path).split(" · ")[0],
+                               style="m.info"))
             return
         console.print(Markdown(handoff.build(**facts, max_turns=handoff.SHOWN_TURNS)))
         console.print(Text(f"  report saved: {path}", style="m.faint"))
@@ -1630,7 +1634,6 @@ def _chat():
             elif use in ("now", "when-needed"):
                 _say_line("☁  Kaggle: no key on this machine any more · `/kaggle setup <token>`", "m.info")
             return
-        console.print(Text("  checking Kaggle …", style="m.faint"))
         # E-242: two Kaggle API calls (60 s timeout each) held the first prompt up to 2 minutes; wait a few seconds
         import threading as _th
         _box: dict = {}
@@ -1665,9 +1668,8 @@ def _chat():
                 return
         if use == "now":                                             # case 3: said yes
             _start_kaggle_background()
-        else:
-            _say_line(f"☁  Kaggle ready · {r['left_h']:.1f} h left · starts when you ask for work "
-                      "(`/kaggle start` now)", "m.faint")
+        elif (r["left_h"] or 0) < KAGGLE_FEW_HOURS:  # D-115: said when it matters; `/kaggle` always shows it
+            _say_line(f"☁  Kaggle: only {r['left_h'] or 0:.1f} h left this week", "m.info")
 
     def _maybe_offer_kaggle() -> None:
         """Write work and Kaggle is not running: 'when-needed' starts it in the background without asking; not
@@ -1741,6 +1743,8 @@ def _chat():
         offered = offered_phase(_last_answer(messages, len(messages))) if is_go_ahead(said) else None
         if offered or talked or refers_back(said) or (is_go_ahead(said) and len(said.split()) <= 3):
             return planner_mod.with_discussion(said, messages, folder=chat.focus, offer=offered[1] if offered else "")
+        if chat.pinned:  # D-115
+            return f"{said}\n\nThe work is in the folder `{chat.focus}/`: every file and test goes there."
         return said
 
     def _plan_first(task: str) -> dict:
@@ -1750,8 +1754,8 @@ def _chat():
         from app.core import specs as specs_mod
         do_now, _do_flag["on"] = _do_flag["on"], False  # E-288: /do approves this plan only, never a later one
         looks_only = session_mode in ("plan", "read-only")  # E-293: these modes change nothing: no build from here
-        console.print(Text("  ✎ a bigger change: a spec first (what done means, each part checked), then small "
-                           "steps · `/do <task>` skips it", style="m.tool"))
+        console.print(Text("  ✎  a bigger change: a spec first (what done means), then small steps · "
+                           "`/do <task>` skips it", style="m.tool"))
         pack = planner_mod.context_pack(pathlib.Path(cfg["workspace"]), task)
         text, feedback, choice = "", "", None
         rounds = fixes = 0
@@ -1768,9 +1772,10 @@ def _chat():
             except Exception as exc:  # noqa: BLE001 - shown, the chat goes on
                 console.print(Text(f"  ✗ the planner failed: {exc}", style="m.err"))
                 return {"outcome": "error", "choice": "", "rounds": rounds, "reason": str(exc)[:300]}
-            console.print(Markdown(text))
-            if problem:
-                console.print(Text(f"  ⚠  the spec still has a problem: {problem}", style="m.info"))
+            from app.core.loop import parse_plan as _parse_plan
+            console.print()
+            console.print(ui.spec_card(specs_mod.parse(text), _parse_plan(text)[1],
+                                       list(dict.fromkeys(planner_mod.spec_paths(text))), problem))
             if (session_mode == "auto" or (do_now and not looks_only)) and not problem:
                 choice = "go"
                 console.print(Text("  /do: approved automatically, building it now" if do_now
@@ -1781,12 +1786,19 @@ def _chat():
             do_now = False  # you are asked now, so the next round asks too
             _build = [] if looks_only else [("go", "Build it anyway" if problem else "Go: approve and build it step by step")]
             _fix = [("fix", "Let CodeMitra fix that first")] if problem and fixes < 2 else []  # E-335
-            choice = ui.menu.choose(console, "Approve this spec?" + (f" ({session_mode} mode builds nothing: shift+tab "
-                                                                     "to another mode to build)" if looks_only else ""),
-                                    (_fix + [("change", "Change it (say how)")] + _build if problem else
-                                     _build + [("change", "Change it (say how)")])
-                                    + [("save", "Approve and save it for /run (unattended)"), ("cancel", "Cancel")],
-                                    default=_fix[0][0] if _fix else "change" if problem else "save" if looks_only else "go")
+            _show = [("full", "Show the whole spec")]
+            while True:
+                choice = ui.menu.choose(
+                    console, "Approve this spec?" + (f" ({session_mode} mode builds nothing: shift+tab to another mode to "
+                                                     "build)" if looks_only else ""),
+                    (_fix + [("change", "Change it (say how)")] + _show + _build if problem else
+                     _build + [("change", "Change it (say how)")] + _show)
+                    + [("save", "Approve and save it for /run (unattended)"), ("cancel", "Cancel")],
+                    default=_fix[0][0] if _fix else "change" if problem else "save" if looks_only else "go")
+                if choice != "full":
+                    break
+                console.print(Markdown(text))
+                _show = []
             if choice == "fix":
                 fixes += 1
                 feedback = f"fix this and keep the rest: {problem}"
@@ -1865,13 +1877,14 @@ def _chat():
                     session_changes.pop()
         _note = _hn.save(_root, _hn.Note(
             "change", "done" if done["ok"] else "not_checked" if done["nothing"] or done["only_old"] else ("stopped" if done.get("paused") or done.get("stopped_at") else "failed"), task.splitlines()[0][:120],
-            changed=([] if done["nothing"] else [f"{done['passed']} of {done['total']} tasks"]) + ([_end] if _end else []),
-            checked=["every task's check"] + ([] if done["no_tests"] else [f"the project's tests: {done['final']}"])
-            if done["ok"] else ["every task's check"] if done["problems"] else [],
-            not_checked=([f"{', '.join(done['open'])}: yours to check"] if done["open"] else [])
+            changed=([] if done["nothing"] else ([done["changed"]] if done["changed"] else []) + (
+                [] if done["passed"] == done["total"] else [f"{done['passed']} of {done['total']} steps"])) + ([_end] if _end else []),
+            checked=["every step"] + ([] if done["no_tests"] else [f"the project's tests: {done['final']}"])
+            if done["ok"] else ["every step"] if done["problems"] else [],
+            not_checked=[f"yours to check: {t[:140]}" for t in done["open"]]
             + (["the project has no tests"] if done["no_tests"] else []) if done["ok"] else done["problems"] if done["problems"] else [f"what you meant: this plan's checks pass already; the whole suite: "
                                                f"{done['final']}"] if done["nothing"] else [f"you stopped it at {done['stopped_at']}: the whole suite was not run"]
-            if done.get("stopped_at") else ["the tasks that failed: see .codemitra/reports/"],
+            if done.get("stopped_at") else [*done["left"][:4], "details in .codemitra/reports/"],
             next="say what is still wrong: an error, a wrong result or a failing test" if done["nothing"] else
                  "say \"fix the failing tests\", or what does not hold yet" if done["problems"] else
                  "/run the saved spec to resume" if done.get("paused") else
@@ -1923,9 +1936,9 @@ def _chat():
         folder = _tops[0] if len(_tops) == 1 else ""
         full_tests = planner_mod.full_tests(text, chat.ws.root, chat.focus)  # E-334
         if folder and folder != chat.focus:
-            chat.focus = folder
+            chat.focus, chat.pinned = folder, False  # the spec you approved is for this one
             chat.rec.write("focus", turn=chat.turn_no, folder=folder, by="spec")
-        console.print(Text(f"  ▶ building {len(tasks)} steps, one at a time (each with a fresh, small context) · "
+        console.print(Text(f"  ▶ building {len(tasks)} step{'s, one at a time' if len(tasks) != 1 else ''} · "
                            "esc stops", style="m.tool"))
         record_dir = pathlib.Path(cfg["workspace"]) / ".codemitra" / "runs" / f"plan-{time.strftime('%Y%m%d-%H%M%S')}"
         saved_hook, chat.ws.before_write = chat.ws.before_write, None
@@ -2008,7 +2021,7 @@ def _chat():
                 failed.update({t.id: "skipped: it needed a step that failed" for t in tasks
                                if t.id not in results and not env})
             else:
-                console.print(Text(f"  ⏸ stopped before the next step ({paused}); nothing is half-done. Ask again "
+                console.print(Text(f"  ⏸  stopped before the next step ({paused}); nothing is half-done. Ask again "
                                    "when there is room (`/free` helps).", style="m.info"))
             if env:
                 console.print(Text(f"  ⚠  still needs installing: {', '.join(sorted(set(env.values())))} "
@@ -2023,14 +2036,14 @@ def _chat():
                                    "still wrong, say what you see (an error, a wrong result, a failing test).",
                                    style="m.info"))
             elif failed and not paused:  # E-214: no re-plan of a pause
-                console.print(Text(f"  ↻ {len(failed)} step(s) did not pass: re-planning them once, smaller …",
+                console.print(Text(f"  ↻  {len(failed)} step(s) did not pass: re-planning them once, smaller …",
                                    style="m.info"))
                 with _busy("Planning the failed steps again"):
                     retry = planner_mod.replan_failed(local_llm, text, failed)
                 if retry:
                     _, rtasks = loop_mod.parse_plan(retry)
                     titles.update({t.id: t.title for t in rtasks})
-                    console.print(Markdown(retry[retry.find("### "):]))
+                    console.print(Text("\n".join(f"    • {t.title}" for t in rtasks), style="m.text"))
                     out2 = _plan(retry, record_ctx={**_plan_ctx, "replan": True}, fail_first=spec is not None)
                     results.update(out2["tasks"])
                     final, suite_ok = out2["final_tests"], bool(out2.get("final_tests_passed"))
@@ -2078,7 +2091,7 @@ def _chat():
                 ss_mod.record_criteria(pathlib.Path(cfg["workspace"]), pathlib.Path(path).name, spec.feature,
                                        checked, answers, source="chat build")
         mine_open = [r for r in checked if r["status"] == "you" and r["id"] not in answers]
-        not_met = [r["id"] for r in checked if r["status"] == "failed" or answers.get(r["id"]) == "no"]
+        not_met = [f"{r['id']} ({r['text'][:100]})" for r in checked if r["status"] == "failed" or answers.get(r["id"]) == "no"]
         problems, only_old = planner_mod.end_problems(final, suite_ok, tests_before, not_met) if built_all else ([], False)
         if spec is not None:
             if mine_open:  # never counted as verified
@@ -2100,8 +2113,7 @@ def _chat():
         resume_file = pathlib.Path(cfg["workspace"]) / ".codemitra" / "resume.md"
         resume_file.parent.mkdir(parents=True, exist_ok=True)
         resume_file.write_text(note, encoding="utf-8")
-        console.print(Markdown(note))
-        from app.core import change as _change_mod
+        from app.core import change as _change_mod  # the note is for the records and the model; you get the card (D-115)
         journal = list(chat.ws.journal or [])
         if journal:
             memory.record_last_change_set(cfg["workspace"], {"entries": journal})
@@ -2109,7 +2121,7 @@ def _chat():
         from langchain_core.messages import AIMessage as _AIMessage
         messages.append(HumanMessage(content=task))
         in_folders = {T_top for e in journal if (T_top := chat.project_of(e["path"]))}
-        if len(in_folders) == 1 and not folder:  # E-332: the next message is about what was just built
+        if len(in_folders) == 1 and not folder and not chat.pinned:  # E-332: the next message is about what was just built
             chat.focus = in_folders.pop()
             chat.rec.write("focus", turn=chat.turn_no, folder=chat.focus, by="build")
         messages.append(_AIMessage(content="I planned this and built it step by step:\n" + note))
@@ -2121,7 +2133,9 @@ def _chat():
         return {"ok": ok, "passed": sum(1 for r in results.values() if r.get("status") == "passed"),
                 "total": len(tasks) if stopped_at else len(results), "paused": paused, "final": final,
                 "stopped_at": stopped_at, "nothing": nothing, "problems": problems, "only_old": only_old,
-                "open": [r["id"] for r in mine_open], "no_tests": built_all and not suite_ok and not problems,
+                "open": [r["text"] for r in mine_open], "no_tests": built_all and not suite_ok and not problems,
+                "changed": built, "left": [f"{r.get('title') or tid}: {str(r.get('tests') or r.get('status') or '')[:120]}"
+                                           for tid, r in results.items() if r.get("status") != "passed"],
                 "files": sorted({T_rel for e in journal if (T_rel := _change_mod.rel(chat.ws, e))})}
 
     def _after_workflow(workflow: str, status: str) -> str:
@@ -2157,7 +2171,7 @@ def _chat():
                 console.print(Text("  remembering this conversation (ctrl+c skips) …", style="m.faint"))
                 _titles = threads_mod.summarize(_reply_llm(), chat.rec.path, pathlib.Path(cfg["workspace"]).name)
                 if _titles:
-                    console.print(Text("  ✎ threads: " + " · ".join(_titles[:4]), style="m.faint"))
+                    console.print(Text("  ✎  threads: " + " · ".join(_titles[:4]), style="m.faint"))
         except KeyboardInterrupt:
             pass
         except Exception as _exc:  # noqa: BLE001 - memory must never block leaving
@@ -2307,18 +2321,17 @@ def _chat():
         console.print(Text("  " + _note, style="m.faint"))
     _START_NOTES.clear()
     _waiting = ui.prefs.load()  # D-098: CodeMitra never starts learning by itself; it says when more waits for you
-    if (_waiting.get("review_waiting") or 0) > (_waiting.get("review_shown") or 0):
-        console.print(Text(f"  ✻ {_waiting['review_waiting']} signal(s) wait for your review before CodeMitra learns from "
-                           "them: `codemitra improve --chat --review` (in a terminal)", style="m.faint"))
-    if _waiting.get("review_waiting") is not None:
+    if (_new := (_waiting.get("review_waiting") or 0) - (_waiting.get("review_shown") or 0)) >= REVIEW_STEP:
+        console.print(Text(f"  ✻  {_waiting['review_waiting']} notes on past answers wait for your review: "
+                           "`codemitra improve --chat --review` in a terminal", style="m.faint"))
+    if _waiting.get("review_waiting") is not None and (_new >= REVIEW_STEP or _new < 0):
         ui.prefs.save(review_shown=_waiting["review_waiting"])
     _last_time = resume_mod.last_time(pathlib.Path(cfg["workspace"]))  # D-113: what you did last, what is next
     if _last_time:
         console.print()
         console.print(ui.header.welcome_back(_last_time))
     ui_state.suggestion = ui.suggest.at_start(has_past_work=bool(_last_time), has_files=bool(project_words))
-    console.print()
-    console.print(ui.header.tips())  # audit: last, right above the prompt
+    console.print()  # audit: the tip last, right above the prompt; the empty box names / @ and ? (D-115)
     console.print(ui.header.tip(ui.prefs.count_start()))
 
     while True:
@@ -2330,7 +2343,8 @@ def _chat():
         ui.keys.drain()  # E-322: keys typed just before the box opens reach it in one burst, which reads as a paste
         _lined_up = "" if typed_ahead else typed.next()
         if _lined_up:
-            console.print(Text("\n› " + _lined_up, style="m.you"))
+            console.print()
+            console.print(ui.wrap.you_said(_lined_up, console.width))
             input_box.remember(_lined_up)
             user_input = ui.input.rating(ui_state, _lined_up)
         else:
@@ -2338,6 +2352,9 @@ def _chat():
             typed_ahead = "\n".join(x for x in (typed_ahead, _draft) if x)
             try:
                 user_input = input_box.prompt(default=typed_ahead)
+                if getattr(input_box, "shown", ""):
+                    console.print(Text("\n" + ui.status._rule(), style="m.faint"), no_wrap=True, overflow="crop")
+                    console.print(ui.wrap.you_said(input_box.shown, console.width))
             except (EOFError, KeyboardInterrupt):
                 user_input = "exit"
         typed_ahead = ""
@@ -2537,6 +2554,8 @@ def _chat():
                     auto_compact_threshold=auto_compact_threshold,
                     num_ctx=num_ctx,
                 )
+                ai_reply += "".join(f"\n- **{k}:** {', '.join(v)}" for k, v in (("MCP servers", _mcp_names),
+                                                                                ("Loaded", loaded)) if v)
                 _say(ai_reply)
                 memory.append_activity(cfg["workspace"], user_input, ai_reply)
                 memory.update_context(cfg["workspace"], user_input)
@@ -2568,6 +2587,28 @@ def _chat():
                 _say(ai_reply)
                 memory.append_activity(cfg["workspace"], user_input, ai_reply)
                 memory.update_context(cfg["workspace"], user_input)
+                continue
+
+            if cmd == "/project" or cmd.startswith("/project "):  # D-115
+                _want = user_input.strip()[len("/project"):].strip().strip("/\\")
+                _all = chat._projects()
+                if not _all:
+                    _say("This folder is one project: CodeMitra already works on all of it.")
+                elif not _want:
+                    _say((f"Working in `{chat.focus}/`." if chat.focus else "No project picked yet: CodeMitra goes by what "
+                          "you ask.") + "\n\nProjects here: " + ", ".join(f"`{p}`" for p in _all)
+                         + ".\n\n`/project <name>` switches · `/project off` leaves it to CodeMitra.")
+                elif _want.lower() in ("off", "none", "auto"):
+                    chat.work_on("")
+                    _say("No fixed project any more: CodeMitra goes by what you ask.")
+                elif _hit := next((p for p in _all if p.lower() == _want.lower()), "") or chat._named_project(_want):
+                    chat.work_on(_hit)
+                    _say(f"Working in `{_hit}/` now: new files, changes and tests stay there until you switch or name "
+                         "another project.")
+                else:
+                    _close = difflib.get_close_matches(_want.lower(), [p.lower() for p in _all], n=1, cutoff=0.5)
+                    _say(f"No project folder `{_want}` here." + (f" Did you mean `{_close[0]}`?" if _close else "")
+                         + " Projects: " + ", ".join(f"`{p}`" for p in _all) + ".")
                 continue
 
             if cmd == "/mode" or cmd.startswith("/mode "):  # not /model (E-047)
@@ -3220,7 +3261,7 @@ def _chat():
             else:
                 turn = _turn_live(lambda: chat.turn(messages))
             if chat.noticed:  # your edits since the last turn: recorded as corrections (self-improvement)
-                console.print(Text(f"  ✎ noticed your change to {', '.join(chat.noticed[:3])}"
+                console.print(Text(f"  ✎  noticed your change to {', '.join(chat.noticed[:3])}"
                                    f"{' …' if len(chat.noticed) > 3 else ''}: recorded as a correction of the turn before",
                                    style="m.faint"))
                 chat.noticed.clear()
@@ -3245,9 +3286,13 @@ def _chat():
                 console.print(Markdown(chat.last_evidence))
             if getattr(turn, "unverified", None):  # E-110: a claim no tool result of this turn backs
                 from app.core import grounding as grounding_mod
-                console.print(ui.tool_line("Unverified", ok=False, detail=grounding_mod.warning(turn.unverified)))
+                if grounding_mod.only_a_look(turn.unverified):  # D-115: red is for "it works", "fixed", "tests pass"
+                    console.print(Text("  –  not looked up in this turn: " + "; ".join(
+                        f"“{c[:110]}{'…' if len(c) > 110 else ''}”" for c in turn.unverified[:2]), style="m.info"))
+                else:
+                    console.print(ui.tool_line("Unverified", ok=False, detail=grounding_mod.warning(turn.unverified)))
             if getattr(turn, "recalled", ""):  # E-226: said from an earlier session's summary, not checked again now
-                console.print(Text("  ↺ " + turn.recalled, style="m.faint"))
+                console.print(Text("  ↺  " + turn.recalled, style="m.faint"))
 
             # ── Token bar ─────────────────────────────────────────────────────
             sess_in += turn_in; sess_out += turn_out
