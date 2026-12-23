@@ -21,7 +21,10 @@ from __future__ import annotations
 
 import json
 import re
+from itertools import islice
 from pathlib import Path
+
+from app.core import tools as T
 
 ORDER = ("no_work", "script_not_run", "environment", "tests_failed", "stale_tests", "missing_output", "task_files",
          "named_unchanged", "broken_json", "recheck", "blocked")
@@ -65,7 +68,7 @@ def missing_outputs(text: str, root: Path, scripts: list[str] | None = None) -> 
             continue
         base = Path(name).name
         try:
-            hit = any(True for _ in zip(range(1), root.rglob(base)))
+            hit = any(p.name.lower() == base.lower() for p in T.walk_files(root))
         except OSError:
             hit = False
         if not hit:
@@ -114,7 +117,7 @@ def _exists(root: Path, name: str) -> list[Path]:
     if "/" in name:
         return []
     try:
-        return [p for _, p in zip(range(3), root.rglob(name))]
+        return list(islice((p for p in T.walk_files(root) if p.name.lower() == name.lower()), 3))
     except OSError:
         return []
 

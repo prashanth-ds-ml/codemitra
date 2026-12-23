@@ -1128,7 +1128,9 @@ def _chat():
 
     def _chat_stream(chunks, step=1):
         held = len(reads.held)
-        with ui.KeyWatcher(typed) as keys:
+        with ui.work.hold(), ui.KeyWatcher(typed) as keys:  # the turn's live line makes room for this one (E-320)
+            if ui.work.Working.active is not None:
+                ui.work.Working.active.say("Working")  # what it says between two model calls and at the end
             return ui.stream_reply(console, chunks, show_reasoning=show_reasoning, stop=keys.stop,
                                    folded=ui_state.folded,
                                    label=f"Thinking · step {step}" + (f" · read {held} file{'s' * (held > 1)}" if held
@@ -1176,6 +1178,12 @@ def _chat():
         choice = ui.menu.choose(console, f"{verb}?", [("yes", "Yes"), ("all", "Yes to all for this request"),
                                                      ("no", "No, and tell CodeMitra why")], default="yes")
         return _edit_answer(choice, lambda: _ask_line("[m.accent]  why? [/m.accent]"))
+
+    def _turn_live(call):
+        """E-320: one live line from Enter to the end of the turn, so no step before, between or after the model calls
+        leaves the screen without a sign of life. The answer and other live parts take its place while they show."""
+        with ui.work.Working(console, "Getting ready"):
+            return call()
 
     def _chat_working(label):
         reads.flush()
@@ -1225,7 +1233,8 @@ def _chat():
                         "another way."), False
         reads.flush()
         console.print(ui.shell_start(command))
-        result = shell_agent.execute(command=command, cwd=None, console=console)
+        with ui.work.hold():  # the command has the terminal: its output, and the keys it may ask for
+            result = shell_agent.execute(command=command, cwd=None, console=console)
         console.print(ui.shell_done(result))
         ui_state.folded.remember(f"Output of {command}", result.output)
         return (result.to_llm_summary(spill_dir=chat.ws.spill_dir),  # D-102 P13: long output to a file
@@ -3107,8 +3116,8 @@ def _chat():
                     if _talk and not backend_mod.talk_on_laptop(bsession.kind, architecture, ctx_used, _talk[1]):
                         _talk = None  # the conversation is bigger than the laptop's context: all on the remote
                 if architecture == "phased":
-                    turn = chat.phased(messages, notes=_extra, talk_llm=_talk[0] if _talk else None,
-                                       talk_ctx=_talk[1] if _talk else 0)
+                    turn = _turn_live(lambda: chat.phased(messages, notes=_extra, talk_llm=_talk[0] if _talk else None,
+                                                          talk_ctx=_talk[1] if _talk else 0))
                     if turn.plan_goal:  # Stage 2.1 (SPEC_DRIVEN S0): plan it for real, Go runs the step runner
                         del messages[_before_turn:]  # _run_planned adds the request and what was built
                         _t_plan = time.monotonic()
@@ -3127,14 +3136,13 @@ def _chat():
                             and backend_mod.route(session_mode, chat.role) == backend_mod.REMOTE):
                         _maybe_offer_kaggle()  # D-074: this turn did work, so Kaggle starts for the next ones
                 else:
-                    turn = chat.converse(messages, notes=_extra)
+                    turn = _turn_live(lambda: chat.converse(messages, notes=_extra))
             elif request_kind in intent_mod.EVERYDAY:  # D-068 step 1: one call, no tools, thinking off
-                turn = chat.reply(messages, request_kind, _reply_llm(),
-                                  notes=_fresh_notes())
+                turn = _turn_live(lambda: chat.reply(messages, request_kind, _reply_llm(), notes=_fresh_notes()))
             elif request_kind == "question" and chat.role == "chat":  # D-068 step 2: read only, 6 steps, an answer
-                turn = chat.explain(messages, notes=_fresh_notes())
+                turn = _turn_live(lambda: chat.explain(messages, notes=_fresh_notes()))
             else:
-                turn = chat.turn(messages)
+                turn = _turn_live(lambda: chat.turn(messages))
             if chat.noticed:  # your edits since the last turn: recorded as corrections (self-improvement)
                 console.print(Text(f"  ✎ noticed your change to {', '.join(chat.noticed[:3])}"
                                    f"{' …' if len(chat.noticed) > 3 else ''}: recorded as a correction of the turn before",

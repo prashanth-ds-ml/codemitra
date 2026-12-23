@@ -108,6 +108,7 @@ class Working:
         self._live: Live | None = None
         self._watch: keys.KeyWatcher | None = None
         self._outer: Working | None = None
+        self._held = 0  # questions open now, one inside another: back on screen only after the last one
 
     def say(self, label: str) -> None:
         self.label = label
@@ -120,6 +121,8 @@ class Working:
         return Group(*(self.steps.lines() if self.steps else []), self.spinner, *queued_lines(self.store))
 
     def _start(self) -> None:
+        if self._held or self._live is not None:
+            return
         self._live = Live(self, console=self.console, refresh_per_second=8, transient=True)
         self._live.start()
         if self.store is not None:
@@ -163,10 +166,13 @@ def hold():
     answer it), and the live part comes back after."""
     active = Working.active
     if active is not None:
+        active._held += 1
         active._stop()
-    keys.drain()
     try:
+        keys.drain()
         yield
     finally:
-        if active is not None and Working.active is active:
-            active._start()
+        if active is not None:
+            active._held -= 1
+            if Working.active is active:
+                active._start()

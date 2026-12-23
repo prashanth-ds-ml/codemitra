@@ -131,8 +131,8 @@ class Workspace:
         if parts:
             name = parts[-1]
             hits = []
-            for found in self.root.rglob(name):
-                if any(x in found.parts for x in (".git", ".venv", "node_modules", "__pycache__", ".codemitra")):
+            for found in walk_files(self.root):
+                if found.name.lower() != name.lower():
                     continue
                 hits.append(found.relative_to(self.root).as_posix())
                 if len(hits) > 3:
@@ -364,6 +364,19 @@ def outline(rel: str, text: str) -> str:
             + (f"Outline (line : definition):\n{shown}{more}" if entries else "(no definitions found: read a part)"))
 
 
+def walk_files(base: Path, skip: set[str] | None = None):
+    """The files under `base`, folder by folder in name order; a skipped folder (.venv, .git, ...) is never entered."""
+    skip = SKIP_DIRS if skip is None else skip
+    for d, dirs, names in os.walk(base):
+        dirs[:] = sorted(x for x in dirs if x not in skip)
+        for name in sorted(names):
+            yield Path(d) / name
+
+
+SEARCH_SECONDS = 15           # a search says so when it stops here, and what to do
+SEARCH_MAX_BYTES = 5 * 2**20  # a bigger file is searched only when `path` names it
+
+
 def search(ws: Workspace, pattern: str, path: str = ".") -> str:
     base = ws.path(path)
     try:
@@ -371,20 +384,36 @@ def search(ws: Workspace, pattern: str, path: str = ".") -> str:
     except re.error:
         rx = re.compile(re.escape(pattern))
     hits: list[str] = []
-    files = [base] if base.is_file() else [Path(d) / f for d, ds, fs in os.walk(base)
-                                           for f in fs if not any(s in Path(d).parts for s in SKIP_DIRS)]
-    for f in sorted(files):
+    files = [base] if base.is_file() else [] if set(Path(ws.rel(base)).parts) & SKIP_DIRS else walk_files(base)
+    until, done, big, stopped = time.monotonic() + SEARCH_SECONDS, 0, 0, False
+    for f in files:
+        if time.monotonic() > until:
+            stopped = True
+            break
         if is_secret_path(f) and not f.name.lower().endswith((".example", ".sample", ".template")):
             continue  # E-131: a search never prints a key from .env or a credentials file
         try:
-            for n, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if f != base and f.stat().st_size > SEARCH_MAX_BYTES:
+                big += 1
+                continue
+            data = f.read_bytes()
+            done += 1
+            if b"\0" in data[:8192]:
+                continue  # a picture, a database, a compiled file: no lines to search
+            for n, line in enumerate(data.decode("utf-8", errors="replace").splitlines(), 1):
                 if rx.search(line):
                     hits.append(f"{ws.rel(f)}:{n}: {line.strip()[:160]}")
                     if len(hits) >= 60:
                         return "\n".join(hits) + "\n… (more matches not shown)"
         except OSError:
             continue
-    return "\n".join(hits) if hits else f"No matches for '{pattern}'."
+    notes = ""  # E-321: a search that did not see everything never reads like "it is not there"
+    if big:
+        notes += f"\n({big} file{'s' * (big > 1)} over 5 MB not searched; name one as `path` to search it.)"
+    if stopped:
+        notes += (f"\n⚠ Stopped after {SEARCH_SECONDS} s with {done:,} files searched: this folder is big. Not everything "
+                  "was searched; give a `path` (a subfolder) to search there.")
+    return ("\n".join(hits) if hits else f"No matches for '{pattern}'" + (" so far." if stopped else ".")) + notes
 
 
 def make_dir(ws: Workspace, path: str) -> str:
@@ -457,9 +486,7 @@ def check_code(ws: Workspace, path: str = ".") -> str:
     """Quick check of Python files for errors that crash at run time (undefined names, variables used before
     assignment, syntax), before running the program (A2 / E4)."""
     base = ws.path(path)
-    files = [base] if base.is_file() else [Path(d) / f for d, ds, fs in os.walk(base)
-                                           if not any(s in Path(d).parts for s in SKIP_DIRS)
-                                           for f in fs if f.endswith(".py")]
+    files = [base] if base.is_file() else [f for f in walk_files(base) if f.name.endswith(".py")]
     files = sorted(files)[:300]
     found = []
     for f in files:

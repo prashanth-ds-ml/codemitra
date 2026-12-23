@@ -96,9 +96,7 @@ def _traceback_code(ws: T.Workspace, report: str, limit: int = 6000) -> str:
 
 def _imports(ws: T.Workspace) -> str:
     seen: list[str] = []
-    for p in sorted(ws.root.rglob("test_*.py"))[:20]:
-        if set(p.relative_to(ws.root).parts[:-1]) & FF.NOT_PROJECT:
-            continue
+    for p in sorted(f for f in T.walk_files(ws.root, FF.NOT_PROJECT) if f.match("test_*.py"))[:20]:
         for ln in p.read_text(encoding="utf-8", errors="replace").splitlines():
             if ln.startswith(("import ", "from ")) and ln not in seen and "pytest" not in ln:
                 seen.append(ln)

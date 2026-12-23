@@ -8,6 +8,8 @@ again.
 
 | ID | Date | Fixes | Title | Files | Regression test | Result |
 |---|---|---|---|---|---|---|
+| F-321 | 2026-12-23 | E-321 | Skipped folders are never entered, binary files and files over 5 MB are left out, a search stops at 15 s, and the answer says what was not searched; the other whole-folder searches skip the same folders | app/core/tools.py, finish_gate.py, fix_flow.py, debug_flow.py | tests/test_d113_terminal.py::test_a_search_that_stops_early_says_so | fails before, passes after |
+| F-320 | 2026-12-23 | E-320 | Files are listed first; over 500 none is read, and the listing stops at about 2,000; one live line runs from Enter to the end of the turn | app/core/turnfacts.py, app/main.py, app/ui/work.py | tests/test_d113_terminal.py::test_a_big_folder_is_not_read_for_the_turn_record, test_the_live_line_is_on_from_enter_to_the_end_of_the_turn | fails before, passes after |
 | F-319 | 2026-12-23 | E-319 | Before any question opens, waiting keys go to the next message, never to the answer | app/ui/keys.py, app/ui/work.py, app/ui/menu.py | tests/test_d113_terminal.py::test_keys_typed_before_a_question_never_answer_it | fails before, passes after |
 | F-318 | 2026-12-23 | E-318 | The steps that ended are counted, the note says "stopped" and where; no checks run after you stop; "all tasks passed" needs every task run and passed | app/main.py, app/core/planner.py | tests/test_d113_terminal.py::test_a_stopped_build_never_says_it_passed | fails before, passes after |
 | F-317 | 2026-12-23 | E-317 | The workflow ends, the chat goes on | app/main.py | tests/test_d113_terminal.py::test_ctrl_c_between_the_parts_of_a_plan_keeps_the_chat | fails before, passes after |

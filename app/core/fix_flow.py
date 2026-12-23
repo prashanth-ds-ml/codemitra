@@ -61,9 +61,9 @@ def is_test_file(rel: str) -> bool:
 
 def source_files(ws: T.Workspace) -> list[str]:
     out = []
-    for p in sorted(ws.root.rglob("*.py")):
+    for p in sorted(f for f in T.walk_files(ws.root, NOT_PROJECT) if f.suffix == ".py"):
         rel = p.relative_to(ws.root)
-        if set(rel.parts[:-1]) & NOT_PROJECT or is_test_file(rel.as_posix()):
+        if is_test_file(rel.as_posix()):
             continue
         out.append(rel.as_posix())
     return out

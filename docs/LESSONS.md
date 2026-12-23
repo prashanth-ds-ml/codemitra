@@ -6,6 +6,7 @@ local-codex review and this project's planning. Add a lesson whenever an error c
 
 | ID | Area | Rule | Learned from |
 |---|---|---|---|
+| L-085 | Performance | Work that runs on every turn is tried in a very big folder too (100,000 files), and has a limit on files, bytes and time; every test project had under 50 files, so a step that reads everything looked instant | E-320, E-321 |
 | L-084 | Terminal | Try a terminal change in a real console with real key events, not only with a fake input: the first run showed a stopped build saying "all tasks passed", which 2,264 tests had not | E-318, E-319 |
 | L-083 | Design | A step that can throw work away (drop a branch, delete, first commit) is tested with the user's own unsaved, staged and secret files present, and with Ctrl+C in the middle; the happy path hid six bugs in W1-W8. A promise in the design ("works on a branch") gets a test through the chat itself, not only on the module: the branch code was tested and never called | E-286..E-294 |
 | L-082 | Benchmark | A long local-model run on this laptop needs its memory plan before it starts: the model at 128K holds 7-8 GB of RAM, the user's apps ~14 GB, and Claude Code kills a background shell when memory runs low. Make the run resumable first, count the model's own idle memory as available (unload it between builds), and prefer a remote GPU or a smaller context for the whole run. | E-277, D-109 G2 |

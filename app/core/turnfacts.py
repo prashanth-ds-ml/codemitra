@@ -17,7 +17,9 @@ from pathlib import Path
 SKIP_DIRS = {".git", ".codemitra", "node_modules", "__pycache__", ".venv", "venv", "env", ".mypy_cache",
              ".pytest_cache", ".ruff_cache", ".idea", ".vscode", "dist", "build", ".tox", ".next"}
 MAX_FILES = 500            # beyond this the snapshot keeps only the tree hash and the count
+MAX_LISTED = 2000          # beyond this the listing stops
 MAX_HASH_BYTES = 5 * 2**20  # bigger files: hashed by size + mtime, not content
+MAX_READ_BYTES = 100 * 2**20  # read at most this much in one snapshot; the rest goes by size + mtime
 DIFF_CHARS = 8000
 
 # The fixed mistake list (Stage 1.8). Rules set them at turn end; a model label, when added, says source "model".
@@ -45,10 +47,13 @@ def text_hash(text: str | None) -> str | None:
 
 def snapshot(root: Path, cache: dict | None = None) -> dict:
     """{rel path: hash} of the project's files. `cache` ({path: (size, mtime_ns, hash)}) skips unchanged files.
-    More than MAX_FILES: {"_tree": hash of all, "_count": n}."""
+    More than MAX_FILES: {"_tree": hash of the names and sizes, "_count": n}, and no file is read; past MAX_LISTED the
+    listing stops too ("_more"). It runs before and after every turn, so a big folder must not hold the turn up (E-320:
+    75,000 files were read before the first answer, for a result that was then thrown away)."""
     root = Path(root)
     cache = cache if cache is not None else {}
-    files: dict[str, str] = {}
+    found: list[tuple[str, Path, os.stat_result]] = []
+    more = False
     try:
         from app.core import harness as H
         own = os.path.normcase(str(H.home().resolve()))  # CodeMitra's own records: never project files
@@ -61,27 +66,34 @@ def snapshot(root: Path, cache: dict | None = None) -> dict:
             for name in sorted(filenames):
                 full = Path(dirpath) / name
                 try:
-                    st = full.stat()
+                    found.append((full.relative_to(root).as_posix(), full, full.stat()))
                 except OSError:
                     continue
-                key = str(full)
-                hit = cache.get(key)
-                if hit and hit[0] == st.st_size and hit[1] == st.st_mtime_ns:
-                    h = hit[2]
-                elif st.st_size > MAX_HASH_BYTES:
-                    h = "big-" + _hash_bytes(f"{st.st_size}:{st.st_mtime_ns}".encode())
-                else:
-                    try:
-                        h = _hash_bytes(full.read_bytes())
-                    except OSError:
-                        continue
-                cache[key] = (st.st_size, st.st_mtime_ns, h)
-                files[full.relative_to(root).as_posix()] = h
+            if len(found) > MAX_LISTED:
+                more = True
+                break
     except OSError:
         pass
-    if len(files) > MAX_FILES:
-        tree = _hash_bytes("\n".join(f"{k}:{v}" for k, v in files.items()).encode())
-        return {"_tree": tree, "_count": len(files)}
+    if len(found) > MAX_FILES:
+        tree = _hash_bytes("\n".join(f"{rel}:{st.st_size}" for rel, _, st in found).encode())
+        return {"_tree": tree, "_count": len(found), **({"_more": True} if more else {})}
+    files: dict[str, str] = {}
+    left = MAX_READ_BYTES
+    for rel, full, st in found:
+        key = str(full)
+        hit = cache.get(key)
+        if hit and hit[0] == st.st_size and hit[1] == st.st_mtime_ns:
+            h = hit[2]
+        elif st.st_size > min(MAX_HASH_BYTES, left):
+            h = "big-" + _hash_bytes(f"{st.st_size}:{st.st_mtime_ns}".encode())
+        else:
+            left -= st.st_size
+            try:
+                h = _hash_bytes(full.read_bytes())
+            except OSError:
+                continue
+        cache[key] = (st.st_size, st.st_mtime_ns, h)
+        files[rel] = h
     return files
 
 

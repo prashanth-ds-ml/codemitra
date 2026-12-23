@@ -8,6 +8,8 @@ that fails without it. Before fixing anything, search this file and [LESSONS.md]
 
 | ID | Date | Milestone | Severity | Found by | Title | Status | Fix |
 |---|---|---|---|---|---|---|---|
+| E-321 | 2026-12-23 | v1.0 terminal | Medium | Claude, after E-320 | Searching the code in a big folder read every file, pictures and `.venv` listings included: over 14 s in a folder of 131,000 files, with no limit | fixed | F-321 |
+| E-320 | 2026-12-23 | v1.0 terminal | High | user (live, in a folder of 131,000 files) | After Enter nothing showed that CodeMitra works: before and after every turn it read all project files (75,000 files, 8 GB) for the turn's record, then kept only a count; no live part was on before the first model call. Older than D-113 | fixed | F-320 |
 | E-319 | 2026-12-23 | v1.0 terminal | High | Claude, reading the key handling | Keys typed while a tool ran stayed in the terminal and answered the next question: an early Enter approved a command or an edit | fixed | F-319 |
 | E-318 | 2026-12-23 | v1.0 terminal | High | Claude, running the chat in a real console | A build stopped halfway wrote "all tasks passed" as the next step, and "failed: 0 of 0 tasks" | fixed | F-318 |
 | E-317 | 2026-12-23 | v1.0 terminal | Medium | Claude, reading the chat loop | Ctrl+C between two parts of a plan or fix (the last checks, the note) closed CodeMitra | fixed | F-317 |

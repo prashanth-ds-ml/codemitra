@@ -146,7 +146,7 @@ Session: `/help` (the 12 most used; `/help all` every command, W7) · `/status` 
 Leaving (D-113, `core/after_exit.py`): in a terminal, `exit` starts a small background process and closes; it labels how
 the answers went, saves the conversation's threads, rebuilds the dashboard and counts the signals to review. With no
 terminal the same work runs before leaving. If it cannot run, the next start catches the threads up.
-While it works (D-113, `ui/work.py`, `ui/keys.py`): one live part (steps, what runs now, typed messages); `run_plan` sends
+From Enter to the end of a turn one live line is on (E-320). While it works (D-113, `ui/work.py`, `ui/keys.py`): one live part (steps, what runs now, typed messages); `run_plan` sends
 `task_end` when a step ends. Every question first moves the keys typed before it to the next message.
 Add-ons: `/mcp …` · `/skills …` · `/kaggle …` · `/rules` (project rules and their files, D-109 C1).
 Logged (W9, `commands/run_new.py`): `/try` is one `run` and `/new`, `/add`, `/undo`, `/commit`, `/pull`, `/push` and

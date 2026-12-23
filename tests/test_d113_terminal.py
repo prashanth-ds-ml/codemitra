@@ -532,3 +532,80 @@ def test_the_answer_shows_what_was_read_first():
     ui.stream_reply(c, iter([AIMessageChunk(content="Hi "), AIMessageChunk(content="there")]),
                     before_answer=lambda: order.append(c.export_text(clear=False)), queued=lambda: [])
     assert order == [""] and "Hi there" in c.export_text()
+
+
+# ── a big folder, and a sign of life from Enter on (E-320, E-321) ────────────────────────────────────────────
+
+def test_a_big_folder_is_not_read_for_the_turn_record(tmp_path, monkeypatch):
+    """E-320 (live, 2026-12-23): 75,000 files were read before the first answer, for a result that was thrown away."""
+    from app.core import turnfacts as TF
+    monkeypatch.setattr(TF, "MAX_FILES", 3)
+    monkeypatch.setattr(TF, "MAX_LISTED", 6)
+    for d in "abcd":
+        (tmp_path / d).mkdir()
+        for n in range(3):
+            (tmp_path / d / f"{n}.txt").write_text(d * n)
+    monkeypatch.setattr(pathlib.Path, "read_bytes", lambda self: pytest.fail(f"read {self}"))
+    snap = TF.snapshot(tmp_path)
+    assert set(snap) == {"_tree", "_count", "_more"} and snap["_count"] < 12  # the listing stops too
+    assert TF.snapshot(tmp_path) == snap
+
+
+def test_a_snapshot_reads_a_limited_amount_and_still_sees_a_change(tmp_path, monkeypatch):
+    from app.core import turnfacts as TF
+    monkeypatch.setattr(TF, "MAX_READ_BYTES", 10)
+    (tmp_path / "a.txt").write_text("x" * 8)
+    (tmp_path / "b.txt").write_text("y" * 8)
+    cache = {}
+    first = TF.snapshot(tmp_path, cache)
+    assert first["a.txt"] == TF.text_hash("x" * 8) and first["b.txt"].startswith("big-")
+    assert TF.snapshot(tmp_path, cache) == first  # nothing changed, so nothing looks changed
+    (tmp_path / "b.txt").write_text("z" * 9)
+    assert TF.changed_between(first, TF.snapshot(tmp_path, cache)) == ["b.txt"]
+
+
+def test_a_search_that_stops_early_says_so(tmp_path, monkeypatch):
+    """E-321: in a big folder a search ran for minutes; now it stops, and never reads like "it is not there"."""
+    (tmp_path / "a.py").write_text("needle = 1\n")
+    (tmp_path / "pic.png").write_bytes(b"\0needle")
+    (tmp_path / "log.txt").write_text("needle\n" * 20)
+    (tmp_path / ".venv").mkdir()
+    (tmp_path / ".venv" / "b.py").write_text("needle\n")
+    ws = T.Workspace(tmp_path)
+    monkeypatch.setattr(T, "SEARCH_MAX_BYTES", 50)
+    out = T.search(ws, "needle")
+    assert out.startswith("a.py:1: needle = 1\n(1 file over 5 MB not searched") and "b.py" not in out and "pic" not in out
+    assert "log.txt:1" in T.search(ws, "needle", "log.txt")
+    monkeypatch.setattr(T, "SEARCH_SECONDS", -1)
+    out = T.search(ws, "needle")
+    assert "so far" in out and "Not everything was searched" in out
+
+
+def test_a_question_inside_a_question_brings_the_live_line_back_once():
+    w = work.Working(Console(file=open("nul" if work.keys.sys.platform == "win32" else "/dev/null", "w", encoding="utf-8"),
+                             force_terminal=True), "Working", store=keys.TypeAhead())
+    with w:
+        first = w._live
+        with work.hold():
+            with work.hold():
+                assert w._live is None
+            assert w._live is None  # the outer question is still open
+            with work.Working(w.console, "Running", store=w.store):
+                assert w._live is None
+            assert w._live is None
+        assert w._live is not None and w._live is not first
+    assert w._live is None and work.Working.active is None
+
+
+def test_the_live_line_is_on_from_enter_to_the_end_of_the_turn(harness, monkeypatch):  # noqa: F811
+    """E-320: the work before the first model call showed nothing at all, so the chat looked dead."""
+    from app.core import turnfacts as TF
+    seen, real = [], TF.snapshot
+
+    def snapshot(*a, **kw):
+        seen.append(work.Working.active.label if work.Working.active else None)
+        return real(*a, **kw)
+    monkeypatch.setattr(TF, "snapshot", snapshot)
+    Inputs.script = ["hello there", "exit"]
+    main._chat()
+    assert seen == ["Getting ready", "Working"] and work.Working.active is None
