@@ -13,7 +13,18 @@ Everything since v0.8.9, the last published release. Version 0.9.0 (below) was n
 - `CODEMITRA_LOOP_EXTRAS=1` now turns on only the diff review and the request re-read. It is off by default.
 - The model no longer calls MCP servers itself (`mcp_find` / `mcp_call` are gone). `/mcp` still lists and tests them.
 
+### Changed in the terminal (D-113)
+- **`exit` closes at once.** The conversation notes and the dashboard are finished by a small background process; no rating question any more.
+- The closing line says "Done" only for a change that was not stopped and whose tests did not fail, and says so when tests did not run or do not cover the change.
+- Fixed: keys typed before a question no longer answer it; a stopped build no longer says "all tasks passed"; ctrl+c at the end of a build no longer closes CodeMitra.
+
 ### Added
+- **Type while CodeMitra works (D-113):** what you type is shown; Enter lines it up as your next message, ↑ takes it back, esc stops the work. A pasted error message stays one message. (Windows; elsewhere ctrl+c stops, as before.)
+- **See what it does (D-113):** one live line ("Editing settings.py · 41s") and, for a plan, its steps ticking off. Files read one after another take one line.
+- **A start that knows you (D-113):** what you did last, how it ended and what is next; a suggested next message in grey (Tab takes it); one tip.
+- **`/rewind`, or esc twice on the empty line (D-113):** back to an earlier message: its files, the conversation, or both. It says so first when your own later edits would be lost.
+- **`/theme` (D-113):** phosphor, light (for a white terminal) or contrast (easier with colour-blind eyes).
+- **An easier `/` menu (D-113):** everyday commands first, any part of a name matches, a mistyped command is offered back; `?` shows the keys; `/help all` is in groups; `/rate 1-5`.
 - **Five workflows around one chat (D-111, [WORKFLOWS](docs/WORKFLOWS.md)):** Chat (reads and answers), Change (a plan you approve, each task checked), Fix (a bug is reproduced as a test, then fixed), Run (`/try`) and Commands. Each one ends in the chat with a short note: what changed, what was checked, what was not; `/last` shows it in full.
 - **Changes and fixes on their own branch (D-111):** in a git project a plan commits each passed task on a `codemitra/...` branch, a fix does the same, and you choose to keep, squash or drop it (a plan can also be left on its branch). Your unsaved and staged edits stay yours.
 - **A stuck task stops with a report (D-111):** tries go on only while they help (5 at most); then `.codemitra/reports/` has the facts, the best try and your choices.

@@ -17,6 +17,9 @@ def _isolated_harness(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "_USER_CONFIG_FILE", tmp_path / "no-user-config.toml")
     # E-241: the model list comes from Ollama's HTTP API; tests never ask this machine's Ollama (they fake the CLI)
     monkeypatch.setattr(config, "_local_tag_rows", lambda: None)
+    # D-113: leaving a chat never starts the real background process (it would call this machine's Ollama)
+    from app.core import after_exit
+    monkeypatch.setattr(after_exit, "start", lambda job: False)
     # the plan runner's RAM guard (PLAN 16) reads this machine's real free RAM; tests run with it off, and its own
     # test turns it on with a fake reading
     try:

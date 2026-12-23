@@ -6,7 +6,9 @@ Keys
     ↑ ↓                 move between lines; at the first/last line, earlier prompts
     ctrl+← ctrl+→       jump a word        ctrl+backspace / ctrl+w   delete a word
     ctrl+r              search earlier prompts
-    esc esc             clear the input    ctrl+c   clear, or (on an empty line, twice) quit
+    esc esc             clear the input; on an empty line, go back to an earlier message (/rewind)
+    ctrl+c              clear, or (on an empty line, twice) quit
+    tab / →             on an empty line, take the grey suggestion
     shift+tab           next mode: ask → auto-edit → plan
     ctrl+o              show the last folded output or thinking
     ctrl+l              clear the screen (the conversation is kept)
@@ -26,10 +28,12 @@ from typing import Callable
 from prompt_toolkit import PromptSession
 from prompt_toolkit.application.current import get_app
 from prompt_toolkit.completion import Completer, Completion
+from prompt_toolkit.filters import Condition
 from prompt_toolkit.history import FileHistory, InMemoryHistory
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.key_binding.bindings.named_commands import get_by_name
 from prompt_toolkit.keys import Keys
+from prompt_toolkit.styles import DynamicStyle
 
 from app.ui.theme import prompt_style
 
@@ -82,6 +86,7 @@ class UiState:
     last_ctrl_c: float = 0.0
     folded: Folded = field(default_factory=Folded)
     pastes: dict[int, str] = field(default_factory=dict)
+    suggestion: str = ""    # D-113: the grey next message in the empty box; tab takes it
     can_rate: bool = False  # D-079: right after an answer, + / - on the empty prompt rates it (one key, no Enter)
 
     def say(self, text: str, seconds: float = 3.0) -> None:
@@ -143,23 +148,39 @@ class FileIndex:
 
 
 class CodeMitraCompleter(Completer):
-    """`/` commands with a description; `@` file paths from the workspace."""
+    """`/` commands with a description; `@` file paths from the workspace. `/` alone shows the `top` commands first;
+    letters match the start of a name, then any part of it, then a word of the description ("/colour" finds /theme)."""
 
-    def __init__(self, commands: list[tuple[str, str]], files: FileIndex | None) -> None:
-        self.commands, self.files = commands, files
+    def __init__(self, commands: list[tuple[str, str]], files: FileIndex | None, top: tuple = ()) -> None:
+        self.commands, self.files, self.top = commands, files, top
+
+    def _ranked(self, text: str) -> list[tuple[int, str, str, str]]:
+        """(rank, word, name, description), best first; each command word once."""
+        typed, found, seen = text[1:].lower(), [], set()
+        for name, desc in self.commands:
+            # E-240: insert the command word only; "/kaggle [start|stop|…]" or "/role [name]" went in literally
+            for word in re.findall(r"/[\w-]+", name):
+                if word in seen:
+                    continue
+                if word[1:].startswith(typed):
+                    rank = 0 if typed or name in self.top or not self.top else 1
+                elif len(typed) >= 2 and typed in word:
+                    rank = 2
+                elif len(typed) >= 3 and re.search(r"\b" + re.escape(typed), desc.lower()):
+                    rank = 3
+                else:
+                    continue
+                seen.add(word)
+                found.append((rank, word, name, desc))
+        return sorted(found, key=lambda f: f[0])
 
     def get_completions(self, document, complete_event):
         text = document.text_before_cursor
         if text.startswith("/") and " " not in text and "\n" not in text:
-            seen = set()
-            for name, desc in self.commands:
-                # E-240: insert the command word only; "/kaggle [start|stop|…]" or "/role [name]" went in literally
-                for word in re.findall(r"/[\w-]+", name):
-                    if word.startswith(text) and word not in seen:
-                        seen.add(word)
-                        takes_args = bool(re.match(re.escape(word) + r" +[\[<\w]", name))  # "/role [name]"
-                        yield Completion(word + (" " if takes_args else ""), start_position=-len(text),
-                                         display=name if " · " not in name else word, display_meta=desc)
+            for _, word, name, desc in self._ranked(text):
+                takes_args = bool(re.match(re.escape(word) + r" +[\[<\w]", name))  # "/role [name]"
+                yield Completion(word + (" " if takes_args else ""), start_position=-len(text),
+                                 display=name if " · " not in name else word, display_meta=desc)
             return
         m = re.search(r"(?:^|\s)@([^\s@]*)$", text)
         if m and self.files is not None:
@@ -245,8 +266,20 @@ def make_key_bindings(state: UiState, *, print_folded: Callable[[], None] | None
 
     @kb.add("escape", "escape")
     def _(event):
+        if not event.current_buffer.text:  # D-113: nothing to clear: go back to an earlier message
+            event.app.exit(result="/rewind")
+            return
         event.current_buffer.reset()
         state.say("input cleared")
+
+    @Condition
+    def _suggesting():
+        return bool(state.suggestion) and not get_app().current_buffer.text
+
+    @kb.add("tab", filter=_suggesting)
+    @kb.add("right", filter=_suggesting)
+    def _(event):
+        event.current_buffer.insert_text(state.suggestion)
 
     @kb.add("c-c")
     def _(event):
@@ -308,6 +341,13 @@ def rating(state: UiState, text: str) -> str:
     return text
 
 
+def placeholder(state: UiState) -> list[tuple[str, str]]:
+    """The empty box: the suggested next message, or what you can type."""
+    if state.suggestion:
+        return [("class:placeholder", state.suggestion), ("class:placeholder.key", "   tab")]
+    return [("class:placeholder", "ask, or say what to change  ·  / commands  ·  @ files  ·  ? keys")]
+
+
 class InputBox:
     def __init__(
         self,
@@ -321,6 +361,7 @@ class InputBox:
         history_file: pathlib.Path | None = None,
         input=None,
         output=None,
+        top: tuple = (),
     ) -> None:
         self.state = state
         history = InMemoryHistory()
@@ -341,15 +382,20 @@ class InputBox:
             multiline=True,
             prompt_continuation=lambda width, line_number, wrap_count: "  ",
             history=history,
-            completer=CodeMitraCompleter(commands, FileIndex(workspace)),
+            completer=CodeMitraCompleter(commands, FileIndex(workspace), top),
             complete_while_typing=True,
             reserve_space_for_menu=0,  # no empty block under the input; the menu still opens (E-047)
             key_bindings=make_key_bindings(state, print_folded=print_folded),
-            style=prompt_style(),
+            style=DynamicStyle(prompt_style),  # /theme changes it in a running chat
+            placeholder=lambda: placeholder(state),
             bottom_toolbar=toolbar,
             refresh_interval=0.5,
             **kwargs,
         )
+
+    def remember(self, text: str) -> None:
+        """A message sent while CodeMitra worked goes into the ↑ history like any other."""
+        self.session.history.append_string(text)
 
     def prompt(self, default: str = "") -> str:
         """The next message, with folded pastes expanded. Raises EOFError when the user quits."""

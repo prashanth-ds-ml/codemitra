@@ -292,8 +292,9 @@ def replan_failed(llm, plan_text: str, failures: dict) -> str:
     return "" if problem or not n else text
 
 
-def resume_note(task: str, plan_path: Path | None, results: dict, final_tests: str) -> str:
-    """`.codemitra/resume.md`: what the plan did, so "where did we stop" is instant next time."""
+def resume_note(task: str, plan_path: Path | None, results: dict, final_tests: str, stopped_at: str = "") -> str:
+    """`.codemitra/resume.md`: what the plan did, so "where did we stop" is instant next time. `stopped_at`: the step
+    you stopped it at; "all tasks passed" is said only when every task ran and passed (E-318)."""
     lines = [f"# Plan: {task[:120]}", f"{time.strftime('%Y-%m-%d %H:%M')}"
              + (f" · plan file: {plan_path.name}" if plan_path else "")]
     next_step = ""
@@ -303,5 +304,11 @@ def resume_note(task: str, plan_path: Path | None, results: dict, final_tests: s
         if not ok and not next_step:
             next_step = f"{tid} {r.get('title', '')}: {str(r.get('summary', ''))[:160]}"
     lines.append(f"- all tests at the end: {final_tests}")
-    lines.append(f"Next: {next_step}" if next_step else "Next: all tasks passed; review the changes (`git diff`).")
+    lines.append("")  # its own line: in markdown it ran on behind the last bullet
+    if stopped_at:
+        lines.append(f"Next: you stopped it at {stopped_at}; look at the changes, then ask again for what is left.")
+    elif next_step or not results:
+        lines.append(f"Next: {next_step or 'nothing was built; ask again when you want it.'}")
+    else:
+        lines.append("Next: all tasks passed; review the changes (`git diff`).")
     return "\n".join(lines) + "\n"

@@ -208,6 +208,7 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
         out: dict[str, Any] = {"idx": idx + 1}
         if any(results.get(n) is None or results[n]["status"] != "passed" for n in task.needs):
             emit(L.Event("note", {"text": f"{task.id} skipped: needs {', '.join(task.needs)}", "ok": False}))
+            emit(L.Event("task_end", {"id": task.id, "status": "skipped"}))  # D-113: the chat's list of steps
             return out
         emit(L.Event("task", {"id": task.id, "title": task.title}))
         ws.test_command = task.test_command or full_test_command
@@ -226,12 +227,14 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
                     "so it does not test this task. Give it a check that fails now: a new test the task writes "
                     "first.", tests=before)
                 results[task.id] = {**res.to_json(), "status": res.status}
+                emit(L.Event("task_end", {"id": task.id, "status": res.status}))
                 return {**out, "results": results, "helps": [
                     f"### {task.id}: {task.title}: its check passes before the work\n- Check: "
                     f"`{task.test_command}` ({before.summary})\n"]}
         start_j = len(ws.journal)
         res, tries = _tries(task, kind, start_j)
         results[task.id] = {**res.to_json(), "status": res.status, "kind": kind, "tries": len(tries)}
+        emit(L.Event("task_end", {"id": task.id, "status": res.status}))
         if res.status == "passed" and task.test_command:
             kept.append((task.id, task.test_command))
         files = sorted({T.Path(e["path"]).resolve().relative_to(ws.root).as_posix() for e in ws.journal[start_j:]}

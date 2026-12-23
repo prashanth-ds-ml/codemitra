@@ -3,6 +3,7 @@ import os
 import json
 import pathlib
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -47,7 +48,7 @@ console = ui.apply(Console())
 
 
 _START_NOTES: list[str] = []  # notes from before the chat's screen is drawn (migration), shown after the header
-EXIT_KEY_WAIT_S = 10.0  # audit: the exit's rating and share questions waited 20 s each
+EXIT_KEY_WAIT_S = 10.0  # audit: the exit's share question waited 20 s
 KAGGLE_START_CHECK_S = 8.0  # E-242: the start's Kaggle check waits this long, then the chat opens
 
 
@@ -213,7 +214,6 @@ def _print_phase0_status(cwd: str | None = None) -> None:
 
 RATE_HINT_EVERY = 5           # D-079: the 'worked? + / -' hint at most once in this many turns
 OFFLINE_KAGGLE = "no internet on this machine: Kaggle keeps running and is used again when you are back online"
-SESSION_RATING_MIN_TURNS = 3  # D-079: the 1-5 question at exit only after a real session
 
 
 def _phase5_workspace(cwd: str | None = None) -> tuple[dict, str]:
@@ -325,7 +325,9 @@ _KEY_HELP = [
     ("ctrl+r",       "Search earlier prompts"),
     ("ctrl+← →",     "Jump a word (ctrl+backspace deletes one)"),
     ("/  @",         "Command menu · file search"),
-    ("esc",          "Stop the model while it writes; esc esc clears the input"),
+    ("tab",          "Take the grey suggestion on the empty line"),
+    ("enter",        "While CodeMitra works: line up your next message (↑ takes it back)"),
+    ("esc",          "Stop the work; esc esc clears the input, on an empty line goes back to an earlier message"),
     ("shift+tab",    "Next mode: ask → auto-edit → plan"),
     ("ctrl+o",       "Show the last folded output or thinking"),
     ("ctrl+l",       "Clear the screen (the conversation is kept)"),
@@ -349,6 +351,8 @@ _COMMAND_HELP = [
         ("/plan template", "Write a runnable plan template here · /plan check [file] checks a plan"),
         ("/good [note]",   "Mark the last turn good (your verdict teaches CodeMitra)"),
         ("/bad [why]",     "Mark the last turn bad, ideally with why"),
+        ("/rate <1-5>",    "Rate this whole session"),
+        ("/theme [name]",  "Colours: phosphor, light (for a white terminal) or contrast (colour-blind friendly)"),
         ("/model",         "Show the active models (/model list: installed Ollama models)"),
         ("/context",       "Context use and when it compacts · /context 128k|256k|auto changes the size"),
         ("/think on|off",  "Show or hide the model's reasoning"),
@@ -358,6 +362,7 @@ _COMMAND_HELP = [
         ("/fix <cmd>",     "Run a command, and edit + retry until it passes (bounded)"),
         ("/diff",          "Show the git diff or CodeMitra's last change set"),
         ("/undo [all]",    "Undo CodeMitra's last change (all: every change this session)"),
+        ("/rewind",        "Go back to an earlier message: its files, the conversation, or both (esc esc)"),
         ("/copy",          "Copy CodeMitra's last answer (e.g. a drafted mail) to the clipboard"),
         ("/commit [msg]",  "Commit staged changes (--generate drafts the message); never pushes"),
         ("/try [args]",    "Start the app the way it starts, watch it for errors (\"run it\", \"run it with data.csv\"; - = no args)"),
@@ -379,6 +384,15 @@ _COMMAND_HELP = [
 # W7 (D-111): `/help` shows these 12 most used; `/help all` shows every command
 _HELP_TOP = ("/help", "/plan <task>", "/try [args]", "/fix <cmd>", "/test [cmd]", "/diff", "/undo [all]",
              "/commit [msg]", "/push · /pull", "/new <name>", "/add <library>", "/status")
+# D-113: `/help all` and the groups it is read in; a command in no group is listed under "More"
+_HELP_GROUPS = (
+    ("Every day", ("/plan", "/try", "/test", "/fix", "/diff", "/undo", "/rewind", "/review", "/copy", "/last", "!")),
+    ("Your project", ("/new", "/add", "/init", "/rules", "/spec", "/commit", "/push", "/github")),
+    ("This chat", ("/help", "/status", "/mode", "/theme", "/context", "/compact", "/clear", "/resume", "/good", "/bad",
+                   "/rate", "exit")),
+    ("Model and machine", ("/model", "/role", "/think", "/free", "/kaggle", "/doctor")),
+    ("Unattended and records", ("/run", "/night", "/report", "/logs", "/skills", "/mcp")),
+)
 _LAST_SHELL_COMMAND: str | None = None
 
 
@@ -1099,15 +1113,34 @@ def _chat():
         return _sysmon.working_footer(time.monotonic() - _turn_clock["start"], _sysmon.current(),
                                       speed=live_speed or chat.last_speed, writing=writing)
 
+    typed = ui.TypeAhead()       # D-113: what you type while CodeMitra works
+    ui.keys.use(typed)           # every question puts the keys typed before it aside, into the same place
+    reads = ui.Reads(console)    # files read one after another are shown as one line
+
+    def _busy(label, steps=None):
+        """The live part of a workflow (plan, fix): esc stops it the way ctrl+c does."""
+        return ui.work.Working(console, label, steps=steps, on_esc=lambda: signal.raise_signal(signal.SIGINT))
+
+    def _ask_line(prompt: str) -> str:
+        """A typed answer, asked with the live part off the screen."""
+        with ui.work.hold():
+            return console.input(prompt)
+
     def _chat_stream(chunks, step=1):
-        with ui.KeyWatcher() as keys:
-            streamed = ui.stream_reply(console, chunks, show_reasoning=show_reasoning, stop=keys.stop,
-                                       folded=ui_state.folded, label=f"Thinking · step {step}",
-                                       thinking_line=False, footer=_working_footer)
-        typed_buffer.append(keys.take_typed())
-        return streamed
+        held = len(reads.held)
+        with ui.KeyWatcher(typed) as keys:
+            return ui.stream_reply(console, chunks, show_reasoning=show_reasoning, stop=keys.stop,
+                                   folded=ui_state.folded,
+                                   label=f"Thinking · step {step}" + (f" · read {held} file{'s' * (held > 1)}" if held
+                                                                      else ""),
+                                   thinking_line=False, footer=_working_footer,
+                                   queued=lambda: ui.work.queued_lines(typed), before_answer=reads.flush)
 
     def _chat_show(name, args, out, ok):
+        if name == "read_file" and ok:
+            reads.add(name, args, out)
+            return
+        reads.flush()
         if name in ("run_command", "run_plan"):
             return  # shown by their own hooks
         if name == "run_tests":
@@ -1142,10 +1175,11 @@ def _chat():
         verb = "Create this file" if old is None else "Apply this edit"
         choice = ui.menu.choose(console, f"{verb}?", [("yes", "Yes"), ("all", "Yes to all for this request"),
                                                      ("no", "No, and tell CodeMitra why")], default="yes")
-        return _edit_answer(choice, lambda: console.input("[m.accent]  why? [/m.accent]"))
+        return _edit_answer(choice, lambda: _ask_line("[m.accent]  why? [/m.accent]"))
 
     def _chat_working(label):
-        return console.status(f"[m.dim]{label}…[/m.dim]", spinner="dots", spinner_style="m.accent")
+        reads.flush()
+        return ui.work.Working(console, label)
 
     def _asker():
         """W6 / W7: y/n, typed answers and picks for /try, /new, /add; with no terminal nothing is asked."""
@@ -1159,12 +1193,12 @@ def _chat():
         return Asker(_tty,
                      yes_no=lambda q, d: ui.menu.choose(console, q, [("yes", "Yes"), ("no", "No")],
                                                         default="yes" if d else "no") == "yes",
-                     text=lambda q: console.input(f"[m.accent]  {_esc(q)} ›[/m.accent] "),
+                     text=lambda q: _ask_line(f"[m.accent]  {_esc(q)} ›[/m.accent] "),
                      pick=lambda q, opts, d: ui.menu.choose(console, q, opts, default=d))
 
     def _show_note(text):
         """W9: a workflow's handoff note, 5 lines in Chat."""
-        console.print(Text(text, style="m.info"))
+        console.print(ui.note_card(text))
 
     def _chat_confirm(title, detail, question):
         choice = _choose_approval_option(title, f"{detail}\n\n{question}",
@@ -1189,6 +1223,7 @@ def _chat():
             if said != "yes":
                 return (f"✗ Not run: the user declined `{command[:120]}`. Tell them what it would do, or do the work "
                         "another way."), False
+        reads.flush()
         console.print(ui.shell_start(command))
         result = shell_agent.execute(command=command, cwd=None, console=console)
         console.print(ui.shell_done(result))
@@ -1196,7 +1231,6 @@ def _chat():
         return (result.to_llm_summary(spill_dir=chat.ws.spill_dir),  # D-102 P13: long output to a file
                 result.ok or result.still_running)  # E-041: running != failed
 
-    typed_buffer: list[str] = []
     if _me_created:
         console.print(Text(f"  ✎ created {_me_created}: add your name, mail signature, tone and stack; CodeMitra reads it "
                            "every turn", style="m.faint"))
@@ -1297,6 +1331,7 @@ def _chat():
         commands=list(_COMMAND_HELP),
         state=ui_state,
         message=ui.prompt_message,
+        top=_HELP_TOP,
         toolbar=lambda: ui.framed_status(
             model=model if chat.role == "chat" else f"{chat.role} · {model}",
             mode=ui.mode_label(ui_state.mode),
@@ -1312,6 +1347,8 @@ def _chat():
     )
     typed_ahead = ""
     session_changes: list[list[dict]] = []  # one journal per turn, for /undo all
+    from app.core import rewind as rewind_mod
+    rewind_points: list[rewind_mod.Point] = []  # D-113: where the session stood before each of your messages
     try_choice: dict[str, str] = {}  # E-218: how /try starts each project, once picked
     try_running = None  # E-219: the app /try left running; its later errors are read on your next message
     try_kept: list = []  # E-306: earlier apps you kept running when another /try started; asked about when you leave
@@ -1365,6 +1402,7 @@ def _chat():
         if ctx_used and ctx_used > 0.8 * new_ctx:
             console.print(ui.tool_line("Compacting", detail=f"the chat ({ctx_used:,} tokens) is too long for "
                                                             f"{new_ctx // 1024}K: summarising older turns first"))
+            rewind_mod.forget_messages(rewind_points)
             messages = _compact(local_llm, messages, system_prompt, workspace=cfg["workspace"], reason="backend",
                                 total_tokens=ctx_used, rec=chat.rec)
             ctx_used = 0
@@ -1632,7 +1670,9 @@ def _chat():
 
     if one_codemitra:  # sessions closed without `exit` were not remembered yet: catch up in the background (D-071)
         _runs_dir = pathlib.Path(cfg["workspace"]) / ".codemitra" / "runs"
-        _behind = [f for f in sorted(_runs_dir.glob("chat-*.jsonl"))[-3:] if threads_mod.pending_turns(f)]
+        from app.core import after_exit as _after_exit
+        _behind = [f for f in sorted(_runs_dir.glob("chat-*.jsonl"))[-3:] if threads_mod.pending_turns(f)
+                   and not _after_exit.busy(f)]  # D-113: the last exit's background work is on it already
         if _behind:
             import threading as _threading
 
@@ -1663,11 +1703,11 @@ def _chat():
         rounds = 0
         for _round in range(6):
             rounds = _round + 1
-            console.print(Text("  writing the spec …", style="m.faint"))
             try:
-                text, problem = planner_mod.make_spec(local_llm, task, pack, feedback=feedback,
-                                                      previous=text if feedback else "",
-                                                      root=pathlib.Path(cfg["workspace"]))
+                with _busy("Writing the spec"):
+                    text, problem = planner_mod.make_spec(local_llm, task, pack, feedback=feedback,
+                                                          previous=text if feedback else "",
+                                                          root=pathlib.Path(cfg["workspace"]))
             except KeyboardInterrupt:
                 console.print(Text("  planning stopped", style="m.info"))
                 return {"outcome": "interrupted", "choice": "stopped", "rounds": rounds}
@@ -1694,7 +1734,7 @@ def _chat():
             if choice != "change":
                 break
             try:
-                feedback = console.input("[m.accent]  what should change ›[/m.accent] ").strip()
+                feedback = _ask_line("[m.accent]  what should change ›[/m.accent] ").strip()
             except (EOFError, KeyboardInterrupt):
                 feedback = ""
             if not feedback:
@@ -1764,14 +1804,18 @@ def _chat():
                 if session_changes:
                     session_changes.pop()
         _note = _hn.save(_root, _hn.Note(
-            "change", "done" if done["ok"] else ("stopped" if done.get("paused") else "failed"), task.splitlines()[0][:120],
+            "change", "done" if done["ok"] else ("stopped" if done.get("paused") or done.get("stopped_at") else "failed"), task.splitlines()[0][:120],
             changed=[f"{done['passed']} of {done['total']} tasks"] + ([_end] if _end else []),
             checked=["every task's check", f"the whole suite: {done['final']}"] if done["ok"] else [],
-            not_checked=[] if done["ok"] else ["the tasks that failed: see .codemitra/reports/"],
-            next="/run the saved spec to resume" if done.get("paused") else ("nothing" if done["ok"] else
+            not_checked=[] if done["ok"] else [f"you stopped it at {done['stopped_at']}: the whole suite was not run"]
+            if done.get("stopped_at") else ["the tasks that failed: see .codemitra/reports/"],
+            next="/run the saved spec to resume" if done.get("paused") else
+                 "look at the changes, then ask again for what is left" if done.get("stopped_at") else ("nothing" if done["ok"] else
                  "read the report: fix plan, fix the test, a hint, or drop")), chat.rec)
-        console.print(Text(_hn.short(_note), style="m.info"))
-        return {"outcome": "paused" if done.get("paused") else "tests_passed" if done["ok"] else "tests_failed",
+        console.print()
+        console.print(ui.note_card(_hn.short(_note)))
+        ui_state.suggestion = _after_workflow("change", _note.status)
+        return {"outcome": "paused" if done.get("paused") else "interrupted" if done.get("stopped_at") else "tests_passed" if done["ok"] else "tests_failed",
                 "choice": "go", "rounds": rounds,
                 "steps_passed": done["passed"], "steps_total": done["total"], "feature": fid}
 
@@ -1816,7 +1860,7 @@ def _chat():
             chat.focus = folder
             chat.rec.write("focus", turn=chat.turn_no, folder=folder, by="spec")
         console.print(Text(f"  ▶ building {len(tasks)} steps, one at a time (each with a fresh, small context) · "
-                           "ctrl+c stops", style="m.tool"))
+                           "esc stops", style="m.tool"))
         record_dir = pathlib.Path(cfg["workspace"]) / ".codemitra" / "runs" / f"plan-{time.strftime('%Y%m%d-%H%M%S')}"
         saved_hook, chat.ws.before_write = chat.ws.before_write, None
         # Stage 2.1: each step's record carries the chat session, the plan and its task ID (filled in run_plan)
@@ -1828,14 +1872,27 @@ def _chat():
         results: dict = {}
         final = "not run"
         paused = ""
+        stopped_at = ""  # E-318: the step you stopped the build at
+        live: list = []  # the steps of each run, and how each one ended
 
         def _plan(plan_text: str, **kw) -> dict:
             """E-214: a plan the RAM guard paused is yours to decide (go on anyway, make room, stop), never a failure
             to re-plan. The guard counts the chat model's own memory, so in the chat it asks instead of stopping."""
             nonlocal paused
-            kw = {"full_test_command": full_tests, "on_event": EventPrinter(console), "record_dir": record_dir,
+            printer = EventPrinter(console)
+            kw = {"full_test_command": full_tests, "on_event": printer, "record_dir": record_dir,
                   "num_ctx": num_ctx, "git": git, "harness": harness, **kw}
-            got = loop_mod.run_plan(plan_text, chat.ws, local_llm, **kw)
+            steps = ui.work.Steps([(t.id, t.title) for t in loop_mod.parse_plan(plan_text)[1]])
+            live.append(steps)
+
+            def _build(**more) -> dict:
+                try:
+                    with _busy("Building", steps):
+                        return loop_mod.run_plan(plan_text, chat.ws, local_llm, **{**kw, **more})
+                finally:
+                    printer.reads.flush()
+
+            got = _build()
             while got.get("paused"):
                 said = "stop" if session_mode == "auto" else ui.menu.choose(
                     console, f"Paused before the next step: {got['paused']}. Most of that memory is the model itself; "
@@ -1845,9 +1902,9 @@ def _chat():
                 chat.rec.write("plan_paused", reason=got["paused"], choice=said or "stop", by="user")
                 if said == "free":
                     _cmd_free(model, num_ctx, cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434")
-                    got = loop_mod.run_plan(plan_text, chat.ws, local_llm, **{**kw, "resume": True})
+                    got = _build(resume=True)
                 elif said == "anyway":
-                    got = loop_mod.run_plan(plan_text, chat.ws, local_llm, **{**kw, "resume": True, "min_ram_gb": 0.0})
+                    got = _build(resume=True, min_ram_gb=0.0)
                 else:
                     paused = got["paused"]
                     break
@@ -1889,7 +1946,8 @@ def _chat():
             if failed and not paused:  # E-214: no re-plan of a pause
                 console.print(Text(f"  ↻ {len(failed)} step(s) did not pass: re-planning them once, smaller …",
                                    style="m.info"))
-                retry = planner_mod.replan_failed(local_llm, text, failed)
+                with _busy("Planning the failed steps again"):
+                    retry = planner_mod.replan_failed(local_llm, text, failed)
                 if retry:
                     _, rtasks = loop_mod.parse_plan(retry)
                     titles.update({t.id: t.title for t in rtasks})
@@ -1900,6 +1958,12 @@ def _chat():
                 else:
                     console.print(Text("  the planner could not split them further: your call", style="m.info"))
         except KeyboardInterrupt:
+            for s in live:  # what the run said before it was stopped: only these steps are done
+                results.update({tid: {**results.get(tid, {}), "status": "passed"} for tid, how in s.state.items()
+                                if how == "done"})
+            at = next((f"{tid} {title}" for tid, title in (live[-1].items if live else [])
+                       if live[-1].state.get(tid) not in ("done", "failed", "skipped")), "the last checks")
+            stopped_at = at
             console.print(Text("  stopped: the steps done so far stay; `/undo` takes back the last change set",
                                style="m.info"))
         finally:
@@ -1907,13 +1971,13 @@ def _chat():
             chat.work.update(spec="", feature="", task_id="")
         for tid, r in results.items():
             r["title"] = titles.get(tid, "")
-        note = planner_mod.resume_note(task, path, results, final)
+        note = planner_mod.resume_note(task, path, results, final, stopped_at)
         if paused:  # E-214: say why nothing (more) was built, not "tests failed"
             note += f"\nPaused before the next step: {paused}. Nothing is half-done.\n"
         if spec is not None:
             # Stage 2.3: every criterion's own check once more after the build (a later task may have broken an
             # earlier one), and the "you check" ones asked: your answer is recorded, never assumed
-            checked = specs_mod.verify(spec, chat.ws) if results else []
+            checked = specs_mod.verify(spec, chat.ws) if results and not stopped_at else []
             answers = {}
             for r in checked:
                 if r["status"] != "you":
@@ -1943,7 +2007,7 @@ def _chat():
             ok_all = bool(checked) and all(r["status"] in ("passed", "you") for r in checked) and \
                 "no" not in answers.values()
             specs_mod.set_status(path, (f"built: {line}" if ok_all else f"in progress: {line}") if checked
-                                 else "in progress: not built")
+                                 else f"in progress: stopped at {stopped_at}" if stopped_at else "in progress: not built")
         from app.core import evidence as ev_mod
         from app.core import turnfacts as tf_mod
         built = ev_mod.changed_line(tf_mod.change_rows(list(chat.ws.journal or []), chat.ws.root))
@@ -1961,13 +2025,104 @@ def _chat():
         from langchain_core.messages import AIMessage as _AIMessage
         messages.append(HumanMessage(content=task))
         messages.append(_AIMessage(content="I planned this and built it step by step:\n" + note))
-        ok = bool(results) and all(r.get("status") == "passed" for r in results.values())
+        ok = bool(results) and not stopped_at and all(r.get("status") == "passed" for r in results.values())
         chat.turn_log.append({"no": len(chat.turn_log) + 1, "user": task[:300],
-                              "outcome": "paused" if paused else "tests_passed" if ok else "tests_failed",
+                              "outcome": "paused" if paused else "stopped_by_user" if stopped_at else "tests_passed" if ok
+                              else "tests_failed",
                               "files": [e["path"] for e in journal]})
         return {"ok": ok, "passed": sum(1 for r in results.values() if r.get("status") == "passed"),
-                "total": len(results), "paused": paused, "final": final,
+                "total": len(tasks) if stopped_at else len(results), "paused": paused, "final": final,
+                "stopped_at": stopped_at,
                 "files": sorted({T_rel for e in journal if (T_rel := _change_mod.rel(chat.ws, e))})}
+
+    def _after_workflow(workflow: str, status: str) -> str:
+        """The suggestion after a workflow; /try only where there is something to start."""
+        said = ui.suggest.after_workflow(workflow, status)
+        if said == "/try":
+            from app.core import try_app as _ta
+            try:
+                return said if _ta.entries(pathlib.Path(cfg["workspace"])) else ""
+            except Exception:  # noqa: BLE001 - a suggestion is never worth an error
+                return ""
+        return said
+
+    def _finish_session() -> None:
+        """What a session leaves behind: how the answers went, the conversation's threads, the dashboard. D-113: in a
+        terminal a background process does it and you are out at once; without one it runs here, as before."""
+        from app.core import after_exit
+        if not chat.turn_no:
+            return
+        if _has_tty():
+            _reply_llm()  # fills _think_cache for this model
+            if after_exit.start({"record": str(chat.rec.path), "ctx": dict(chat.rec.ctx), "model": model,
+                                 "temperature": temperature, "base_url": cfg.get("ollama_local_base_url"),
+                                 "num_ctx": num_ctx, "num_gpu": num_gpu,
+                                 "reasoning": False if _think_cache.get(model) else None, "threads": one_codemitra,
+                                 "project": pathlib.Path(cfg["workspace"]).name}):
+                return
+        _rebuild_dashboard(quiet=True)  # the page always shows every session so far (D-041)
+        try:
+            if signals_mod.unlabelled_pairs(chat.rec.path):  # must-have 9: what the rules left open, one call
+                chat.label_turns(_reply_llm())
+            if one_codemitra and threads_mod.pending_turns(chat.rec.path):
+                console.print(Text("  remembering this conversation (ctrl+c skips) …", style="m.faint"))
+                _titles = threads_mod.summarize(_reply_llm(), chat.rec.path, pathlib.Path(cfg["workspace"]).name)
+                if _titles:
+                    console.print(Text("  ✎ threads: " + " · ".join(_titles[:4]), style="m.faint"))
+        except KeyboardInterrupt:
+            pass
+        except Exception as _exc:  # noqa: BLE001 - memory must never block leaving
+            console.print(Text(f"  could not save the threads: {str(_exc)[:120]}", style="m.faint"))
+
+    def _rewind() -> str:
+        """`/rewind`: pick an earlier message and what goes back. Returns that message, for the input box."""
+        nonlocal messages
+        points = rewind_points[-rewind_mod.MAX_SHOWN:]
+        if not points:
+            _say("Nothing to go back to yet: this session has no message before this one.")
+            return ""
+        labels = [(str(i), rewind_mod.label(p, session_changes)) for i, p in enumerate(points)]
+        picked = ui.menu.choose(console, "Go back to just before which message?", labels, default=labels[-1][0])
+        if picked is None:
+            return ""
+        point = points[int(picked)]
+        changes = rewind_mod.entries(point, session_changes)
+        files = len({e.get("path") for e in changes})
+        options = []
+        if changes and point.messages is not None:
+            options.append(("both", f"The files ({files}) and the conversation"))
+        if changes:
+            options.append(("files", f"Only the files ({files})"))
+        if point.messages is not None:
+            options.append(("chat", "Only the conversation" + ("; the files stay as they are" if changes else "")))
+        if not options:
+            _say("Nothing changed since that message, and the conversation before it was summarised.")
+            return ""
+        yours = rewind_mod.edited_since(changes)
+        what = ui.menu.choose(console, "What goes back?" + (f" Your own later edits in {', '.join(yours[:4])} would be "
+                                                            "lost with the files." if yours else ""),
+                              options, default="chat" if yours and point.messages is not None else options[0][0])
+        if what is None:
+            return ""
+        if what in ("both", "files"):
+            memory.record_last_change_set(cfg["workspace"], {"entries": changes})
+            said = filesystem.undo_last_change_set(cfg["workspace"])
+            if not said.startswith("Undid"):
+                _say(said)  # nothing else goes back when the files could not
+                return ""
+            del session_changes[point.changes:]
+            chat.signal("undo", all=False)
+            from app.core import router as _router_mod
+            _router_mod.mark_undone(pathlib.Path(cfg["workspace"]))
+        if what in ("both", "chat"):
+            messages = messages[:point.messages]
+        del rewind_points[rewind_points.index(point):]
+        chat.rec.write("rewind", what=what, files=files if what != "chat" else 0, author="user")
+        console.print(Text({"both": f"  ✓ back: {files} file(s) and the conversation",
+                            "files": f"  ✓ back: {files} file(s); the conversation stays",
+                            "chat": "  ✓ back: the conversation; the files stay"}[what]
+                           + (" · commits already made stay in git" if what != "chat" else ""), style="m.tool"))
+        return point.text
 
     def _has_tty() -> bool:
         """D-111 fit rule 1: with no terminal nothing is asked (every question gets its default, recorded)."""
@@ -1996,16 +2151,21 @@ def _chat():
         record = root / ".codemitra" / "runs" / f"debug-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
         record.parent.mkdir(parents=True, exist_ok=True)
         from app.core import fix_workflow as fixwf_mod  # D-111 W3: one Fix workflow around the debug flow
+        printer = EventPrinter(console)
         try:
-            _out = fixwf_mod.run(
-                task, ws, local_llm, num_ctx=num_ctx, on_event=EventPrinter(console), record_path=record,
-                ask=lambda q, d, opts=(): (ui.menu.choose(console, q, list(opts), default=d) if opts else
-                                           console.input(f"[m.accent]  {q} › [/m.accent]").strip()) or d,
-                say=lambda t: console.print(Text("  " + t, style="m.faint")), auto=session_mode == "auto",
-                unattended=not _has_tty())
+            with _busy("Looking at the bug"):
+                _out = fixwf_mod.run(
+                    task, ws, local_llm, num_ctx=num_ctx, on_event=printer, record_path=record,
+                    ask=lambda q, d, opts=(): (ui.menu.choose(console, q, list(opts), default=d) if opts else
+                                               _ask_line(f"[m.accent]  {q} › [/m.accent]").strip()) or d,
+                    say=lambda t: console.print(Text("  " + t, style="m.faint")), auto=session_mode == "auto",
+                    unattended=not _has_tty())
+            printer.reads.flush()
             result, test, why = _out.result, _out.test, _out.why
             if _out.note is not None:
-                console.print(Text(handoff_note_mod.short(_out.note), style="m.info"))
+                console.print()
+                console.print(ui.note_card(handoff_note_mod.short(_out.note)))
+                ui_state.suggestion = _after_workflow("fix", _out.note.status)
             if _out.handled and result is None:
                 if ws.journal:  # E-287: the note promises /undo, so the changes are recorded for it
                     memory.record_last_change_set(cfg["workspace"], {"entries": list(ws.journal)})
@@ -2013,6 +2173,7 @@ def _chat():
                 return True
         except KeyboardInterrupt:
             result, test, why = None, "", ""
+            printer.reads.flush()
             console.print(Text("  stopped: `/undo` takes back what changed", style="m.info"))
             if not ws.journal:
                 return True
@@ -2056,17 +2217,42 @@ def _chat():
     for _note in _START_NOTES:  # audit: printed before the screen was cleared, so never seen
         console.print(Text("  " + _note, style="m.faint"))
     _START_NOTES.clear()
+    _waiting = ui.prefs.load()  # D-098: CodeMitra never starts learning by itself; it says when more waits for you
+    if (_waiting.get("review_waiting") or 0) > (_waiting.get("review_shown") or 0):
+        console.print(Text(f"  ✻ {_waiting['review_waiting']} signal(s) wait for your review before CodeMitra learns from "
+                           "them: `codemitra improve --chat --review` (in a terminal)", style="m.faint"))
+    if _waiting.get("review_waiting") is not None:
+        ui.prefs.save(review_shown=_waiting["review_waiting"])
+    _last_time = resume_mod.last_time(pathlib.Path(cfg["workspace"]))  # D-113: what you did last, what is next
+    if _last_time:
+        console.print()
+        console.print(ui.header.welcome_back(_last_time))
+    ui_state.suggestion = ui.suggest.at_start(has_past_work=bool(_last_time), has_files=bool(project_words))
+    console.print()
     console.print(ui.header.tips())  # audit: last, right above the prompt
+    console.print(ui.header.tip(ui.prefs.count_start()))
 
     while True:
         _set_current_task("Ready")
         ui_state.mode = session_mode
         ui.notify.ready(console)
-        try:
-            user_input = input_box.prompt(default=typed_ahead)
-        except (EOFError, KeyboardInterrupt):
-            user_input = "exit"
+        # D-113: a message you lined up while CodeMitra worked is sent now; when something went wrong meanwhile
+        # (typed_ahead is set) nothing is sent by itself: everything waits in the input box
+        _lined_up = "" if typed_ahead else typed.next()
+        if _lined_up:
+            console.print(Text("\n› " + _lined_up, style="m.you"))
+            input_box.remember(_lined_up)
+            user_input = ui.input.rating(ui_state, _lined_up)
+        else:
+            _draft = typed.take_all() if typed_ahead else typed.take_text()
+            typed_ahead = "\n".join(x for x in (typed_ahead, _draft) if x)
+            try:
+                user_input = input_box.prompt(default=typed_ahead)
+            except (EOFError, KeyboardInterrupt):
+                user_input = "exit"
         typed_ahead = ""
+        typed.stop_asked = False
+        ui_state.suggestion = ""
         _do_flag["on"] = False  # E-288: a /do whose plan never started approves nothing later
         ui_state.can_rate = False
         if user_input in (ui.input.RATE_GOOD, ui.input.RATE_BAD):  # D-079: + / - on the empty prompt
@@ -2086,47 +2272,7 @@ def _chat():
                                      line=lambda t: console.print(Text("  " + t, style="m.faint")))
             except KeyboardInterrupt:
                 pass
-            _rebuild_dashboard(quiet=True)  # the page always shows every session so far (D-041)
-            if signals_mod.unlabelled_pairs(chat.rec.path):  # must-have 9: what the rules left open, one call
-                console.print(Text("  noting how the answers went (ctrl+c skips) …", style="m.faint"))
-                try:
-                    _n = chat.label_turns(_reply_llm())
-                    if _n:
-                        console.print(Text(f"  noted how {_n} answer(s) went, from your next messages",
-                                           style="m.faint"))
-                except KeyboardInterrupt:
-                    pass
-                except Exception:  # noqa: BLE001 - a label must never block leaving
-                    pass
-            if one_codemitra and threads_mod.pending_turns(chat.rec.path):
-                console.print(Text("  remembering this conversation (ctrl+c skips) …", style="m.faint"))
-                try:
-                    _titles = threads_mod.summarize(_reply_llm(), chat.rec.path,
-                                                    pathlib.Path(cfg["workspace"]).name)
-                    if _titles:
-                        console.print(Text("  ✎ threads: " + " · ".join(_titles[:4]), style="m.faint"))
-                except KeyboardInterrupt:
-                    pass
-                except Exception as _exc:  # noqa: BLE001 - memory must never block leaving
-                    console.print(Text(f"  could not save the threads: {str(_exc)[:120]}", style="m.faint"))
-            try:  # D-098: CodeMitra never starts learning by itself; it says what waits for your review
-                from app.core import signal_review as _SR
-                from app.core import store as _st
-                _n = len(_SR.unreviewed(sorted(set(_st.stored_files()) | {chat.rec.path})))
-                if _n:
-                    console.print(Text(f"  ✻ {_n} signal(s) wait for your review before CodeMitra learns from them: "
-                                       "`codemitra improve --chat --review` (in a terminal)", style="m.faint"))
-            except Exception:  # noqa: BLE001 - a notice must never block leaving
-                pass
-            if chat.turn_no >= SESSION_RATING_MIN_TURNS:  # D-079: one key for the whole session, never required
-                console.print(Text("  rate this session 1–5 (any other key skips)", style="m.faint"))
-                try:  # E-247: ctrl+c here was uncaught: a traceback on the way out
-                    _stars = ui.keys.one_key("12345", timeout=EXIT_KEY_WAIT_S)
-                except KeyboardInterrupt:
-                    _stars = ""
-                if _stars:
-                    chat.rate_session(int(_stars))
-                    console.print(Text(f"  thanks: {_stars}/5 noted", style="m.faint"))
+            _finish_session()
             try:  # D-081: share this session, only if you chose ask / always in `codemitra share --setup`
                 from app.core import share as _SH
                 from app.core import store as _store
@@ -2146,7 +2292,11 @@ def _chat():
                 pass
             except Exception as _exc:  # noqa: BLE001 - sharing must never block leaving
                 console.print(Text(f"  could not share: {str(_exc)[:120]}", style="m.faint"))
-            console.print(Text("  Bye.", style="m.dim"))
+            _files = len({e.get("path") for journal in session_changes for e in journal})
+            console.print(Text.assemble(("  ✓ saved", "m.ok"), (
+                (f" · {chat.turn_no} message{'s' if chat.turn_no != 1 else ''}" if chat.turn_no else "")
+                + (f" · {_files} file{'s' if _files != 1 else ''} changed" if _files else "")
+                + (" · the next start shows where you stopped" if chat.turn_no else "") + ". Bye.", "m.dim")))
             break
 
         if not user_input.strip():
@@ -2193,12 +2343,42 @@ def _chat():
                 _do_flag["on"] = True
                 cmd = user_input.lower()
 
+            if cmd == "?":
+                _print_keys()
+                continue
+
+            if cmd == "/rewind":
+                typed_ahead = _rewind()
+                continue
+
+            if cmd == "/theme" or cmd.startswith("/theme "):
+                _pick = cmd[len("/theme"):].strip() or ui.menu.choose(
+                    console, "Which colours?", list(ui.theme.ABOUT.items()), default=ui.theme.name())
+                if _pick is None:
+                    continue
+                if not ui.theme.use(_pick, console):
+                    _say(f"No theme `{_pick}`: {', '.join(ui.theme.SCHEMES)}.")
+                    continue
+                ui.prefs.save(theme=_pick)
+                console.print(Text(f"  ✓ {ui.theme.ABOUT[_pick]} (kept for next time)", style="m.tool"))
+                continue
+
+            if cmd == "/rate" or cmd.startswith("/rate "):
+                _stars = cmd[len("/rate"):].strip()
+                if _stars in ("1", "2", "3", "4", "5"):
+                    chat.rate_session(int(_stars))
+                    console.print(Text(f"  thanks: {_stars}/5 noted", style="m.faint"))
+                else:
+                    _say("Rate the session from 1 (bad) to 5 (great), for example `/rate 4`.")
+                continue
+
             if cmd in ("/help", "help", "/help all"):
                 _print_help(show_all=cmd == "/help all")
                 continue
 
             if cmd in ("/clear", "clear", "/reset"):
                 messages = [SystemMessage(content=system_prompt)]
+                rewind_mod.forget_messages(rewind_points)
                 sess_in = sess_out = 0  # E-245: the status line kept "ctx 85%" after /clear
                 ctx_used = 0
                 console.print(Text("  Conversation cleared (saved files are kept).", style="m.dim"))
@@ -2562,6 +2742,7 @@ def _chat():
                 continue
 
             if cmd == "/compact":
+                rewind_mod.forget_messages(rewind_points)
                 messages = _compact(
                     local_llm,
                     messages,
@@ -2807,7 +2988,12 @@ def _chat():
                         _say(f"`codemitra {_rest}` is a terminal command: run it in another terminal (this chat can stay "
                              "open).")
                     continue
-                _say(f"Unknown command `{unknown}`. Type `/help` for the list.")
+                _known = sorted({w for c in _COMMAND_HELP for w in re.findall(r"/[\w-]+", c[0])})
+                _near = difflib.get_close_matches(unknown.lower(), _known, n=1, cutoff=0.6)
+                if _near:  # the command you meant, ready in the box; nothing runs until you press Enter
+                    typed_ahead = f"{_near[0]} {_rest}".strip()
+                _say(f"Unknown command `{unknown}`." + (f" Did you mean `{_near[0]}`? It is in the input box, press Enter."
+                                                        if _near else " Type `/help` for the list."))
                 continue
 
             _slash = intent_mod.chat_command(user_input, {w for c in _COMMAND_HELP for w in re.findall(r"/[\w-]+", c[0])})
@@ -2828,7 +3014,8 @@ def _chat():
             request_kind = force_kind or intent_mod.classify(user_input, previous=last_kind, project_words=project_words)
             # "ok lets build it" after a discussion; an explicit `/plan <task>` is its own task
             talked_first = not force_kind and last_kind in ("general", "question")
-            idea_yes = not force_kind and last_idea and _yes_to_offer(user_input, messages)
+            # a message lined up before the offer was on screen is no yes to it (D-113)
+            idea_yes = not force_kind and not _lined_up and last_idea and _yes_to_offer(user_input, messages)
             if idea_yes:
                 request_kind = "big"  # E-272: yes to "want me to build this?" after an idea: plan it, with the talk
             last_idea = not force_kind and intent_mod.is_idea(user_input, request_kind)
@@ -2844,6 +3031,7 @@ def _chat():
             console.print(Text("  Interrupted.", style="m.dim"))
             continue
 
+        rewind_points.append(rewind_mod.Point(user_input, len(messages), len(session_changes)))
         # ── Where this turn runs: laptop or Kaggle (D-062) ─────────────────────────
         for _note in bsession.notes:
             console.print(Text("  ✗ " + _note, style="m.err"))
@@ -2866,31 +3054,37 @@ def _chat():
                 architecture == "phased" and chat.role == "chat" and not force_kind):
             _maybe_offer_kaggle()  # phased chat: only after a turn that worked (below), never for talk (D-074)
 
-        from app.core import router as router_mod
-        _jobs = [] if force_kind else router_mod.jobs(user_input)
-        if len(_jobs) == 2:  # D-111 W5: two jobs in one message, in priority order (the fix first)
-            console.print(Text("  Two jobs, in this order:\n" + "\n".join(
-                f"    {i}. {k.capitalize()}: {p}" for i, (k, p) in enumerate(_jobs, 1)), style="m.info"))
-            chat.rec.write("jobs", jobs=[{"kind": k, "text": p[:200]} for k, p in _jobs])
-            if not _debug_first(_jobs[0][1]):
-                console.print(Text("  the fix did not fit the Fix workflow; it goes with the change", style="m.faint"))
-            _t_plan = time.monotonic()
-            _plan_info = _plan_first(_jobs[1][1]) or {}
-            chat.note_request(_jobs[1][1], "big", "plan_first", _plan_info.pop("outcome", "plan_cancelled"),
-                              seconds=time.monotonic() - _t_plan, via="jobs", **_plan_info)
-            continue
+        try:  # esc / ctrl+c between two parts of a workflow: the workflow ends, not the chat (E-317)
+            from app.core import router as router_mod
+            _jobs = [] if force_kind else router_mod.jobs(user_input)
+            if len(_jobs) == 2:  # D-111 W5: two jobs in one message, in priority order (the fix first)
+                console.print(Text("  Two jobs, in this order:\n" + "\n".join(
+                    f"    {i}. {k.capitalize()}: {p}" for i, (k, p) in enumerate(_jobs, 1)), style="m.info"))
+                chat.rec.write("jobs", jobs=[{"kind": k, "text": p[:200]} for k, p in _jobs])
+                if not _debug_first(_jobs[0][1]):
+                    console.print(Text("  the fix did not fit the Fix workflow; it goes with the change", style="m.faint"))
+                _t_plan = time.monotonic()
+                _plan_info = _plan_first(_jobs[1][1]) or {}
+                chat.note_request(_jobs[1][1], "big", "plan_first", _plan_info.pop("outcome", "plan_cancelled"),
+                                  seconds=time.monotonic() - _t_plan, via="jobs", **_plan_info)
+                continue
 
-        if request_kind == "big" and (force_kind or not one_codemitra or idea_yes):  # D-065 P4/P5: plan first
-            _t_plan = time.monotonic()
-            _plan_info = _plan_first(planner_mod.with_discussion(user_input, messages) if talked_first
-                                     else user_input) or {}
-            chat.note_request(user_input, "big", "plan_first", _plan_info.pop("outcome", "plan_cancelled"),
-                              seconds=time.monotonic() - _t_plan, **_plan_info)
-            continue
+            if request_kind == "big" and (force_kind or not one_codemitra or idea_yes):  # D-065 P4/P5: plan first
+                _t_plan = time.monotonic()
+                _plan_info = _plan_first(planner_mod.with_discussion(user_input, messages) if talked_first
+                                         else user_input) or {}
+                chat.note_request(user_input, "big", "plan_first", _plan_info.pop("outcome", "plan_cancelled"),
+                                  seconds=time.monotonic() - _t_plan, **_plan_info)
+                continue
 
-        from app.core import debug_flow as _dbg_mod
-        if not force_kind and _dbg_mod.wants(user_input, request_kind) and _debug_first(user_input):
-            continue  # D-100: a reported bug: reproduced, fixed and checked by the debug flow
+            from app.core import debug_flow as _dbg_mod
+            if not force_kind and _dbg_mod.wants(user_input, request_kind) and _debug_first(user_input):
+                continue  # D-100: a reported bug: reproduced, fixed and checked by the debug flow
+        except KeyboardInterrupt:
+            repair_history(messages)
+            typed_ahead = typed.take_all()
+            console.print(Text("\n  Interrupted.", style="m.dim"))
+            continue
 
         _before_turn = len(messages)  # Stage 2.1: a turn handed to the planner is taken back out of the history
         messages.append(HumanMessage(content=user_input))
@@ -2905,7 +3099,6 @@ def _chat():
             turn_in = turn_out = 0
             chat.mode = session_mode
             chat.request_kind, chat.path = request_kind, "loop"  # D-068: recorded with the turn
-            typed_buffer.clear()
             if one_codemitra and chat.role == "chat" and not force_kind:  # D-071: the model decides
                 _extra = "\n\n".join(x for x in (_fresh_notes(), threads_mod.relevant_text(user_input)) if x)
                 _talk = None
@@ -2947,7 +3140,7 @@ def _chat():
                                    f"{' …' if len(chat.noticed) > 3 else ''}: recorded as a correction of the turn before",
                                    style="m.faint"))
                 chat.noticed.clear()
-            typed_ahead += "".join(typed_buffer)
+            reads.flush()
             turn_in, turn_out = turn.tokens_in, turn.tokens_out
             ctx_used = turn.ctx_used or ctx_used
             ai_reply = turn.text.strip()
@@ -2955,7 +3148,9 @@ def _chat():
             if turn.journal:
                 memory.record_last_change_set(cfg["workspace"], {"entries": turn.journal})
                 session_changes.append(list(turn.journal))
-            if turn.stopped and turn.stop_reason:
+            if turn.stopped and turn.stop_reason == "stopped by you (esc)":
+                pass  # the stream said so already, under the partial answer
+            elif turn.stopped and turn.stop_reason:
                 console.print(ui.tool_line("Stopped", ok=False, detail=turn.stop_reason))
             elif not ai_reply:
                 console.print(ui.tool_line("Empty reply", ok=False, detail="the model wrote no answer. Try again."))
@@ -2973,7 +3168,10 @@ def _chat():
                 console.print(ui.turn_summary(
                     seconds=time.monotonic() - turn_started, steps=turn.steps,
                     files=len({e["path"] for e in turn.journal}), tests_run=turn.tests_run,
-                    last_test_ok=turn.last_test_ok, tokens_in=turn_in, tokens_out=turn_out))
+                    last_test_ok=turn.last_test_ok, stopped=turn.stopped, uncovered=turn.uncovered))
+                ui_state.suggestion = ui.suggest.after_turn(
+                    files_changed=len(turn.journal), tests_run=turn.tests_run, last_test_ok=turn.last_test_ok,
+                    has_tests=(pathlib.Path(cfg["workspace"]) / "tests").is_dir()) if not turn.stopped else ""
             ui.notify.done(console, time.monotonic() - turn_started)
             if ai_reply:  # D-079: + / - now rates this answer; a rare hint after a turn that changed files
                 ui_state.can_rate = True
@@ -2988,6 +3186,7 @@ def _chat():
                                        style="m.faint"))
                 else:
                     _kaggle_ended("the Kaggle GPU stopped answering in the middle of the turn")
+                typed_ahead = typed.take_all()  # nothing lined up is sent to the laptop by itself
                 continue
 
             # ── Auto-compact ──────────────────────────────────────────────────
@@ -3007,6 +3206,7 @@ def _chat():
                                        "message", style="m.tool"))
             if ctx_used >= auto_compact_threshold:  # E-025: compare the real context size
                 console.print(ui.tool_line("Compacting", detail="the context is 80% full; summarising older turns"))
+                rewind_mod.forget_messages(rewind_points)
                 messages = _compact(
                     local_llm,
                     messages,
@@ -3027,10 +3227,14 @@ def _chat():
         except KeyboardInterrupt:
             _set_current_task("Ready")
             repair_history(messages)
+            reads.flush()
+            typed_ahead = typed.take_all()
             console.print(Text("\n  Interrupted.", style="m.dim"))
         except Exception as e:
             _set_current_task("Ready")
             repair_history(messages)
+            reads.flush()
+            typed_ahead = typed.take_all()
             _log_error(cfg["workspace"], e)
             try:  # crashes reach the store and the dashboard too (item 0)
                 import traceback as _tb
@@ -3215,26 +3419,43 @@ def _compact(
     return out
 
 
-def _print_help(extra_commands=None, show_all: bool = False):
+def _help_rows(commands) -> Table:
     table = Table.grid(padding=(0, 2))
     table.add_column(style="m.accent", no_wrap=True)
     table.add_column(style="m.dim")
-    commands = [c for c in _COMMAND_HELP if show_all or c[0] in _HELP_TOP]  # W7: the 12 most used first
     for cmd, desc in commands:
-        table.add_row(Text(cmd), Text(desc))  # "/undo [all]" is not Rich markup (it was dropped)
-    console.print()
-    console.print(table)
-    if not show_all:
+        table.add_row(Text(f"  {cmd}"), Text(desc))  # "/undo [all]" is not Rich markup (it was dropped)
+    return table
+
+
+def _help_groups() -> list[tuple[str, list[tuple[str, str]]]]:
+    """Every command once, in the groups of _HELP_GROUPS; one that is in no group comes last, under "More"."""
+    left, out = list(_COMMAND_HELP), []
+    for title, words in _HELP_GROUPS:
+        rows = [c for w in words for c in left if c[0].split()[0] == w]
+        left = [c for c in left if c not in rows]
+        out.append((title, rows))
+    return out + ([("More", left)] if left else [])
+
+
+def _print_help(extra_commands=None, show_all: bool = False):
+    if show_all:
+        for title, rows in _help_groups():
+            console.print()
+            console.print(Text(f"  {title}", style="m.tool"))
+            console.print(_help_rows(rows))
+    else:
+        console.print()
+        console.print(_help_rows([c for c in _COMMAND_HELP if c[0] in _HELP_TOP]))  # W7: the 12 most used first
         console.print(Text(f"  `/help all` shows all {len(_COMMAND_HELP)} commands · `! <command>` runs a shell command "
                            "· exit quits", style="m.faint"))
-    keys = Table.grid(padding=(0, 2))
-    keys.add_column(style="m.accent", no_wrap=True)
-    keys.add_column(style="m.dim")
-    for key, desc in _KEY_HELP:
-        keys.add_row(key, desc)
+    _print_keys()
+
+
+def _print_keys() -> None:
     console.print()
     console.print(Text("  Keys", style="m.tool"))
-    console.print(keys)
+    console.print(_help_rows(_KEY_HELP))
 
 
 # ── D-104 D2: moved to app/commands/, re-exported for main's own code and its callers ──

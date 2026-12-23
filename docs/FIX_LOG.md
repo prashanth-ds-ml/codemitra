@@ -8,6 +8,9 @@ again.
 
 | ID | Date | Fixes | Title | Files | Regression test | Result |
 |---|---|---|---|---|---|---|
+| F-319 | 2026-12-23 | E-319 | Before any question opens, waiting keys go to the next message, never to the answer | app/ui/keys.py, app/ui/work.py, app/ui/menu.py | tests/test_d113_terminal.py::test_keys_typed_before_a_question_never_answer_it | fails before, passes after |
+| F-318 | 2026-12-23 | E-318 | The steps that ended are counted, the note says "stopped" and where; no checks run after you stop; "all tasks passed" needs every task run and passed | app/main.py, app/core/planner.py | tests/test_d113_terminal.py::test_a_stopped_build_never_says_it_passed | fails before, passes after |
+| F-317 | 2026-12-23 | E-317 | The workflow ends, the chat goes on | app/main.py | tests/test_d113_terminal.py::test_ctrl_c_between_the_parts_of_a_plan_keeps_the_chat | fails before, passes after |
 | F-316 | 2026-12-22 | E-316 | A damaged line is skipped, and the chat goes on without the notes if reading them fails | app/core/handoff_note.py, app/core/fix_memory.py, app/core/chat.py | tests/test_v1_logs_fixes.py::test_a_damaged_line_is_skipped_and_the_good_ones_stay | fails before, passes after |
 | F-315 | 2026-12-22 | E-315 | The band is never under 0.03 | app/core/improve_rounds.py | tests/test_v1_logs_fixes.py::test_equal_repeats_do_not_make_the_band_zero | fails before, passes after |
 | F-314 | 2026-12-22 | E-314 | The import checks the same setting | app/core/store.py | tests/test_v1_logs_fixes.py::test_copy_off_also_stops_the_import | fails before, passes after |

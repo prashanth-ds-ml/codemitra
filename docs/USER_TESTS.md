@@ -38,6 +38,15 @@ Claude embeds the file at the top of the README once you send it (B6).
 
 ## Still to check (2026-12-08)
 
+### D-113: the terminal (before it ships; about 10 minutes)
+- [ ] Start it in a project you worked in: "Last time …" is true, and Tab takes the grey suggestion.
+- [ ] Ask something long; type a second message and Enter while it answers: you see it, and it is sent when the answer ends.
+- [ ] Type half a message while it works, then let it finish: the text waits in the input box.
+- [ ] `/plan <small task>`, Go: the steps tick off, the live line says what it does; esc stops it, and the note says where.
+- [ ] After a change: esc twice on the empty line, pick a message, "files and the conversation": the files are back.
+- [ ] `/theme light`, then `/theme phosphor`: readable in your terminal? Does anything look odd or feel slow?
+- [ ] `exit`: closes at once; the next day's start still knows the conversation.
+
 ### v1.0: the five workflows in real use (after the next ship; 2-3 days, in your own git projects)
 Just work as usual; tick what you met. Something odd: `/bad <why>`, and Claude reads the run logs.
 - [ ] **Chat:** ask how something works: an answer with file:line, no edit.

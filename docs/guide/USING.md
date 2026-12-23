@@ -42,8 +42,12 @@ or Kaggle) and a memory check (**✓** fine; **⚠ / ✗** not enough free memor
 |---|---|
 | **enter** / **shift+enter** | send / new line |
 | **shift+tab** | ask before each change (default) → auto-edit → plan only (reads, changes nothing) |
-| **esc** | stop the model (what you typed meanwhile is kept) |
-| **+** / **-** | right after an answer, on the empty prompt: it went well / badly (one key, no Enter) |
+| **esc** | stop the work; a message you lined up is sent next |
+| typing while it works | shown under the live line; **enter** lines it up as your next message, **↑** takes it back |
+| **tab** | on the empty line: take the grey suggestion (enter sends it) |
+| **esc** twice | clear the line; on the empty line: go back to an earlier message (`/rewind`) |
+| **?** then enter | every key |
+| **+** / **-** then enter | right after an answer: it went well / badly |
 | **ctrl+o** | show the last folded output in full |
 | **ctrl+c** twice | quit (or type `exit`) |
 
@@ -54,12 +58,14 @@ or Kaggle) and a memory check (**✓** fine; **⚠ / ✗** not enough free memor
 | `/model use <name>` · `/context 128k\|256k\|auto` | switch model or context size, live (until you pick one, each start takes the largest context that fits the free memory and says so) |
 | `/free` | close programs to make RAM room for the model (you tick which) |
 | `/undo` · `/undo all` | undo CodeMitra's last changes (all: every change this session) |
+| `/rewind` | go back to just before one of your messages: its files, the conversation, or both |
+| `/theme` | colours: phosphor, light (for a white terminal), contrast (colour-blind friendly) |
 | `/test [cmd]` · `/diff` · `/review` | run the tests (the project you work on) · show the changes · a review of the diff |
 | `/commit [msg]` · `/commit --generate` | commit what is staged (never pushes) · with a drafted message |
 | `/try` | start your app the way it starts and watch it for errors (or say "run it", "open the app") |
 | `/push` · `/pull` | your commits to GitHub / new ones from it (or say "push it to github"); push asks first, never forces, pull only fast-forwards |
 | `/github` · `/github use <account>` | which GitHub account CodeMitra uses (checked with GitHub's MCP server); any account you are logged in to with `gh auth login` |
-| `/good` · `/bad <why>` | how the last answer was, with a reason |
+| `/good` · `/bad <why>` · `/rate 1-5` | how the last answer was, with a reason · the whole session |
 | `/copy` | the last answer to the clipboard |
 | `/kaggle start\|stop\|status` · `/kaggle use now\|when-needed\|never` | the free Kaggle GPU ([guide](KAGGLE.md)) |
 | `/plan <task>` · `/do <task>` · `/run plan.md 4` | plan first / the same, approved for you / build a plan unattended |

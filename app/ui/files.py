@@ -15,6 +15,8 @@ from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.text import Text
 
+from app.ui import theme
+
 LANGUAGES = {
     ".py": ("python", "Python"), ".js": ("javascript", "JavaScript"), ".ts": ("typescript", "TypeScript"),
     ".html": ("html", "HTML"), ".css": ("css", "CSS"), ".json": ("json", "JSON"), ".toml": ("toml", "TOML"),
@@ -44,7 +46,7 @@ def file_card(path: str, text: str, *, verb: str = "Create", max_lines: int = CA
     lines = text.splitlines()
     shown = "\n".join(lines[:max_lines]) or " "
     hidden = max(0, len(lines) - max_lines)
-    body = Syntax(shown, lexer, theme="ansi_dark", line_numbers=True, word_wrap=False,
+    body = Syntax(shown, lexer, theme=theme.CODE_THEME, line_numbers=True, word_wrap=False,
                   background_color="default", code_width=None)
     parts: list = [body]
     if hidden:

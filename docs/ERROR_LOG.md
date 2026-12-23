@@ -8,6 +8,9 @@ that fails without it. Before fixing anything, search this file and [LESSONS.md]
 
 | ID | Date | Milestone | Severity | Found by | Title | Status | Fix |
 |---|---|---|---|---|---|---|---|
+| E-319 | 2026-12-23 | v1.0 terminal | High | Claude, reading the key handling | Keys typed while a tool ran stayed in the terminal and answered the next question: an early Enter approved a command or an edit | fixed | F-319 |
+| E-318 | 2026-12-23 | v1.0 terminal | High | Claude, running the chat in a real console | A build stopped halfway wrote "all tasks passed" as the next step, and "failed: 0 of 0 tasks" | fixed | F-318 |
+| E-317 | 2026-12-23 | v1.0 terminal | Medium | Claude, reading the chat loop | Ctrl+C between two parts of a plan or fix (the last checks, the note) closed CodeMitra | fixed | F-317 |
 | E-316 | 2026-12-22 | v1.0 review | Medium | Claude's review of W1-W8 (helper) | One damaged line in `handoffs.jsonl` or `fixes.jsonl` raised an error; the notes are read on every chat turn | fixed | F-316 |
 | E-315 | 2026-12-22 | v1.0 review | Medium | Claude's review of W1-W8 (helper) | Three equal repeats gave a noise band of 0, so any gain counted as above the noise | fixed | F-315 |
 | E-314 | 2026-12-22 | v1.0 review | Medium | Claude's review of W1-W8 (helper) | With `CODEMITRA_COPY_LOGS=0` the next dashboard rebuild (every chat exit) still copied the whole run log to `~/.codemitra` | fixed | F-314 |

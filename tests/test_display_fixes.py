@@ -144,9 +144,15 @@ def test_turn_counts_test_runs(tmp_path):
 
 
 def test_turn_summary_line():
-    t = ui.turn_summary(seconds=220, steps=9, files=6, tests_run=2, last_test_ok=True, tokens_in=30200, tokens_out=1700)
-    assert t.plain == "  ✓ 9 steps · 6 files changed · tests run 2× (last passed) · 3m 40s · ↑ 30.2K ↓ 1.7K tokens"
-    assert ui.turn_summary(seconds=5, steps=1, files=0, tests_run=0, last_test_ok=None, tokens_in=1, tokens_out=1).plain.startswith("  ✓ 1 step · 5s")
+    def said(**kw):
+        return ui.turn_summary(**{**dict(seconds=220, steps=9, files=6, tests_run=2, last_test_ok=True), **kw}).plain
+    assert said() == "  ✓ Done · 6 files changed · tests passed · 3m 40s"
+    assert said(seconds=5, steps=1, files=0, tests_run=0, last_test_ok=None) == "  1 step · 5s"
+    # D-113: "Done" is never said for a change that failed its tests, was not tested, or was stopped
+    assert said(last_test_ok=False).startswith("  ✗ Not done yet") and "tests failing" in said(last_test_ok=False)
+    assert "tests not run" in said(tests_run=0, last_test_ok=None)
+    assert said(stopped=True).startswith("  – Stopped")
+    assert "none covers app.py" in said(uncovered=["app.py"])
 
 
 # ── shell: project python; inline code never "trusted" ──────────────────────

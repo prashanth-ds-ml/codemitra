@@ -123,7 +123,7 @@ def test_key_watcher_sets_stop_on_esc_and_keeps_typed_text(monkeypatch):
     w = KeyWatcher(poll=0.01, **fake_keys("ab\x08c\x1b"))
     with w:
         assert w.stop.wait(2)
-    assert w.take_typed() == "ac"
+    assert w.store.take_text() == "ac"
 
 
 def test_stream_stops_when_asked_and_keeps_the_partial_answer():

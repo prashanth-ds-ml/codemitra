@@ -25,8 +25,32 @@ class EventPrinter:
 
     def __init__(self, console: Console):
         self.c = console
+        self.reads = ui.Reads(console)  # files read one after another: one line (D-113)
 
     def __call__(self, e: Event) -> None:
+        self._live(e)
+        if e.kind == "result" and e.data["name"] == "read_file" and e.data["ok"]:
+            self.reads.add(_tool_name(e.data["name"]), e.data["args"], e.data["output"])
+            return
+        if e.kind not in ("tool", "task_end"):
+            self.reads.flush()
+        self._print(e)
+
+    def _live(self, e: Event) -> None:
+        """The live part, when the chat shows one: what runs now, and the plan's steps."""
+        w, d = ui.work.Working.active, e.data
+        if w is None:
+            return
+        if e.kind == "tool":
+            w.say(ui.work.label_for(d["name"], d.get("args")))
+        elif e.kind in ("result", "tests", "task"):
+            w.say("Thinking")
+        if w.steps is not None and e.kind == "task":
+            w.steps.start(d["id"])
+        elif w.steps is not None and e.kind == "task_end":
+            w.steps.end(d["id"], {"passed": "done", "skipped": "skipped"}.get(d["status"], "failed"))
+
+    def _print(self, e: Event) -> None:
         d = e.data
         if e.kind == "task":
             self.c.print()

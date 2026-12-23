@@ -12,6 +12,7 @@ from typing import Callable
 
 from rich.text import Text
 
+from app.ui import work
 from app.ui.theme import prompt_style
 
 
@@ -87,7 +88,13 @@ def choose(
     """Ask with an inline menu; returns the chosen key, or None if cancelled.
 
     `options` is [(key, label)]. Falls back to a typed number when the terminal cannot run the menu.
+    Keys typed before the question was on screen never answer it (D-113).
     """
+    with work.hold():
+        return _choose(console, question, options, default, runner)
+
+
+def _choose(console, question, options, default, runner) -> str | None:
     keys = [k for k, _ in options]
     labels = [label for _, label in options]
     start = keys.index(default) if default in keys else 0
@@ -188,6 +195,11 @@ def tick(console, question: str, options: list[str], ticked: set[int] | None = N
          runner: Callable[[list[str], set[int]], set[int] | None] | None = None) -> list[int] | None:
     """Ask with a tick list; returns the ticked indexes (sorted), or None if cancelled. Falls back to typed
     numbers ("1 3") when the terminal cannot run the list."""
+    with work.hold():
+        return _tick(console, question, options, ticked, runner)
+
+
+def _tick(console, question, options, ticked, runner) -> list[int] | None:
     from app.ui import notify
 
     ticked = set(ticked or ())

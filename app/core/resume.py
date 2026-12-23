@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import subprocess
 import time
+from datetime import date
 from pathlib import Path
 
 MAX_CHARS = 2500
@@ -83,6 +84,38 @@ def recent_turns(root: Path, files: int = 3) -> list[dict]:
 
 def _first_lines(text: str, n: int, keep=lambda line: True) -> list[str]:
     return [line for line in text.splitlines() if line.strip() and keep(line)][:n]
+
+
+def _ago(t: float, now: float) -> str:
+    """'today 14:20', 'yesterday', '3 days ago', then the date."""
+    days = (date.fromtimestamp(now) - date.fromtimestamp(t)).days
+    if days <= 0:
+        return "today " + time.strftime("%H:%M", time.localtime(t))
+    return "yesterday" if days == 1 else f"{days} days ago" if days < 14 else time.strftime("%d %b", time.localtime(t))
+
+
+def last_time(workspace: Path, now: float | None = None) -> list[str]:
+    """D-113: the start's two lines, from the records (no model call): what you did last, how it ended, what is next.
+    [] for a project CodeMitra has not worked in. The newest of the last workflow note and the last request."""
+    from app.core import handoff_note
+    root, now = Path(workspace), time.time() if now is None else now
+    note, turns = handoff_note.last(root), recent_turns(root)
+    turn = turns[-1] if turns else None
+    if note is not None and note.t and (turn is None or note.t >= turn["t"]):
+        how = {"done": "✓ done", "stopped": "stopped", "failed": "✗ not finished", "not_checked": "not checked"}
+        lines = [f"Last time ({_ago(note.t, now)}): {_cut(note.title)} → {how.get(note.status, note.status)}"]
+        return lines + ([f"Next: {_cut(note.next)}"] if note.next and note.next != "nothing" else [])
+    if turn is None or not turn["t"]:
+        return []
+    outcome = OUTCOMES.get(turn["outcome"], turn["outcome"])
+    files = sorted({Path(f).name for f in turn["files"]})
+    return [f"Last time ({_ago(turn['t'], now)}): {_cut(turn['user'])}" + (f" → {outcome}" if outcome else "")
+            + (f" ({', '.join(files[:3])}{' …' if len(files) > 3 else ''})" if files else "")]
+
+
+def _cut(text: str, n: int = 90) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= n else text[: n - 1] + "…"
 
 
 def brief(workspace: Path, max_chars: int = MAX_CHARS) -> str:

@@ -10,6 +10,8 @@ import re
 from rich.console import Group
 from rich.text import Text
 
+from app.ui.theme import P
+
 MARK = "●"
 ELBOW = "⎿"
 
@@ -187,18 +189,82 @@ def detail_block(text: str, *, indent: str = "    ", max_lines: int = 80) -> Tex
     return out
 
 
-def turn_summary(*, seconds: float, steps: int, files: int, tests_run: int, last_test_ok, tokens_in: int,
-                 tokens_out: int) -> Text:
-    """One line at the end of a turn: what happened, at a glance."""
-    mins, secs = divmod(int(seconds), 60)
-    took = f"{mins}m {secs:02d}s" if mins else f"{secs}s"
-    parts = [f"{steps} step{'s' if steps != 1 else ''}"]
-    if files:
-        parts.append(f"{files} file{'s' if files != 1 else ''} changed")
-    if tests_run:
-        state = "passed" if last_test_ok else "failing"
-        parts.append(f"tests run {tests_run}× (last {state})")
-    parts += [took, f"↑ {format_tokens(tokens_in)} ↓ {format_tokens(tokens_out)} tokens"]
-    t = Text("  ✓ " if last_test_ok is not False else "  ✗ ", style="m.ok" if last_test_ok is not False else "m.err")
-    t.append(" · ".join(parts), style="m.faint")
+def turn_summary(*, seconds: float, steps: int, files: int, tests_run: int, last_test_ok, stopped: bool = False,
+                 uncovered: list | None = None) -> Text:
+    """The end of a turn at a glance (D-113): what changed, whether tests back it, how long. "Done" is said only for
+    a change whose tests did not fail and that was not stopped."""
+    took = _took(seconds)
+    if not files:
+        t = Text("  ")
+        if tests_run and last_test_ok is not None:
+            t.append("✓ tests passed · " if last_test_ok else "✗ tests failing · ",
+                     style="m.ok" if last_test_ok else "m.err")
+        t.append(("stopped · " if stopped else "") + f"{steps} step{'s' if steps != 1 else ''} · {took}",
+                 style="m.faint")
+        return t
+    failing = bool(tests_run) and last_test_ok is False
+    mark, word, style = ("✗", "Not done yet", "m.err") if failing else ("–", "Stopped", "m.info") if stopped else \
+        ("✓", "Done", "m.ok")
+    t = Text.assemble((f"  {mark} {word}", style), (f" · {files} file{'s' if files != 1 else ''} changed", "m.text"))
+    if failing:
+        t.append(" · tests failing", style="m.err")
+    elif not tests_run or last_test_ok is None:
+        t.append(" · tests not run", style="m.info")
+    elif uncovered:
+        t.append(f" · tests passed, but none covers {', '.join(str(u) for u in uncovered[:2])}", style="m.info")
+    else:
+        t.append(" · tests passed", style="m.ok")
+    t.append(f" · {took}", style="m.faint")
     return t
+
+
+def _took(seconds: float) -> str:
+    mins, secs = divmod(int(seconds), 60)
+    return f"{mins}m {secs:02d}s" if mins else f"{secs}s"
+
+
+_NOTE_HEAD = re.compile(r"\[(\w+)\] (\w+): ")
+
+
+def note_card(text: str) -> Text:
+    """A workflow's handoff note (its 5 lines, word for word): the outcome in colour, the labels dim, Next marked."""
+    out = Text()
+    for n, line in enumerate(str(text).splitlines()):
+        if n:
+            out.append("\n")
+        head = _NOTE_HEAD.match(line)
+        if head:
+            style = {"done": "m.ok", "failed": "m.err"}.get(head.group(2), "m.info")
+            out.append(f"  {line}", style=f"bold {P['ok' if style == 'm.ok' else 'err' if style == 'm.err' else 'info']}")
+            continue
+        label, sep, rest = line.partition(": ")
+        if not sep:
+            out.append(f"  {line}", style="m.text")
+            continue
+        out.append(f"  {label}: ", style="m.accent" if label == "Next" else "m.faint")
+        out.append(rest, style="m.dim" if rest in ("nothing", "nothing left") else "m.text")
+    return out
+
+
+class Reads:
+    """Files read one after another become one line (D-113): "Read 4 files", with their names under it. Held until
+    something else is shown, so `flush` comes before every other print and at the end of the turn."""
+
+    def __init__(self, console) -> None:
+        self.console = console
+        self.held: list[tuple[str, dict, str]] = []
+
+    def add(self, tool: str, args: dict, output: str) -> None:
+        self.held.append((tool, args, output))
+
+    def flush(self) -> None:
+        held, self.held = self.held, []
+        if len(held) == 1:
+            self.console.print(step_line(*held[0], True))
+        elif held:
+            names = list(dict.fromkeys(_target(tool, args or {}) for tool, args, _ in held))
+            if len(names) == 1:
+                self.console.print(tool_line("Read", names[0], detail=f"{len(held)} parts"))
+                return
+            shown = ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "")
+            self.console.print(tool_line("Read", f"{len(names)} files", detail=shown))

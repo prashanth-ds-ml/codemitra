@@ -139,10 +139,15 @@ builder (+ check_code, run_command), debugger (edit, check, tests, command), rev
 Questions and work: `/plan <task>` · `/do <task>` · `/run [plan] [h]` · `/night` · `/spec [F-nnn]` · `/review [staged]` (three passes: line by line, removed behaviour, Python pitfalls; each finding with a failure scenario; D-109 C3) ·
 `/fix <cmd>` · `/test [cmd]` · `/try [args]` · `! <command>`.
 Projects (W7): `/new <name>` · `/add <library>`.
-Changes and git: `/diff` · `/undo [all]` · `/commit [msg] [--generate]` · `/push` · `/pull` · `/github [use <account>]`.
-Feedback: `/good [note]` · `/bad [why]` · `+` / `-` on the empty prompt.
+Changes and git: `/diff` · `/undo [all]` · `/rewind` (D-113, `core/rewind.py`) · `/commit [msg] [--generate]` · `/push` · `/pull` · `/github [use <account>]`.
+Feedback: `/good [note]` · `/bad [why]` · `/rate <1-5>` · `+` / `-` on the empty prompt.
 Session: `/help` (the 12 most used; `/help all` every command, W7) · `/status` · `/doctor` · `/free` · `/model` · `/model use <m>` · `/context [128k|256k|auto]` ·
-`/think on|off` · `/mode` · `/role` · `/compact` · `/clear` · `/resume` · `/copy` · `/logs` · `/report` · `exit`.
+`/think on|off` · `/mode` · `/role` · `/compact` · `/clear` · `/resume` · `/copy` · `/logs` · `/report` · `/theme [name]` · `?` (keys) · `exit`.
+Leaving (D-113, `core/after_exit.py`): in a terminal, `exit` starts a small background process and closes; it labels how
+the answers went, saves the conversation's threads, rebuilds the dashboard and counts the signals to review. With no
+terminal the same work runs before leaving. If it cannot run, the next start catches the threads up.
+While it works (D-113, `ui/work.py`, `ui/keys.py`): one live part (steps, what runs now, typed messages); `run_plan` sends
+`task_end` when a step ends. Every question first moves the keys typed before it to the next message.
 Add-ons: `/mcp …` · `/skills …` · `/kaggle …` · `/rules` (project rules and their files, D-109 C1).
 Logged (W9, `commands/run_new.py`): `/try` is one `run` and `/new`, `/add`, `/undo`, `/commit`, `/pull`, `/push` and
 `! <command>` are each one `command` in the run log (7b); `/try`, `/new`, `/add` and `/push` end with a handoff note

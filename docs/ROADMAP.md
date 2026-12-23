@@ -79,7 +79,8 @@ tests, and measured where it can change results.
 |---|---|---|---|
 | R1 | Fix the v1.0 review's findings (E-286..E-296, E-300 onwards), each with a test that fails first | see STATUS | Claude |
 | R2 | Docs match the code | see STATUS | Claude |
-| R3 | Ship to the daily install, then 2-3 days of real use of all 5 workflows; root fixes only | open: needs your OK to push and ship | you, Claude |
+| R2b | The terminal experience (D-113): queue, live steps, welcome, suggestions, themes, `/rewind`, quick exit | built on `v1-ui`; you try it, then ship | Claude, you |
+| R3 | 2-3 days of real use of all 5 workflows on the daily install; root fixes only | shipped 2026-12-23 (d19efa1); the use has started | you, Claude |
 | R4 | W9 on the fixed code (the 1.0.0 copy is made again from it): not worse than 0.9.0 beyond the noise | open: needs a free Kaggle GPU, 8-10 h | Claude |
 | R5 | Demo (U9), a friend's install (U10), case study and article (U11), GitHub settings (U5) | open | you; drafts by Claude |
 | R6 | Release check (U12), tag, GitHub release, post | open | you approve |
@@ -215,7 +216,7 @@ starting). Each code item gets tests that fail without it; full suite before eac
 | ~~Q15 path rules, Q16 debug journal, Q17 review angles, WSL tuning, Harness² lite run~~ | unparked by D-109 (above) | |
 | Diff review, request re-read, checklist | D-103 | D-103's triggers |
 | The build flow as a default | fits one-file tasks only | one-file tasks turn out common in your use |
-| E-048 empty block, the status line in the prompt frame, UI polish passes, `/theme`, full-screen app | cosmetic | you ask |
+| E-048 empty block, the status line in the prompt frame, UI polish passes, `/theme`, full-screen app | cosmetic | asked 2026-12-23: built in D-113, except the full-screen app |
 | More skills (pdf, docx, game, streamlit) and auto-picking skills (F-2) | no demand yet | a live task needs one |
 | Dashboard F-13, Vercel / MongoDB, friends' logs, SPEC_DRIVEN S3-S6, BUILD_ORDER B2-B7, levels 02 / 03b, planner experiment, llama.cpp, best-of-N, training | parked earlier (D-085, "Parked" below) | unchanged |
 | E-072 flaky Kaggle test | watching | it fails again |

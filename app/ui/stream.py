@@ -150,10 +150,13 @@ def stream_reply(
     folded=None,
     thinking_line: bool = True,
     footer: Callable | None = None,
+    queued: Callable | None = None,
+    before_answer: Callable | None = None,
 ) -> StreamResult:
     """Consume model chunks, drawing the thinking timer and the answer live. Returns the merged message.
     `footer(live_speed, writing)`: a line under the live part while CodeMitra works (this machine, the speed);
-    `writing` is True once the answer (not the thinking timer) is on screen."""
+    `writing` is True once the answer (not the thinking timer) is on screen. `queued()`: the lines you typed meanwhile
+    (D-113). `before_answer()` runs once, just before the first words are shown."""
     res = StreamResult()
     start = clock()
     splitter = ThinkSplitter()
@@ -173,12 +176,12 @@ def stream_reply(
 
     class _View:
         def __rich__(self_inner):
-            if footer is None:
-                return state["view"]
-            return Group(state["view"], footer(live_speed(), state["view"] is not thinking))
+            under = [footer(live_speed(), state["view"] is not thinking)] if footer is not None else []
+            under += queued() if queued is not None else []
+            return Group(state["view"], *under) if under else state["view"]
 
     def max_lines() -> int:
-        return max(8, console.size.height - 6)
+        return max(8, console.size.height - 6 - (len(queued()) if queued is not None else 0))
 
     def show_thinking_line(live: Live) -> None:
         nonlocal think_shown
@@ -210,6 +213,8 @@ def stream_reply(
                 res.first_s = round(clock() - start, 2)
             if not say:
                 piece = piece.lstrip("\n")
+                if before_answer is not None:
+                    before_answer()
                 show_thinking_line(live)
             say += piece
             done, current = split_blocks(say)

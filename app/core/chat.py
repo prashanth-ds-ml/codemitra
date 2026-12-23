@@ -1297,10 +1297,11 @@ class ChatSession:
                                                                   spill_dir=self.ws.spill_dir, journal=self.ws.journal)
         saved_hook, ws.before_write = ws.before_write, None
         try:
-            out = core_loop.run_plan(text, ws, self.llm,
-                                     full_test_command=test_command, on_event=self.hooks.on_plan_event,
-                                     record_dir=ws.root / ".codemitra" / "runs" / "plan", num_ctx=self.num_ctx,
-                                     harness=self.harness)
+            with self.hooks.working("Building the plan"):
+                out = core_loop.run_plan(text, ws, self.llm,
+                                         full_test_command=test_command, on_event=self.hooks.on_plan_event,
+                                         record_dir=ws.root / ".codemitra" / "runs" / "plan", num_ctx=self.num_ctx,
+                                         harness=self.harness)
         finally:
             ws.before_write = saved_hook
         self._plans_run[key] = f"{out['passed_tasks']}/{out['total_tasks']} tasks passed"

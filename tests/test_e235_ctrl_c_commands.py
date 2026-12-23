@@ -43,15 +43,12 @@ def test_esc_on_the_write_approval_is_a_plain_no():
     assert main._edit_answer("all", never) == "all"
 
 
-def test_ctrl_c_on_the_exit_rating_leaves_cleanly(harness, monkeypatch, capsys):  # noqa: F811
-    """E-247: ctrl+c while the exit asked for a rating was uncaught (a traceback on the way out); /quit is exit."""
-    from app import main
-    from tests.test_backend_chat import Inputs
-
-    def ctrl_c(*a, **k):
-        raise KeyboardInterrupt
-    monkeypatch.setattr(main, "SESSION_RATING_MIN_TURNS", 0)
-    monkeypatch.setattr(main.ui.keys, "one_key", ctrl_c)
-    Inputs.script = ["/quit"]
+def test_leaving_asks_nothing(harness, monkeypatch, capsys):  # noqa: F811
+    """D-113 (was E-247): the exit no longer asks for a rating, so there is no key to wait for; /rate does it."""
+    def never(*a, **k):
+        raise AssertionError("the exit waited for a key")
+    monkeypatch.setattr(main.ui.keys, "one_key", never)
+    Inputs.script = ["hello there", "/rate 4", "/rate great", "/quit"]
     main._chat()
-    assert "Bye." in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Bye." in out and "4/5 noted" in out and "from 1 (bad) to 5" in out

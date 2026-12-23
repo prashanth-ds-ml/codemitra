@@ -78,10 +78,41 @@ def header(*, model: str, folder: str, context: int | None = None, placement: st
                  padding=(0, 2), expand=False)
 
 
+TIPS = (   # one at each start, in turn
+    "type while CodeMitra works: Enter lines your message up for when it is done",
+    "press tab on the empty line to take the grey suggestion",
+    "paste a whole error message: CodeMitra reproduces it as a test, then fixes it",
+    "esc twice on the empty line goes back to an earlier message, files included",
+    "type @ and a few letters to point at a file",
+    "/plan <task> shows the steps before anything is built",
+    "/try starts your app and watches it for errors",
+    "shift+tab switches between ask, auto-edit and plan",
+    "/undo takes back the last change",
+    "/bad <why> tells CodeMitra what went wrong; that is how it gets better",
+    "/theme has a light and a colour-blind friendly look",
+    "ctrl+r searches everything you asked before",
+)
+
+
+def tip(n: int) -> Text:
+    return Text.assemble(("  tip: ", "m.accent"), (TIPS[n % len(TIPS)], "m.dim"))
+
+
+def welcome_back(lines: list[str]) -> Text:
+    """What you did last time and what comes next (resume.last_time)."""
+    out = Text()
+    for n, line in enumerate(lines):
+        label, sep, rest = line.partition(": ")
+        out.append(("\n" if n else "") + "  ")
+        out.append(label + sep, style="m.accent" if n == 0 else "m.faint")
+        out.append(rest, style="m.text")
+    return out
+
+
 def tips() -> Text:
     t = Text("  ", style="m.dim")
-    for i, (key, what) in enumerate((("/", "commands"), ("!", "shell"), ("+ / -", "rate an answer"),
-                                     ("/role", "switch role"), ("ctrl+c", "stop"), ("exit", "quit"))):
+    for i, (key, what) in enumerate((("/", "commands"), ("?", "keys"), ("!", "shell"), ("+ / -", "rate an answer"),
+                                     ("esc", "stop"), ("exit", "quit"))):
         if i:
             t.append("  ·  ", style="m.faint")
         t.append(key, style="m.text")
