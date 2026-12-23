@@ -303,10 +303,19 @@ class ChatStep(AgentMiddleware):
                 out, ok = f"ok: switching to the {name.replace('_', ' ')} phase; its tools come next.", True
             elif (s.path == "phased" and s.last_phase in ("look_at_code", "look_up") and not refused
                   and name in C.CHANGE_TOOLS + ("make_dir", "run_command") and s.mode not in ("plan", "read-only")
-                  and C.asks_change(s._prev_user_full)):
+                  and s.may_change()):
                 switch_to = "make_change"  # E-126: a change tool called in the look phase
-                out, ok = (f"Not run yet: switching to the change phase so you can change files. Call {name} "
-                           "again in the next step."), False
+                if str(args.get("path", "")).lower().endswith(C.NO_TEST_EXT):
+                    s._doc_direct = True
+                if s._edit_route("make_change", s._prev_user_full) == "make_change":
+                    # E-338 (live 2026-12-24): it wrote 22,000 characters four times and each was refused: the write
+                    # it has in hand runs now (you are asked as for every change), nothing is written twice
+                    s.last_phase, s.allowed_tools = "make_change", C.PHASES["make_change"]["tools"]
+                    out, ok = s._run(name, args, s._run_plan)
+                    if ok:
+                        s._touch_project(name, args)
+                else:
+                    out, ok = "Not run yet: this change is planned first.", False
             elif refused:
                 out, ok = refused, False
             elif name == "run_tests" and not args and s._last_auto is not None:
@@ -335,15 +344,13 @@ class ChatStep(AgentMiddleware):
             added.append(C.ToolMessage(content=out + s._deep_progress(name, ok) + s._nothing_to_read(name, out)
                                        + ladder, tool_call_id=tc["id"]))
             if ok and name in C.CHANGE_TOOLS:
+                s._held_write = False
                 s._last_auto = None  # something changed: the next run_tests really runs
                 if not str(args.get("path", "")).lower().endswith(C.NO_TEST_EXT):
                     changed_now = True
             stop = guard.after(name, out, ok) or ""
         if stop:
             t.wrap_reason = stop
-            return added, True
-        if switch_to:  # E-114: the next phase runs with its own tools, note and budget (_phased_body)
-            res.switch_to = switch_to
             return added, True
         if changed_now:  # D-078 #2: the tests run after every change, and the model sees the result
             note = s._test_after_change(res, step)
@@ -355,6 +362,9 @@ class ChatStep(AgentMiddleware):
                 s.rec.write("loop_guard", turn=s.turn_no, step=step, check="no_progress", tool="run_tests")
                 t.wrap_reason = res.give_up
                 return added, True
+        if switch_to:  # E-114: the next phase runs with its own tools, note and budget (_phased_body)
+            res.switch_to = switch_to
+            return added, True
         left = t.max_steps - step
         if 1 < left <= CALLS_LEFT_AT and not s.deciding:  # D-102 P4: only near the end (D-097: a turn is short)
             i = max(i for i, m in enumerate(added) if isinstance(m, C.ToolMessage))

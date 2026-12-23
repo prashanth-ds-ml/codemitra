@@ -174,6 +174,15 @@ _OFFER = re.compile(r"\b(shall|should|can|may|do you want|would you like|want me
                     r"add|set ?up|fix|change|update|edit|apply|run|proceed|go ahead|do (it|that|this)|continue|"
                     r"keep going|go on|move on|finish|complete|search|look|find|read|check|plan)\b[^?]*\?",
                     re.IGNORECASE)
+# E-338 (live 2026-12-24): "Would you like me to expand the PRD with these notes?" - "yes please" opened the read-only
+# look, because "expand" was not in the list above. Any verb is work now, but for the ones that are only talk
+_OFFER_ANY = re.compile(r"\b(?:would you like me to|do you want me to|want me to|shall (?:i|we)|should (?:i|we)|"
+                        r"(?:can|may) i|ready (?:for me )?to|if you'?d like me to)\s+(?:now\s+|also\s+|go ahead and\s+|"
+                        r"help (?:you )?(?:to )?|try (?:to )?)?(?P<verb>[a-z]+)\b(?P<rest>[^?]*)\?", re.IGNORECASE)
+_TALK_VERBS = frozenset("""explain describe tell show give go dive walk summarize summarise clarify elaborate discuss talk
+    list compare suggest recommend outline brainstorm share know help you with say answer think ask wait stop focus
+    pause provide""".split())
+_LOOK_VERBS = frozenset("look read check review inspect analyze analyse examine investigate verify".split())
 # E-126: "Would you like me to keep debugging, or would you prefer a break?" - a yes does not say which one
 _EITHER = re.compile(r",? or (would|should|do|shall|can|could|maybe|we|you|i|focus|just|take|keep|first)\b",
                      re.IGNORECASE)
@@ -200,6 +209,24 @@ REPEAT_NOTE = ("[CodeMitra: you just repeated your last answer and the user alre
                "again. Act on their answer now (choose a phase), or say something new.]")
 
 
+# E-339 (live 2026-12-24): "complete the PRD" became a spec with tests that look for headings; it never wrote the text
+_DOCUMENT = re.compile(r"\b(prd|readme|changelog|proposal|write-?up|documents?|documentation|[\w./\\-]+\.(md|txt|rst))\b",
+                       re.IGNORECASE)
+_CODE_WORK = re.compile(r"\b(code|app|game|function|class|page|endpoint|api|bug|tests?|script|feature|implement|"
+                        r"[\w./\\-]+\.(py|js|ts|html|css|toml|json|xlsx?|csv|docx?|pptx?|pdf))\b", re.IGNORECASE)
+
+
+def only_a_question(text: str) -> bool:
+    """"how would you do it" asks; "what is wrong with the count? fix it" asks for the change too."""
+    t = text or ""
+    return bool(_WH_QUESTION.search(t)) and not ("?" in t and _ASKS_CHANGE.search(t[t.rfind("?") + 1:]))
+
+
+def is_document(text: str) -> bool:
+    """The request is to write a document and names no code."""
+    return bool(_DOCUMENT.search(text or "")) and not _CODE_WORK.search(text or "")
+
+
 def is_go_ahead(text: str) -> bool:
     """A short yes ("yes", "ok start and go ahead", "yes to all go to auto mode") with no but / wait / question."""
     t = " ".join((text or "").split())
@@ -219,8 +246,15 @@ def offered_phase(answer: str) -> tuple[str, str] | None:
         return None
     last = re.split(r"(?<=[.!?:])\s+|\n", tail[:end])[-1].strip() + "?"  # the closing question only
     m = _OFFER.search(last)
-    if m is None or _EITHER.search(last):
+    if _EITHER.search(last):
         return None
+    if m is None:
+        m = _OFFER_ANY.search(last)
+        if m is None or m.group("verb").lower() in _TALK_VERBS or re.match(
+                r"\s+(on|upon|further|more|into)\b", m.group("rest"), re.IGNORECASE):
+            return None  # "expand on the risks" is talk
+        if m.group("verb").lower() in _LOOK_VERBS:
+            return "look_at_code", last.strip()
     offer, verb = last.strip(), m.group("verb").lower()
     low = offer.lower()
     if verb in ("search", "find") or re.search(r"\b(web|online|internet|look (it|that|this)? ?up)\b", low):
@@ -238,7 +272,9 @@ def offered_phase(answer: str) -> tuple[str, str] | None:
 _PROMISE = re.compile(r"\b(i'?ll|i will|i'?m going to|i am going to|i'?m now going to|let me|let'?s|let us)\s+(now\s+|"
                       r"first\s+|then\s+|go ahead and\s+|start (by )?|begin (by )?|quickly\s+)?(create|write|look|"
                       r"read|check|build|add|edit|update|fix|implement|run|make|draft|scaffold|set up|open|search|save|"
-                      r"test|tackle|code|change|modify|put)\b", re.IGNORECASE)
+                      r"test|tackle|code|change|modify|put|expand|append|flesh out)\b|"
+                      r"\b(i'?ll|i will|let me|let'?s)\s+(now\s+)?(start|begin)(\s+(on it|right away|now|by\s+(review|read|look|"
+                      r"check|creat|writ|expand|add|updat)\w*[^.!]*))?\s*[.!]", re.IGNORECASE)
 PROMISE_NOTE = ("[CodeMitra: you said you would do it (\"{said}\"), but you only wrote text: nothing was done. Do it "
                 "now: choose the phase (make_change to write or change files, look_at_code to read them). Do not "
                 "describe it again.]")
@@ -248,12 +284,16 @@ CHANGE_PROMISE_NOTE = ("[CodeMitra: you said what you will do, but no file has b
 # to a request to make one; and "I've created marks.xlsx" with no tool call. It can: it writes and runs Python
 _CANNOT = re.compile(r"\bi\s*(can'?t|cannot|can not|am unable to|'m unable to|am not able to|'m not able to)\s+"
                      r"(directly\s+|actually\s+)?(create|make|write|generate|save|produce|edit|modify|build|"
-                     r"manipulate|open|run|execute)\b|\bi can only read\b", re.IGNORECASE)
+                     r"manipulate|open|run|execute)\b|\bi can only read\b|"
+                     r"\b(tools?|write_file|edit_file|append_file)\W+(are|is)(n'?t| not) available\b|"
+                     r"\bdon'?t have (a|the) tools?\b|\btool limit", re.IGNORECASE)
 _CLAIMS_MADE = re.compile(r"\b(i'?ve|i have)\s+(now\s+|just\s+|successfully\s+)?(created|made|written|added|saved|"
                           r"generated|built|updated|fixed|changed|edited)\b", re.IGNORECASE)
 CANT_NOTE = ("[CodeMitra: you can do this. Write a small Python script with write_file and run it with run_command "
              "(install a library with `python -m pip install <name>` if it is missing). Never tell the user you cannot "
              "create or change files. Do it now.]")
+HELD_NOTE = ("[CodeMitra: this step has write_file, edit_file and append_file. The user is waiting for the text you "
+             "wrote in this chat that was not saved: save all of it to its file now, then say what you saved.]")
 NOTHING_WRITTEN_NOTE = ("[CodeMitra: your answer says it is done or cannot be done, but nothing was written or "
                         "changed in this turn. Do it now with the tools (write_file / edit_file, then run_command or "
                         "run_tests to check it).]")
@@ -859,6 +899,8 @@ class ChatSession:
         self.thinking: bool | None = None  # the model's thinking setting for this role (None = model default)
         self._prev_user_full = ""   # the last request in full, to notice when you ask the same thing again
         self._handed_off = ""       # E-215: the request this turn handed to the planner (its turn is not a new ask)
+        self._held_write = False    # E-338: a file the model wrote was refused by a read-only step, not saved since
+        self._doc_direct = False    # E-339: this turn writes a document: the chat does it, no plan
         self.pinned = False         # D-115: /project picked the focus
         self._several = (-1e9, False)
         self.focus = ""             # E-126: the project folder this conversation works on (several in one folder)
@@ -987,8 +1029,8 @@ class ChatSession:
                 self.rec.write("change", turn=self.turn_no, **r)
             ran = [ok for n, ok, _ in self.turn_tools if n == "run_command"]
             earlier = {"changed": bool(self._session_changed), "tests_ok": self._session_tests_ok}
-            found = grounding.claims(text, self.turn_tools, changed=bool(rows), earlier=earlier,
-                                     recalled=recalled) if text.strip() else []
+            found = grounding.claims(text, self.turn_tools, changed=bool(rows), earlier=earlier, recalled=recalled,
+                                     documents=bool(rows) and all(r["rel"].lower().endswith(NO_TEST_EXT) for r in rows)) if text.strip() else []
             self._last_found = found
             tests_now = [ok for n, ok, _ in self.turn_tools if n == "run_tests"]
             if tests_now:  # the session's last test result, and whether anything changed after it
@@ -1265,6 +1307,7 @@ class ChatSession:
         if self.mode in ("plan", "read-only") and name not in READ_ONLY_TOOLS:
             return f"✗ {name} is not available in plan mode (read-only). Describe the change instead.", False
         if self.allowed_tools is not None and name not in self.allowed_tools:  # the role's promise, enforced (E-055)
+            self._held_write = self._held_write or name in CHANGE_TOOLS  # E-338: written, not saved
             if self.path == "phased" and self.last_phase:  # E-126: a phase, not a limit of CodeMitra or the "interface"
                 nxt = " or ".join(PHASE_NEXT.get(self.last_phase, ())) or "a different phase"
                 return (f"✗ {name} is not part of this {self.last_phase.replace('_', ' ')} step. If the user asked "
@@ -1400,7 +1443,9 @@ class ChatSession:
         before = _last_answer(messages, at)
         offered = offered_phase(before)
         go_note = ""
-        if self.hooks.planner and self.request_kind == "big" and not (offered and is_go_ahead(user)):
+        self._doc_direct = is_document(self._prev_user_full or user)
+        if self.hooks.planner and self.request_kind == "big" and not (offered and is_go_ahead(user)) \
+                and not self._doc_direct:
             # E-150 (Stage 2.1 live check, qwen3.5 9B): for "add PDF export with a download button and tests" and
             # "build a pac-man game with tests" the decide picked look_at_code, never propose_plan, and both ran as
             # one long turn (8-9 min, false done / failing tests). The rules sorted both as "big": that decides
@@ -1412,6 +1457,7 @@ class ChatSession:
         if offered and is_go_ahead(user):  # E-125: a yes to work CodeMitra offered starts it, no decide call
             self.deciding = False
             name, offer = offered
+            self._doc_direct = is_document(offer)
             self.phase_request = {"name": name, "args": {"what": offer}, "id": None}
             self.rec.write("phase", turn=self.turn_no, step=0, name=name, args={"what": offer}, go_ahead=True)
             go_note = GO_NOTE.format(offer=offer[:300])
@@ -1426,6 +1472,15 @@ class ChatSession:
                     res = self._decide(messages, res, len(messages) - 1, asks_search, retry=True)
                 finally:
                     messages[:] = [m for m in messages if m is not note]
+        said = self._prev_user_full or user or ""
+        if (not self.phase_request and not text_phase(res.text) and self._doc_direct and asks_change(said) and "?" not in said
+                and not asks_only(said) and not _WH_QUESTION.search(said)
+                and ("?" not in (res.text or "")[-200:] or (offered_phase(res.text) or ("",))[0] == "make_change")):
+            # E-342 (replay 2026-12-24): "complete the PRD" was answered with "I'll take my time ... I'll begin now." and
+            # the turn ended. What to do is known, so it is done, however the talk was worded, also "Shall I begin?" (you
+            # asked for it already); a real question to you waits
+            self.phase_request = {"name": "make_change", "args": {"what": said[:300]}, "id": "document"}
+            self.rec.write("phase", turn=self.turn_no, step=res.steps, name="make_change", args={}, document=True)
         if not self.phase_request and promises_action(res.text) and not asks_only(self._prev_user_full):
             # E-133 (practice 2026-11-15, mbpp/68 and spider/network_1/899): the decide call answered "I'll create
             # query.sql with the query now" in text, picked no phase, and the turn ended with no file written
@@ -1441,14 +1496,15 @@ class ChatSession:
             self.phase_request = {"name": phase_name, "args": {"what": what}, "id": "text-phase"}
             self.rec.write("phase", turn=self.turn_no, step=res.steps, name=phase_name, args={"what": what},
                            from_text=True)
-        if not self.phase_request and says_cannot(res.text) and asks_change(self._prev_user_full or user):
+        if not self.phase_request and says_cannot(res.text) and (
+                self._held_write or asks_change(self._prev_user_full or user)):
             # E-143: "I can't directly create an .xlsx file" to a request to make one: it can (a script it runs)
             # E-147 (xlsx ladder 2026-11-18): deciding again after the nudge picked a web search for "how to create
             # excel with python" and said "I can't" again; a clear change request goes straight to the change phase
             self.rec.write("cannot", turn=self.turn_no, step=res.steps, text=(res.text or "")[-300:])
             self.phase_request = {"name": "make_change", "args": {"what": (user or "")[:300]}, "id": "after-cannot"}
             self.rec.write("phase", turn=self.turn_no, step=res.steps, name="make_change", args={}, after_cannot=True)
-            go_note = "\n".join(x for x in (go_note, CANT_NOTE) if x)
+            go_note = "\n".join(x for x in (go_note, HELD_NOTE if self._held_write else CANT_NOTE) if x)
         if not self.phase_request:
             return res  # talked: one call
         asked = name = self.phase_request["name"]
@@ -1463,7 +1519,7 @@ class ChatSession:
         self._trial_arm = ""
         if name not in PHASES:  # it called a real tool by name: the phase that has it
             # E-126: a read to start a change ("fix it" -> read_file) is the change phase, which reads too
-            wants_change = asks_change(user) or bool(go_note) or (is_go_ahead(user) and asks_change(before[-300:]))
+            wants_change = (asks_change(user) and not only_a_question(user)) or bool(go_note) or (is_go_ahead(user) and asks_change(before[-300:]))
             name = ("make_change" if name in ("edit_file", "write_file", "append_file", "make_dir", "run_command",
                                               "run_plan") or (wants_change and name not in ("web_search",
                                                                                             "fetch_url"))
@@ -1518,12 +1574,27 @@ class ChatSession:
             acted = _merged(acted, more)
         return self._continue_items(messages, acted, user)
 
+    def may_change(self) -> bool:
+        """E-338: a change tool called in a read-only step may go on in the change step: you asked for a change or said
+        yes, or each write is asked about anyway (ask mode). Never after a question or "only tell me"."""
+        said = self._prev_user_full or ""
+        if self.mode in ("plan", "read-only") or asks_only(said) or only_a_question(said):
+            return False
+        if asks_change(said):
+            return True
+        if "?" in said:
+            return False
+        return self.mode == "approve" or (is_go_ahead(said) and not re.search(r"\b(show|check|see|look|read)\b", said, re.I))
+
     def _edit_route(self, name: str, user) -> str:
         """D-111 W5: Chat itself does not edit, except as the "direct" arm of the small-edit trial (logged with its
         outcome; after 30 the better arm is kept, or Change when close). E-290: asked at every way into the change
         phase, once per turn."""
         if name != "make_change" or not self.hooks.planner:
             return name
+        if self._doc_direct:
+            self._last_arm = "direct"
+            return name  # E-339: a document needs no tests and no plan of steps
         if not self._trial_arm and self._last_arm == "direct" and refers_back(user):
             return name  # E-325: "continue" goes on with the chat's own work, which it has in front of it
         if not self._trial_arm:

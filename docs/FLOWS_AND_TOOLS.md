@@ -260,6 +260,10 @@ E-284). The planner asks for the Kind line and a Files line that lists every fil
 
 The tiers in section 1 stay (tier 1 commands, tier 2 rules in `intent.py`, tier 3 the decide call). New in
 `core/router.py`:
+- **Documents (E-338, E-339):** a request that names a document and no code goes straight to the chat's change step, with
+  no plan and outside the trial. In a plan, a step whose files are all documents is built even when its check passes
+  already, and is done only when one of them changed. A write called in the look step runs at once in the change step
+  when you asked for a change, said yes, or are asked about each write; never after a question.
 - **Chat does not edit, except in the small-edit trial.** At every way into the change phase (the decide call, a rule,
   a tool called by name, a look that turns into a change; `chat._edit_route`, once per turn)
   `router.edit_arm` alternates "direct" (the change phase, as before: each edit approved in ask mode) and "change"

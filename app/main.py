@@ -858,6 +858,16 @@ def _tail_display(path: str, max_len: int = 60) -> str:
     return value if len(value) <= max_len else "…" + value[-(max_len - 1):]
 
 
+def _why_left(r: dict) -> str:
+    """Why a step of a build is not done, for the closing card (E-341: a skipped step said "2 tests passed")."""
+    if r.get("status") == "check_passes":
+        return "not built: its check passed before any work, so it proves nothing"
+    tests = str(r.get("tests") or "")
+    if tests and not re.fullmatch(r"\d+ passed.*", tests):
+        return tests[:120]
+    return " ".join(str(r.get("summary") or r.get("status") or "").split())[:160]
+
+
 def _learning_notices(harness) -> None:
     """D-075, at start: what CodeMitra learned since you last saw it (with the undo) and the coach reminder. Quiet
     when there is nothing to say. (D-098: no round runs in the background any more.)"""
@@ -1884,7 +1894,7 @@ def _chat():
             not_checked=[f"yours to check: {t[:140]}" for t in done["open"]]
             + (["the project has no tests"] if done["no_tests"] else []) if done["ok"] else done["problems"] if done["problems"] else [f"what you meant: this plan's checks pass already; the whole suite: "
                                                f"{done['final']}"] if done["nothing"] else [f"you stopped it at {done['stopped_at']}: the whole suite was not run"]
-            if done.get("stopped_at") else [*done["left"][:4], "details in .codemitra/reports/"],
+            if done.get("stopped_at") else [*done["left"][:4], *(["details in .codemitra/reports/"] if (_root / ".codemitra" / "reports").is_dir() else [])],
             next="say what is still wrong: an error, a wrong result or a failing test" if done["nothing"] else
                  "say \"fix the failing tests\", or what does not hold yet" if done["problems"] else
                  "/run the saved spec to resume" if done.get("paused") else
@@ -2134,7 +2144,7 @@ def _chat():
                 "total": len(tasks) if stopped_at else len(results), "paused": paused, "final": final,
                 "stopped_at": stopped_at, "nothing": nothing, "problems": problems, "only_old": only_old,
                 "open": [r["text"] for r in mine_open], "no_tests": built_all and not suite_ok and not problems,
-                "changed": built, "left": [f"{r.get('title') or tid}: {str(r.get('tests') or r.get('status') or '')[:120]}"
+                "changed": built, "left": [f"{r.get('title') or tid}: {_why_left(r)}"
                                            for tid, r in results.items() if r.get("status") != "passed"],
                 "files": sorted({T_rel for e in journal if (T_rel := _change_mod.rel(chat.ws, e))})}
 

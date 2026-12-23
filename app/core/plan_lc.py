@@ -101,15 +101,21 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
         logic). A task that still fails is undone (as before) and leaves a report."""
         tries: list[dict] = []
         best, no_prog, hint, res, best_res = None, 0, "", None, None
+        document = CH.is_document(task.body)
+        if document:
+            hint = ("\n\n(This step writes a document. Its check only looks for a few words and may pass already: that "
+                    "does not mean the step is done. Write the whole text the step asks for into the file, then finish.)")
         for n in range(CH.MAX_TRIES):
             j0 = len(ws.journal)
             res = L.solve(f"{task.id}: {task.title}\n{task.body}{hint}", ws, llm, max_steps=max_steps,
                           on_event=on_event, record_path=rec_of(task), context=f"The plan's shared notes:\n{header}",
                           num_ctx=num_ctx, rollback=False, harness=harness,
                           record_ctx={**(record_ctx or {}), "task_id": task.id, "try": n + 1},
-                          edge_cases=fail_first and kind == "behaviour",
+                          edge_cases=fail_first and kind == "behaviour" and not document,
                           keep_checks=[(k, c) for k, c in kept_now(task) if c != task.test_command],
                           fallback_llm=fallback_llm, fallback_ctx=fallback_ctx)
+            if document and res.status == "passed" and not set(CH.task_files(task.body)) & set(CH.touched(ws, start_j)):
+                res = L.RunResult("failed", "the document was not written: no file of this step changed", tests=res.tests)
             sc = CH.score(res.tests)
             if res.status in ("passed", "needs_env"):
                 tries.append({"summary": res.summary[:200], "passed": sc[0], "failed": sc[1], "best": True})
@@ -223,7 +229,12 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
             emit(L.Event("note", {"text": f"{task.id} check before the work: "
                                           f"{'passes already' if before.passed else 'fails, as it should'}",
                                   "ok": not before.passed}))
-            if before.passed:
+            if before.passed and CH.is_document(task.body):
+                # E-339 (live 2026-12-24): the check only looked for the headings the short version had, so the step
+                # that writes the document was never built
+                emit(L.Event("note", {"text": f"{task.id} writes a document: its check only finds words, so it is "
+                                              "written anyway", "ok": True}))
+            elif before.passed:
                 res = L.RunResult(
                     "check_passes", f"Its check `{task.test_command}` passes before the work ({before.summary}), "
                     "so it does not test this task. Give it a check that fails now: a new test the task writes "

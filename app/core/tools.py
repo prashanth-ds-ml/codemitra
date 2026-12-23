@@ -533,10 +533,11 @@ def append_file(ws: Workspace, path: str, content: str) -> str:
     rel = ws.rel(full)
     if not full.is_file():
         raise ToolError(f"'{rel}' does not exist. Create it with write_file first, then append the rest.")
-    if rel not in ws.seen:
-        raise ToolError(f"Read '{rel}' (or write it) before appending to it.")
-    if full.stat().st_mtime != ws.seen[rel]:
-        raise ToolError(f"'{rel}' changed since you read it. Read it again, then append.")
+    if not rel.lower().endswith((".md", ".txt", ".rst")):  # E-338: adding to a document cannot overwrite anything,
+        if rel not in ws.seen:                             # and a refusal here made it write 16,000 characters again
+            raise ToolError(f"Read '{rel}' (or write it) before appending to it.")
+        if full.stat().st_mtime != ws.seen[rel]:
+            raise ToolError(f"'{rel}' changed since you read it. Read it again, then append.")
     old = full.read_text(encoding="utf-8")
     sep = "" if (not old or old.endswith("\n")) else "\n"
     text = old + sep + str(content)

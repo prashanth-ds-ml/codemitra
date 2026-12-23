@@ -42,6 +42,13 @@ def task_files(body: str) -> list[str]:
     return [p.strip().replace("\\", "/").removeprefix("./") for p in _TICKED.findall(m.group(1)) if p.strip()]
 
 
+def is_document(body: str) -> bool:
+    """E-339: every file of the step is a document, so a passing check says nothing about the text."""
+    files = task_files(body)
+    return bool(files) and all(f.lower().endswith((".md", ".txt", ".rst")) and not f.lower().endswith("requirements.txt")
+                               for f in files)
+
+
 class _Strip(ast.NodeTransformer):
     """Logic only: string constants and docstrings blanked (text changes are cosmetic)."""
 
