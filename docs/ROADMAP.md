@@ -79,7 +79,7 @@ tests, and measured where it can change results.
 |---|---|---|---|
 | R1 | Fix the v1.0 review's findings (E-286..E-296, E-300 onwards), each with a test that fails first | see STATUS | Claude |
 | R2 | Docs match the code | see STATUS | Claude |
-| R2b | The terminal experience (D-113, D-114): queue, live steps, welcome, suggestions, themes, `/rewind`, quick exit | built on `v1-ui`; you try it, then ship | Claude, you |
+| R2b | The terminal experience (D-113, D-114): queue, live steps, welcome, suggestions, themes, `/rewind`, quick exit | built, pushed and in the daily install 2026-12-23; your checks open | Claude, you |
 | R3 | 2-3 days of real use of all 5 workflows on the daily install; root fixes only | shipped 2026-12-23 (d19efa1); the use has started | you, Claude |
 | R4 | W9 on the fixed code (the 1.0.0 copy is made again from it): not worse than 0.9.0 beyond the noise | open: needs a free Kaggle GPU, 8-10 h | Claude |
 | R5 | Demo (U9), a friend's install (U10), case study and article (U11), GitHub settings (U5) | open | you; drafts by Claude |
