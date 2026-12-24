@@ -10,6 +10,7 @@ import subprocess
 import time
 from datetime import date
 from pathlib import Path
+from app.plural import counted
 
 MAX_CHARS = 2500
 OUTCOMES = {"tests_passed": "✓ tests passed", "untested": "? passed, but no test covers the change", "tests_failed": "✗ tests failed", "answered": "answered",
@@ -149,7 +150,7 @@ def brief(workspace: Path, max_chars: int = MAX_CHARS) -> str:
         out += ["", "**Last commits:**"] + [f"- {line}" for line in log.splitlines()]
     if status:
         changed = status.splitlines()
-        out += ["", f"**Uncommitted:** {len(changed)} file(s): " + ", ".join(c[3:] for c in changed[:8])
+        out += ["", f"**Uncommitted:** {counted(len(changed), 'file')}: " + ", ".join(c[3:] for c in changed[:8])
                 + (" …" if len(changed) > 8 else "")]
     if not out:
         return ""

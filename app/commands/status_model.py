@@ -365,7 +365,7 @@ def _cmd_free(model: str, num_ctx: int, base_url: str, *, fit_mod=None, tick=Non
     style = {"ok": "m.ok", "tight": "m.info", "no": "m.err"}.get(before.verdict, "m.faint")
     M.console.print(M.Text(f"  {model} · {num_ctx // 1024}K · " + fit_mod.summary(before), style=style))
     if before.verdict == "remote":
-        M.console.print(M.Text("    nothing to free here: `/kaggle stop` goes back to this machine", style="m.faint"))
+        M.console.print(ui.note_line("    nothing to free here: `/kaggle stop` goes back to this machine", style="m.faint"))
         return
     programs, pre = fit_mod.free_choices(before, fit_mod.live_programs())
     unload = [m.split(" (")[0] for m in before.unload]
@@ -516,7 +516,7 @@ def _pick_model(cfg: dict) -> str:
             raise SystemExit(1)
         incompatible = len(config.get_local_model_inventory(include_incompatible=True)) - len(inventory)
         if incompatible > 0:
-            M.console.print(M.Text(
+            M.console.print(ui.note_line(
                 f"  {incompatible} other installed models hidden: CodeMitra runs on qwen3.5 4B (128K context) and 9B (256K). "
                 "`codemitra models --all` lists them",
                 style="m.faint",

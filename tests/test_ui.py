@@ -45,9 +45,9 @@ def test_step_line_summarises_reads_searches_and_errors():
     c.print(ui.step_line("search_text", {"pattern": "score"}, "a.py:1\nb.py:4", True))
     c.print(ui.step_line("edit_file", {"path": "b.py"}, "✗ Permission denied: outside the workspace\nmore", False))
     out = printed(c)
-    assert "● Read a.py" in out and "⎿  3 lines" in out
-    assert '● Search "score"' in out and "2 matches" in out
-    assert "● Edit b.py" in out and "Permission denied: outside the workspace" in out and "more" not in out
+    assert "✓ Read a.py" in out and "⎿  3 lines" in out
+    assert '✓ Search "score"' in out and "2 matches" in out
+    assert "✗ Edit b.py" in out and "Permission denied: outside the workspace" in out and "more" not in out
 
 
 def test_shell_done_reports_each_outcome():

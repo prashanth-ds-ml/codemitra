@@ -248,9 +248,8 @@ def _lc(name: str):
     try:
         return importlib.import_module(f"app.core.{name}")
     except ImportError as exc:
-        from app.update import REINSTALL
         raise RuntimeError(f"CodeMitra needs langchain and langgraph, which this install does not have ({exc}). "
-                           f"Run `{REINSTALL}` in CodeMitra's folder (or the setup script again).") from exc
+                           "Run `codemitra update` in a terminal: it installs them.") from exc
 
 
 def run_tool(ws: T.Workspace, name: str, args: dict) -> tuple[str, T.TestRun | None]:

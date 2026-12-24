@@ -4,8 +4,8 @@
 reads your code, changes files (asking first), runs your tests and fixes what fails. It runs on your own GPU through
 [Ollama](https://ollama.com), or on a free Kaggle GPU when your laptop is too small. No API key, no subscription.
 
-> **Preview (v0.9.0)**, for friends: it works for everyday tasks on 4-9B models, and it is still rough. Please try it
-> and tell me what breaks. (Until v0.7 it was called Mitra: see [Upgrading from Mitra](docs/guide/SETUP.md#upgrading-from-mitra).)
+> **Version 1.0.0.** It works for everyday tasks on 4-9B models, within the [limits](#limitations) below. Please try it
+> and tell me what breaks. Already have it? `codemitra update`. (Until v0.7 it was called Mitra: see [Upgrading from Mitra](docs/guide/SETUP.md#upgrading-from-mitra).)
 
 ## Set up (one command, ~15 minutes)
 
@@ -76,7 +76,7 @@ in two setups (its two self-checks before "done" off and on).
 
 - **Model:** qwen3.5 9B (`qwen3.5:latest`, Q4_K_M) through Ollama, 256K context.
 - **Hardware:** the model ran on a free Kaggle T4 GPU; CodeMitra and the tests ran on a laptop (RTX 5050, 8 GB).
-- **Code:** commits a296aa7 to 3204737 (2026-12-16/17). Raw rows: `results/specbench/20261216-142226.jsonl` (off)
+- **Code:** commits a296aa7 to 3204737 (2026-12-16/17), before 1.0.0; 1.0.0 itself is not measured yet. Raw rows: `results/specbench/20261216-142226.jsonl` (off)
   and `results/specbench/20261216-151007.jsonl` (on).
 - **The two setups are within noise** (one build apart; better on 5 tasks, worse on 4).
 - **These are the tasks the harness was tuned on (a dev set), not a held-out test.** One task turned out to be unfair

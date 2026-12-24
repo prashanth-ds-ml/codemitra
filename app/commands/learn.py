@@ -10,6 +10,8 @@ import typer
 from app import config
 
 from app import main as M
+from app.plural import counted
+from app import ui
 
 
 def _score_model(model: str, remote: bool, ctx: int, arch: str, temperature: float | None = None):
@@ -35,7 +37,7 @@ def _score_model(model: str, remote: bool, ctx: int, arch: str, temperature: flo
         from app import remote as remote_mod
         info = remote_mod.active()
         if not info:
-            M.console.print(M.Text("no remote GPU in use: start one with `codemitra kaggle start`", style="m.err"))
+            M.console.print(ui.note_line("no remote GPU in use: start one with `codemitra kaggle start`", style="m.err"))
             raise typer.Exit(1)
         base_url, num_ctx, backend = info["url"], int(info.get("num_ctx") or num_ctx), "remote"
     think = False if model_supports_thinking(model_name) else None
@@ -73,7 +75,7 @@ def cmd_score(
         for p in problems:
             M.console.print(M.Text("  ✗ " + p, style="m.err"))
         M.console.print(M.Text("the set is sound: every reference passes, every start state fails" if not problems
-                           else f"{len(problems)} problem(s)", style="m.tool" if not problems else "m.err"))
+                           else f"{counted(len(problems), 'problem')}", style="m.tool" if not problems else "m.err"))
         raise typer.Exit(1 if problems else 0)
     parts = [x.strip() for x in only.split(",") if x.strip()]
     cats = tuple(c for c in S.CATEGORIES if c in parts) or (S.QUICK if quick else S.CATEGORIES)
@@ -265,7 +267,7 @@ def _review_signals(files=None, ask=None) -> dict:
     if not new:
         M.console.print(M.Text("  no new signals to review", style="m.faint"))
         return done
-    M.console.print(M.Text(f"  {len(new)} new signal(s) to review, newest first. learn = a manner a rule can fix · "
+    M.console.print(M.Text(f"  {counted(len(new), 'new signal')} to review, newest first. learn = a manner a rule can fix · "
                        "bug = CodeMitra's code (fixed in code, never learned from) · skip = not a real problem · "
                        "quit = the rest wait", style="m.tool"))
     words = {"l": "learn", "b": "bug", "s": "skip", "q": "quit"}
@@ -283,7 +285,7 @@ def _review_signals(files=None, ask=None) -> dict:
     M.console.print(M.Text(f"\n  reviewed: {done['learn']} learn · {done['bug']} bug · {done['skip']} skip"
                        + (f" · {done['left']} left for next time" if done["left"] else ""), style="m.tool"))
     if done["bug"]:
-        M.console.print(M.Text("  the bug ones are work for a code fix (a Claude Code session or `codemitra coach`), "
+        M.console.print(ui.note_line("  the bug ones are work for a code fix (a Claude Code session or `codemitra coach`), "
                            f"never for a rule: {SR.state_path()}", style="m.faint"))
     return done
 
@@ -298,7 +300,7 @@ def _review_lessons(ask=None) -> dict:
     done = {"approved": 0, "rejected": 0, "skipped": 0}
     if not pending:
         return done
-    M.console.print(M.Text(f"  {len(pending)} lesson(s) wait for your review. approve = the model sees it in every "
+    M.console.print(M.Text(f"  {counted(len(pending), 'lesson')} to review. approve = the model sees it in every "
                        "chat · reject = never · skip = later · quit = the rest wait", style="m.tool"))
     index = 0  # review_lesson counts among the pending ones: an approved or rejected one leaves the list
     for i, row in enumerate(pending, 1):
@@ -388,7 +390,7 @@ def _improve_chat(model: str, arch: str, remote: bool, ctx: int, rounds: int, mi
     llm, model_name, num_ctx, backend = _score_model(model, remote, ctx, arch)  # the proposer
     judge = _score_model(model, remote, ctx, arch, temperature=IC.JUDGE_TEMPERATURE)[0]
     M.console.print(M.Text(f"  improve --chat · {model_name} · {backend} · {num_ctx // 1024}K · {arch} · "
-                       f"{rounds} round(s)", style="m.tool"))
+                       f"{counted(rounds, 'round')}", style="m.tool"))
 
     def make_runner(h, records):
         return S.Runner(llm=judge, harness=h, num_ctx=num_ctx, backend=backend, records=records, arch=arch)
@@ -413,7 +415,7 @@ def _improve_chat(model: str, arch: str, remote: bool, ctx: int, rounds: int, mi
             break
         row = entry.get("next_row")
     kept = results.count("kept")
-    M.console.print(M.Text(f"\n  {kept} rule(s) kept of {len(results)} round(s) · `codemitra harness` shows the rules"
+    M.console.print(M.Text(f"\n  {counted(kept, 'rule')} kept of {counted(len(results), 'round')} · `codemitra harness` shows the rules"
                        " · `codemitra improve rounds` lists every round", style="m.accent.b"))
     if any(r in ("kept", "dropped") for r in results):
         from app.core import improve_rounds as R
@@ -478,9 +480,9 @@ def cmd_cases(
             say("No new /bad turns to draft. Mark an answer /bad <what was wrong> in the chat first.")
             return
         run = None if no_coach or not coach_mod.claude_path() else coach_mod.run_claude
-        say(f"Drafting {len(new)} case(s) from your /bad turns" + (" with the coach…" if run else " (template)…"))
+        say(f"Drafting {counted(len(new), 'case')} from your /bad turns" + (" with the coach…" if run else " (template)…"))
         paths = cases_mod.write_drafts(D.run_files(), run_claude=run, say=say)
-        say(f"{len(paths)} draft(s) in {cases_mod.home() / 'drafts'} · next: `codemitra cases review`")
+        say(f"{counted(len(paths), 'draft')} in {cases_mod.home() / 'drafts'} · next: `codemitra cases review`")
     elif action == "review":
         drafts = cases_mod.drafts()
         if not drafts:
@@ -504,7 +506,7 @@ def cmd_cases(
                 say(f"  not kept: {exc}. Edit {p} and review again.")
     elif action == "list":
         ids = sorted(cases_mod.kept_ids())
-        say(f"{len(ids)} real case(s) kept: {', '.join(ids) or 'none'} · {len(cases_mod.drafts())} draft(s) waiting")
+        say(f"{counted(len(ids), 'real case')} kept: {', '.join(ids) or 'none'} · {counted(len(cases_mod.drafts()), 'draft')} waiting")
     else:
         raise typer.BadParameter("action: draft, review or list")
 
@@ -557,7 +559,7 @@ def cmd_practice(
     stamp = time.strftime("%Y%m%d-%H%M%S")
     runner = S.Runner(llm=llm, harness=harness_mod.load(), num_ctx=num_ctx, backend=backend,
                       records=store_mod.root() / "practice-runs" / stamp, arch=arch)
-    say(f"  practice: {len(tasks)} task(s) · {model_name} · {backend} · {num_ctx // 1024}K · {arch}", "m.tool")
+    say(f"  practice: {counted(len(tasks), 'task')} · {model_name} · {backend} · {num_ctx // 1024}K · {arch}", "m.tool")
 
     def line(r) -> None:
         mark = "✓" if r.passed else "✗"
@@ -608,7 +610,7 @@ def _practice_skill(name: str, model: str, remote: bool, ctx: int, arch: str, re
         runner = S.Runner(llm=llm, harness=harness_mod.load(), num_ctx=num_ctx, backend=backend,
                           records=store_mod.root() / "practice-runs" / f"{stamp}-{name}-{arm}", arch=arch,
                           skills=chosen)
-        say(f"  {arm} `{name}`: {len(tasks)} task(s) x {max(1, repeats)} · {model_name} · {backend}", "m.tool")
+        say(f"  {arm} `{name}`: {counted(len(tasks), 'task')} x {max(1, repeats)} · {model_name} · {backend}", "m.tool")
 
         def line(r, arm=arm) -> None:
             mark = "✓" if r.passed else "✗"

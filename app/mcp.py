@@ -34,6 +34,7 @@ import time
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from typing import Any, Callable
+from app.plural import counted
 
 # ─── Defaults ────────────────────────────────────────────────────────────────
 
@@ -769,7 +770,7 @@ def import_claude_code(workspace: str | os.PathLike) -> str:
         existing[name] = found[name]
     _save_json(target, data)
     skipped = sorted(set(found) - set(added))
-    msg = f"Imported {len(added)} server(s) into `{target}`: {', '.join(added) or 'none'}."
+    msg = f"Imported {counted(len(added), 'server')} into `{target}`: {', '.join(added) or 'none'}."
     if skipped:
         msg += f" Already there: {', '.join(skipped)}."
     return msg + from_repo + " Imported tools all need approval until you add `allow` patterns."
@@ -945,7 +946,7 @@ def import_other(workspace: str | os.PathLike, tool: str) -> str:
         existing[name] = found[name]
     _save_json(target, data)
     skipped = sorted(set(found) - set(added))
-    msg = f"Imported {len(added)} server(s) from {tool.title()} into `{target}`: {', '.join(added) or 'none'}."
+    msg = f"Imported {counted(len(added), 'server')} from {tool.title()} into `{target}`: {', '.join(added) or 'none'}."
     msg += from_repo
     if skipped:
         msg += f" Already there: {', '.join(skipped)}."

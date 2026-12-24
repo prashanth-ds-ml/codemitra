@@ -150,7 +150,7 @@ def test_turn_summary_line():
     assert said(seconds=5, steps=1, files=0, tests_run=0, last_test_ok=None) == "  1 step · 5s"
     # D-113: "Done" is never said for a change that failed its tests, was not tested, or was stopped
     assert said(last_test_ok=False).startswith("  ✗ Not done yet") and "tests failing" in said(last_test_ok=False)
-    assert "tests not run" in said(tests_run=0, last_test_ok=None)
+    assert "not tested" in said(tests_run=0, last_test_ok=None)
     assert said(stopped=True).startswith("  – Stopped")
     assert "none covers app.py" in said(uncovered=["app.py"])
 

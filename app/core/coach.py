@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 from app.core import harness as H
+from app.plural import counted
 
 DIGEST_MAX_CHARS = 60_000
 CLAUDE_TIMEOUT_S = 900
@@ -317,6 +318,6 @@ def coach(files: list[Path], *, score_row: dict | None = None, ask=run_claude, n
     added = add_guidance(guidance, report=str(path), now=now)  # D-082: guidance only, never rules
     _save_state({"last_t": max(t["t"] for t in turns), "last_report": str(path), "date": stamp})
     say(f"Report: {path}")
-    say(f"{added} piece(s) of guidance for CodeMitra's next learning round: it writes its own rule from each, and "
+    say(f"{counted(added, 'piece')} of guidance for CodeMitra's next learning round: it writes its own rule from each, and "
         f"`codemitra score` decides (`codemitra improve --chat`)")
     return {"result": "done", "report": str(path), "turns": len(turns), "guidance": added}

@@ -4,8 +4,8 @@
   one line when it is newer than this copy. Only the request goes out; nothing about you. `codemitra update --check
   never` turns it off.
 - **The update:** `git pull` in the folder CodeMitra was installed from (setup installs it editable, so the pulled
-  code runs at once), then the changelog lines since your version. It never overwrites your own edits there, and
-  says when the dependencies changed so the install must run again.
+  code runs at once), then the packages it needs (`app/install.py`, D-117), then the changelog lines since your
+  version. It never overwrites your own edits there.
 """
 from __future__ import annotations
 
@@ -18,13 +18,14 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
+from app import install
+
 REPO = "prashanth-ds-ml/codemitra"
 RELEASES_API = f"https://api.github.com/repos/{REPO}/releases?per_page=5"
 CHECK_EVERY_S = 24 * 3600
 TIMEOUT_S = 2.0
 GIT_TIMEOUT_S = 120
 SOURCE = Path(__file__).resolve().parents[1]  # the clone CodeMitra runs from
-REINSTALL = "uv tool install --reinstall -e . --python 3.12"
 
 
 def _settings_path() -> Path:
@@ -121,15 +122,6 @@ def _git(args: list[str], cwd: Path = SOURCE) -> tuple[int, str]:
         return 1, str(exc)
 
 
-def _deps(src: Path) -> str:
-    try:
-        text = (src / "pyproject.toml").read_text(encoding="utf-8")
-    except OSError:
-        return ""
-    m = re.search(r"^dependencies\s*=\s*\[(.*?)\]", text, re.S | re.M)
-    return m.group(1) if m else ""
-
-
 def changes_since(old: str, src: Path = SOURCE) -> str:
     """The CHANGELOG sections newer than `old`, as they are written."""
     try:
@@ -144,7 +136,8 @@ def changes_since(old: str, src: Path = SOURCE) -> str:
     return "\n\n".join(out)
 
 
-def update(git: Callable[..., tuple[int, str]] = _git, src: Path = SOURCE) -> tuple[bool, str]:
+def update(git: Callable[..., tuple[int, str]] = _git, src: Path = SOURCE,
+           packages: Callable[[Path], tuple[bool, str]] = install.packages) -> tuple[bool, str]:
     """Pull the newest CodeMitra into the clone it runs from. (ok, what happened, for the user)."""
     if not (src / ".git").exists():
         return False, f"{src} is not a git clone; download the newest release from github.com/{REPO}"
@@ -154,18 +147,23 @@ def update(git: Callable[..., tuple[int, str]] = _git, src: Path = SOURCE) -> tu
     if out.strip():
         return False, (f"you changed files in {src}, so nothing was pulled (your edits are kept). Save them "
                        "elsewhere or `git stash`, then run `codemitra update` again")
-    old, deps = current_of(src), _deps(src)
+    old = current_of(src)
     code, out = git(["pull", "--ff-only", "origin", "main"], src)
     if code != 0:
         return False, f"the pull failed: {out[:300]}"
     new = current_of(src)
+    added = ""
+    need = install.missing(src)  # also when nothing was pulled: an older update may have left them out
+    if need:
+        ok, why = packages(src)
+        if not ok:
+            return False, f"the new code is here (v{new}), but its packages could not be installed: {why}"
+        added = f"\ninstalled its new packages: {', '.join(need)}"
     if not newer(new, old):
         # audit 2026-12-10: commits pulled without a new version number were reported as "already the newest"
         if "Already up to date" in out or not out.strip():
-            return True, f"already the newest (v{old})"
-        return True, f"pulled the latest commits (still v{old}); the next `codemitra` you start runs them"
-    msg = f"updated v{old} → v{new}; the next `codemitra` you start runs it"
-    if _deps(src) != deps:
-        msg += f"\nIts dependencies changed: in {src} run `{REINSTALL}` (or the setup script again)"
+            return True, f"already the newest (v{old}){added}"
+        return True, f"pulled the latest commits (still v{old}); the next `codemitra` you start runs them{added}"
+    msg = f"updated v{old} → v{new}; the next `codemitra` you start runs it{added}"
     notes = changes_since(old, src)
     return True, msg + (f"\n\n{notes}" if notes else "")

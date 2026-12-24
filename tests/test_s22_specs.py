@@ -271,13 +271,13 @@ def test_after_go_the_criteria_are_verified_and_yours_are_asked(harness, monkeyp
 
     def choose(console, title, options, default=None):
         asked.append(title)
-        return "yes" if "yours to check" in title else "go"
+        return "yes" if "Does this hold" in title else "go"
 
     monkeypatch.setattr(main.ui.menu, "choose", choose)
     Inputs.script = ["build a new feature: export the settlements to a PDF report and add a download button in the "
                      "app, with tests", "exit"]
     main._chat()
-    assert any(a.startswith("AC-3 (yours to check)") for a in asked)
+    assert any(a.startswith("Does this hold?") for a in asked)
     spec_file = next((ws / "specs").glob("F-001-*.md"))
     assert "Status: built: AC-1 ✓ · AC-2 ✓ · AC-3 yours: yes" in spec_file.read_text(encoding="utf-8")
     rows = [json.loads(x) for f in (ws / ".codemitra" / "runs").glob("chat-*.jsonl")

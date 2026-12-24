@@ -66,7 +66,7 @@ def test_a_command_s_changes_are_undone(tmp_path, git, undo):
     out, ok = s._run_tool("run_command", {"command": "python mod.py"}, None)
     assert ok, out
     assert (root / "c.txt").exists() and not (root / "b.txt").exists()
-    assert "backup: 4 file(s)" in out
+    assert "backup: 4 files" in out
     assert {T.Path(e["path"]).name for e in s.ws.journal} == {"a.txt", "bin.dat", "b.txt", "c.txt"}
     assert not (root / ".codemitra" / "backup").exists()  # the copies are removed once the entries hold the bytes
     if undo == "rollback":

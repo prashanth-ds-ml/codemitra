@@ -49,21 +49,21 @@ release that is not a draft, and compares its tag (`v1.0.0` → 1.0.0) with the 
 - Before tagging, rename `## [Unreleased] (draft for the next release)` in CHANGELOG to `## [x.y.z] - date · title`:
   `codemitra update` shows the CHANGELOG sections newer than the user's version, and it skips "Unreleased".
 
-## Draft GitHub release notes (for the next release; version to be decided)
+## GitHub release notes for 1.0.0
 
-> **CodeMitra vX.Y.Z: a coding assistant for small local models, with honest numbers**
+> **CodeMitra v1.0.0: a coding assistant for small local models, with honest numbers**
 >
 > CodeMitra is a coding assistant in your terminal that runs on small local models through Ollama, or on a free
 > Kaggle GPU. It reads your code, changes files when you approve, runs your tests and fixes what fails.
 >
 > **What is new since v0.8.9:** a new engine on LangChain and LangGraph; project memory, so "let's continue" works;
 > fixed flows for fixing a failing test, running your app and undoing a change; path rules, a debug journal and a
-> three-way `/review`; secrets kept out of logs and remote calls; and many fixes from a full audit. Full list:
+> three-way `/review`; secrets kept out of logs and remote calls; a calmer terminal (your input line stays at the bottom, ✓ and ✗, one line per build step); and many fixes from a full audit. Full list:
 > [CHANGELOG](CHANGELOG.md).
 >
-> **How good is it?** On its own 23-task benchmark, with qwen3.5 9B, it passes about half the builds (0.49-0.51,
+> **How good is it?** Measured on the code of 2026-12-16/17, not yet on 1.0.0 itself: on its own 23-task benchmark, with qwen3.5 9B, it passes about half the builds (0.49-0.51,
 > 95% interval about 0.32-0.67), and about 1 in 4 of its "done" claims is wrong. These are the tasks it was tuned
 > on. Details: [Results](README.md#results) and [Limitations](README.md#limitations).
 >
-> **Upgrading from 0.8.x:** run `codemitra update`, then `uv tool install --reinstall -e . --python 3.12` in your
-> clone. Python 3.12 is now required. Your settings and sessions stay.
+> **Upgrading from 0.8.x:** run `codemitra update`, then start `codemitra`: it installs what is missing by itself
+> (ignore the reinstall command the old version prints). Your settings and sessions stay.

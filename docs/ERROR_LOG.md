@@ -8,6 +8,9 @@ that fails without it. Before fixing anything, search this file and [LESSONS.md]
 
 | ID | Date | Milestone | Severity | Found by | Title | Status | Fix |
 |---|---|---|---|---|---|---|---|
+| E-347 | 2026-12-24 | v1.0 terminal | Low | a friend's laptop (screenshots) | Kaggle's "outdated version" advice was in the start screen again: the package signs in and prints while it is imported, before the switch of F-331 can be set | fixed | F-347 |
+| E-346 | 2026-12-24 | v1.0 terminal | Medium | a friend's laptop (screenshots) | Started in a small window that was then maximised, the text stayed in the middle: the box went to the new bottom, the text did not. The resize check of D-116 looked only at the box | fixed | F-346 |
+| E-345 | 2026-12-24 | v1.0 terminal | High | a friend's laptop (screenshots) | `codemitra update` from v0.8.9 left the new packages out ("No module named 'langchain'"), and the `uv tool install --reinstall` it asked for failed with "Access is denied" while a CodeMitra was open and left the install half deleted; `--version` kept the old number | fixed | F-345 |
 | E-344 | 2026-12-24 | v1.0 terminal | Low | Claude, real console test for D-116 | Three older screen faults: making the window narrower left a second input line; a finished paragraph showed twice for a moment while the answer was written; every live part that ended on the last row moved the chat up by one row | fixed | F-344 |
 | E-343 | 2026-12-24 | v1.0 terminal | Medium | Claude, reading the code for D-116 | `/fix` stopped with ctrl+c left its changes in the files, and `/undo` did not know them | fixed | F-343 |
 | E-342 | 2026-12-24 | v1.0 replay | Medium | real-model replay of E-338 | "Complete the PRD" was answered "Let me start by reviewing ... I'll begin now." and the turn ended; and a true "Done!" after writing a document was marked Unverified | the promise rule knew no "begin" or "start by"; "done" asked for a test run, which a document has not | F-342 |

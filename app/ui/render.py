@@ -1,6 +1,6 @@
 """One-line tool steps and small status lines, in place of the old panels.
 
-    ● Read snake/game.py
+    ✓ Read snake/game.py
       ⎿  84 lines
 """
 from __future__ import annotations
@@ -10,10 +10,11 @@ import re
 from rich.console import Group
 from rich.text import Text
 
+from app.plural import counted
 from app.ui.theme import P
 from app.ui.words import plain, steps
 
-MARK = "●"
+MARK = "●"  # begins, or neither good nor bad; ✓ and ✗ say how it went, without needing the colour (D-118)
 ELBOW = "⎿"
 
 # tool name -> the verb shown to the user
@@ -22,7 +23,7 @@ _ACTIONS = {
     "search_text": "Search", "search_in_files": "Search", "grep_symbol": "Search", "find_definition": "Search",
     "create_file": "Write", "create_markdown_file": "Write", "edit_file": "Edit", "update_markdown_file": "Edit",
     "create_folder": "Create", "move_file": "Move", "delete_file": "Delete", "delete_folder": "Delete",
-    "create_venv": "Setup", "install_packages": "Install", "run_command": "Bash",
+    "create_venv": "Setup", "install_packages": "Install", "run_command": "Run",
     "git_status": "Git", "git_diff": "Git", "git_commit": "Commit",
     "write_file": "Write", "run_tests": "Tests", "search": "Search",
     "list_files": "List",
@@ -60,11 +61,13 @@ def format_tokens(n: int) -> str:
     return str(n)
 
 
-def tool_line(action: str, target: str = "", *, ok: bool = True, detail: str = "",
+def tool_line(action: str, target: str = "", *, ok: bool | None = None, detail: str = "",
               added: int | None = None, removed: int | None = None) -> Text:
-    """`● Action target  +a −r` with an optional `⎿ detail` line under it."""
+    """`✓ Action target  +a −r` with an optional `⎿ detail` line under it."""
+    failed = ok is False
     line = Text()
-    line.append(MARK + " ", style="m.accent" if ok else "m.err")
+    line.append(("✗" if failed else "✓" if ok else MARK) + " ", style="m.err" if failed else "m.accent")
+    detail = _CODE_SPAN.sub(r"\1", detail)
     line.append(action, style="m.tool")
     if target:
         line.append(" " + target, style="m.dim")
@@ -75,7 +78,7 @@ def tool_line(action: str, target: str = "", *, ok: bool = True, detail: str = "
         line.append(f"−{removed or 0}", style="m.err")
     if detail:
         line.append(f"\n  {ELBOW}  ", style="m.faint")
-        line.append(detail, style="m.dim" if ok else "m.err")
+        line.append(detail, style="m.err" if failed else "m.dim")
     return line
 
 
@@ -128,7 +131,7 @@ SHELL_SHOWN = 90  # a longer command is cut on its line (the approval then shows
 
 
 def shell_start(command: str) -> Text:
-    return tool_line("Bash", _short(command, SHELL_SHOWN))
+    return tool_line("Run", _short(command, SHELL_SHOWN))
 
 
 def shell_done(result) -> Text:
@@ -208,12 +211,12 @@ def turn_summary(*, seconds: float, steps: int, files: int, tests_run: int, last
         return t
     failing = bool(tests_run) and last_test_ok is False
     mark, word, style = ("✗", "Not done yet", "m.err") if failing else ("–", "Stopped", "m.info") if stopped else \
-        ("✓", "Done", "m.ok")
-    t = Text.assemble((f"  {mark} {word}", style), (f" · {files} file{'s' if files != 1 else ''} changed", "m.text"))
+        ("✓", "Done", "m.ok") if tests_run and last_test_ok and not uncovered else ("–", "Changed", "m.info")
+    t = Text.assemble((f"  {mark} {word}", style), (f" {counted(files, 'file')}" if word == "Changed" else f" · {counted(files, 'file')} changed", "m.text"))
     if failing:
         t.append(" · tests failing", style="m.err")
     elif not tests_run or last_test_ok is None:
-        t.append(" · tests not run", style="m.info")
+        t.append(" · not tested", style="m.info")
     elif uncovered:
         t.append(f" · tests passed, but none covers {', '.join(str(u) for u in uncovered[:2])}", style="m.info")
     else:
@@ -308,7 +311,7 @@ class Reads:
         elif held:
             names = list(dict.fromkeys(_target(tool, args or {}) for tool, args, _ in held))
             if len(names) == 1:
-                self.console.print(tool_line("Read", names[0], detail=f"{len(held)} parts"))
+                self.console.print(tool_line("Read", names[0], ok=True, detail=f"{len(held)} parts"))
                 return
             shown = ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "")
-            self.console.print(tool_line("Read", f"{len(names)} files", detail=shown))
+            self.console.print(tool_line("Read", f"{len(names)} files", ok=True, detail=shown))

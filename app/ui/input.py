@@ -451,6 +451,7 @@ class InputBox:
     def prompt(self, default: str = "") -> str:
         """The next message, with folded pastes expanded. Raises EOFError when the user quits."""
         self.shown = ""
+        bottom.settle()
         typed = self.session.prompt(default=default)
         self.shown = typed.strip()  # a long paste stays folded on the screen
         text = rating(self.state, typed)

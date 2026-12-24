@@ -25,6 +25,7 @@ from pathlib import Path
 
 from app.core import harness as H
 from app.core.scrub import TOKEN_PATTERNS
+from app.plural import counted
 
 DEFAULT_REPO = "prashanth-ds-ml/codemitra-logs"
 AT_EXIT = ("ask", "always", "never")
@@ -300,7 +301,7 @@ def push(files: list[Path], *, repo: str | None = None, friend: str | None = Non
     for f in files:
         shutil.copy2(f, dest / f.name)
     _git(["add", "people"], local)
-    ok, out = _git(["commit", "--quiet", "-m", f"logs: {friend}, {len(files)} session(s)"], local)
+    ok, out = _git(["commit", "--quiet", "-m", f"logs: {friend}, {counted(len(files), 'session')}"], local)
     if not ok and "nothing to commit" in out:
         return True, "already shared: nothing new to push"
     if not ok:  # E-131: a failed commit was followed by a push of nothing that "succeeded"; the sessions were lost
@@ -311,7 +312,7 @@ def push(files: list[Path], *, repo: str | None = None, friend: str | None = Non
     for _ in range(2):
         ok, out = _git(["push", "--quiet"], local)
         if ok:
-            return True, f"pushed {len(files)} session(s) to {repo} (people/{friend}/)"
+            return True, f"pushed {counted(len(files), 'session')} to {repo} (people/{friend}/)"
         _git(["pull", "--rebase", "--quiet"], local)  # someone pushed meanwhile
     return False, f"could not push to {repo}: {out[:300]}"
 
@@ -320,7 +321,7 @@ def share(chosen: list[dict], *, do_push: bool, friend: str | None = None) -> tu
     files = export(chosen, friend=friend)
     if not do_push:
         _mark_shared([s["id"] for s in chosen])
-        return True, f"wrote {len(files)} file(s) to {files[0].parent if files else folder() / 'out'}", files
+        return True, f"wrote {counted(len(files), 'file')} to {files[0].parent if files else folder() / 'out'}", files
     ok, msg = push(files, friend=friend)
     if ok:
         _mark_shared([s["id"] for s in chosen])
@@ -345,7 +346,7 @@ def pull(repo: str | None = None) -> tuple[int, str]:
         shutil.copy(f, dest)  # a fresh time: the coach reviews it as new (arrival, not when it was said)
         new += 1
     people = len({p.parent.name for p in (local / "people").glob("*/chat-*.jsonl")})
-    return new, f"{new} new shared session(s) from {people} people in {repo}"
+    return new, f"{counted(new, 'new shared session')} from {people} people in {repo}"
 
 
 def check_access(repo: str) -> tuple[bool, str]:

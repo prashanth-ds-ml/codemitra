@@ -185,4 +185,4 @@ def test_in_the_chat_help_all(harness, capsys):  # noqa: F811
     Inputs.script = ["/help", "/help all", "exit"]
     main._chat()
     out = capsys.readouterr().out
-    assert "`/help all` shows all" in out and out.count("/kaggle [start|stop") == 1  # only /help all lists it
+    assert "/help all shows all" in out and out.count("/kaggle [start|stop") == 1  # only /help all lists it

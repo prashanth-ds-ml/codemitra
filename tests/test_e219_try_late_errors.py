@@ -45,6 +45,6 @@ def test_the_next_message_shows_the_apps_late_error_and_offers_the_debug_flow(ha
     Inputs.script = ["/try", click_then("pressing = after 2π does nothing"), "exit"]
     main._chat()
     out = " ".join(capsys.readouterr().out.split())
-    assert "`python main.py` printed an error since it started" in out and "ValueError: cannot read 2pi" in out
+    assert "python main.py printed an error since it started" in out and "ValueError: cannot read 2pi" in out
     assert len(reports) == 1 and reports[0].startswith("pressing = after 2π does nothing")
     assert "ValueError: cannot read 2pi" in reports[0]

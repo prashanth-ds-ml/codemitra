@@ -56,7 +56,7 @@ def test_push_sends_the_new_commits(repos):
     commit(mine, "b.txt")
     st = GH.state(mine)
     text, verdict = GH.push_preview(st, "someone")
-    assert verdict == "go" and "1 commit(s)" in text and "add b.txt" in text and "as **someone**" in text
+    assert verdict == "go" and "1 commit" in text and "add b.txt" in text and "as **someone**" in text
     ok, out = GH.push(mine, st, "")
     assert ok, out
     assert "add b.txt" in g(origin, "log", "--oneline", "main")

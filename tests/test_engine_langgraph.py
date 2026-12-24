@@ -248,7 +248,7 @@ def test_without_langchain_installed_codemitra_says_what_to_run(tmp_path, monkey
     ws, model = _ws(tmp_path), Chat(script=[], seen=[])
     monkeypatch.setitem(sys.modules, "langchain.agents", None)  # None in sys.modules: the import fails
     monkeypatch.delitem(sys.modules, "app.core.engine_lc", raising=False)
-    with pytest.raises(RuntimeError, match="uv tool install --reinstall"):
+    with pytest.raises(RuntimeError, match="codemitra update"):
         L.solve("check it", ws, model)
 
 

@@ -33,7 +33,7 @@ def test_kaggle_start_runs_in_the_background_once(harness, monkeypatch, capsys):
     Inputs.script = ["/kaggle start", "/kaggle start", "exit"]
     main._chat()
     out = " ".join(capsys.readouterr().out.split())
-    assert len(started) == 1 and "in the background" in out and "starting already: uploading the notebook" in out
+    assert len(started) == 1 and "keep working" in out and "starting already: uploading the notebook" in out
 
 
 def test_kaggle_stop_ends_the_background_start_without_an_error(harness, monkeypatch, capsys):  # noqa: F811

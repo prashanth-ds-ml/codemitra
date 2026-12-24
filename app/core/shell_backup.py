@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.core import tools as T
+from app.plural import counted
 
 MAX_FILES = 2000            # more files than this: no backup
 MAX_FILE_BYTES = 1_000_000  # a bigger file is not backed up (and not journaled)
@@ -271,7 +272,7 @@ def note(snap: Snapshot, entries: list[dict], lost: list[str]) -> str:
         return f"\n(no backup: {snap.no_backup}; /undo cannot take back what this command changed)"
     out = ""
     if entries:
-        out += f"\n(backup: {len(entries)} file(s) changed by this command; /undo takes them back)"
+        out += f"\n(backup: {counted(len(entries), 'file')} changed by this command; /undo takes them back)"
     if lost:
         out += f"\n(not backed up, /undo cannot restore: {', '.join(lost[:5])})"
     return out

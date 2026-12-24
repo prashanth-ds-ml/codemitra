@@ -41,11 +41,37 @@ def cursor_row() -> tuple[int, int] | None:
         return None
 
 
+_rows: int | None = None  # the window's rows when something was last drawn
+
+
+def lower(row: int, rows: int, used: int) -> int:
+    """How far the text above moves down with the box when the window was made taller: by the new rows at most.
+    `row`: where the box's part begins, `used`: the rows it needs (E-346)."""
+    global _rows
+    was, _rows = _rows, rows
+    return max(0, min(rows - was, rows - row - used)) if was else 0
+
+
+def down(n: int) -> str:
+    """Blank rows put in at the top of the window; the cursor goes down with the text."""
+    return f"\x1b7\x1b[H\x1b[{n}L\x1b8\x1b[{n}B" if n else ""
+
+
+def settle() -> None:
+    """Before the input opens: the window may have been made taller since the last text."""
+    at = cursor_row() if sys.stdout.isatty() else None
+    if at is not None:
+        sys.stdout.write(down(lower(*at, 4)))
+        sys.stdout.flush()
+
+
 def start(console) -> None:
     """After the screen was cleared: the next text is printed just above the bottom."""
     if console.is_terminal and not console.is_dumb_terminal:
         console.file.write("\n" * max(0, console.size.height - 1))
         console.file.flush()
+        global _rows
+        _rows = console.size.height
 
 
 def one_at_a_time(console) -> None:
@@ -124,7 +150,7 @@ def wrapped_rows(widths, width: int) -> int:
 
 def clean_resize(app) -> None:
     """prompt_toolkit wipes as many rows as it drew; after the window was made narrower the wrapped rule took more,
-    and a second input line stayed on the screen."""
+    and a second input line stayed on the screen. Made taller, the text goes down with the box."""
     redraw = app._on_resize
 
     def on_resize() -> None:
@@ -137,6 +163,14 @@ def clean_resize(app) -> None:
             used = [max((x + 1 for x, c in screen.data_buffer[y].items() if c.char.strip()), default=0)
                     for y in range(at.y)]
             r._cursor_pos = Point(x=at.x, y=at.y + wrapped_rows(used, width))
+            blank = next((y for y in range(screen.height)
+                          if any(c.char.strip() for c in screen.data_buffer[y].values())), 0)
+            box_rows = screen.height - blank
+            r.erase(leave_alternate_screen=False)
+            now = cursor_row()
+            if now is not None:
+                app.output.write_raw(down(lower(*now, box_rows)))
+                app.output.flush()
         redraw()
     app._on_resize = on_resize
 

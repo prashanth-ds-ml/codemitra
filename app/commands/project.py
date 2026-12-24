@@ -11,6 +11,7 @@ from app import skills as skills_registry
 from app import ui
 
 from app import main as M
+from app.plural import counted
 
 
 @M.cli.command("init")
@@ -90,7 +91,7 @@ def _print_phase0_models(cwd: str | None = None, show_all: bool = False) -> None
     if not show_all:
         hidden = len(config.get_local_model_inventory(include_incompatible=True)) - len(inventory)
         if hidden:
-            M.console.print(f"[m.dim]{hidden} more installed model(s) cannot run CodeMitra; `codemitra models --all` shows why.[/m.dim]")
+            M.console.print(f"[m.dim]{counted(hidden, 'more installed model')} cannot run CodeMitra; `codemitra models --all` shows why.[/m.dim]")
 
 
 def cmd_status(cwd: str | None = typer.Option(None, "--cwd", help="Start path for project root detection."),
@@ -102,7 +103,7 @@ def cmd_status(cwd: str | None = typer.Option(None, "--cwd", help="Start path fo
     if check:
         n = ss_mod.check_now(workspace, on_feature=lambda fid, title: M.console.print(
             M.Text(f"  checking {fid} {title} …", style="m.faint")))
-        M.console.print(M.Text(f"  checked {n} feature(s)", style="m.tool"))
+        M.console.print(M.Text(f"  checked {counted(n, 'feature')}", style="m.tool"))
     if (workspace / "specs").is_dir() or check:
         M.console.print(ss_mod.render(ss_mod.collect(workspace)), markup=False, highlight=False)
         M.console.print()

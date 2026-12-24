@@ -16,6 +16,19 @@ if (-not (Have "uv")) {
     if (-not (Have "uv")) { Write-Host "uv did not install. Install it from https://docs.astral.sh/uv/ and run this again." -ForegroundColor Red; exit 1 }
 }
 
+# E-345: Windows cannot replace an install that is in use, and leaves it half deleted
+function Open-CodeMitra {
+    $dir = Join-Path (uv tool dir).Trim() "codemitra\"
+    return @(Get-CimInstance Win32_Process | Where-Object {
+        "$($_.ExecutablePath) $($_.CommandLine)".IndexOf($dir, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
+}
+if ((Open-CodeMitra).Count -gt 0) {
+    Write-Host "CodeMitra is open, or still finishing in the background." -ForegroundColor Yellow
+    Read-Host "Press Enter to close it and go on (ctrl+c: stop here, nothing changed)" | Out-Null
+    Open-CodeMitra | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 1
+}
+
 Write-Host "Installing CodeMitra..."
 uv tool install --reinstall -e . --python 3.12
 if ($LASTEXITCODE -ne 0) { Write-Host "Installing CodeMitra failed (see above)." -ForegroundColor Red; exit 1 }

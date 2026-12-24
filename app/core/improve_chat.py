@@ -28,6 +28,7 @@ from app.core import cancel
 from app.core import harness as H
 from app.core import improve as I
 from app.core import score as S
+from app.plural import counted
 
 JUDGE_CATEGORIES = ("behaviour", "writing", "explain", "ideas")
 HELD_OUT = ("real",)    # your /bad turns (D-078 step 6): judged, never evidence, so a rule is never fitted to them
@@ -325,7 +326,7 @@ def retire_rules(retire: list[str], say=print) -> int | None:
     if len(keep) == len(h.rules):
         return None
     h.rules = keep
-    H.save(h, f"retired {len(retire)} rule(s): their own cases failed again in {RETIRE_HARMFUL}+ later rounds")
+    H.save(h, f"retired {counted(len(retire), 'rule')}: their own cases failed again in {RETIRE_HARMFUL}+ later rounds")
     for r in retire:
         say(f"Retired a rule (its cases failed again): {r}")
     return h.version
@@ -439,8 +440,8 @@ def improve_chat(*, proposer, make_runner: Callable[[H.Harness, Path], S.Runner]
         if guide:
             entry["guidance"] = guide["id"]
             say(f"Using the coach's guidance #{guide['id']}: {guide['problem']}")
-        say(f"Evidence: {len(failures)} failed case(s) from the score of {entry['evidence']['score'] or '-'}, "
-            f"{len(signals)} signal(s) from your conversations. Asking {entry['proposer']} for a rule ...")
+        say(f"Evidence: {counted(len(failures), 'failed case')} from the score of {entry['evidence']['score'] or '-'}, "
+            f"{counted(len(signals), 'signal')} from your conversations. Asking {entry['proposer']} for a rule ...")
         picked = f"\n\nThe problem the user picked from the run-log summary: {problem}" if problem else ""
         change, why = propose_rule(evidence_text(failures, signals) + (guidance_text(guide) if guide else "") + picked,
                                    current, proposer, instructions(current), tried=tried_rules())
@@ -478,7 +479,7 @@ def improve_chat(*, proposer, make_runner: Callable[[H.Harness, Path], S.Runner]
     base_runs, cand_runs = [passes(base)], [passes(cand)]
     again = changed_cases(base, cand)
     for n in range(2, REPEATS + 1 if again else 1):  # must-have 7: the cases that changed, again, on both arms
-        say(f"Run {n} of {REPEATS} of the {len(again)} case(s) that changed:")
+        say(f"Run {n} of {REPEATS} of the {counted(len(again), 'case')} that changed:")
         for arm, out, label in (("base", base_runs, "current "), ("candidate", cand_runs, "proposal")):
             out.append(passes(run_score(cats, runner=arms[arm], model=model, cwd=cwd, only=again,
                                         on_case=line(label), results=results)))

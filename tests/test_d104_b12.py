@@ -157,7 +157,7 @@ def test_the_cli_end_line_prints_both_lists():
     EventPrinter(console)(L.Event("done", {"status": "stopped", "summary": "s", "steps": 1, "seconds": 1.0,
                                            "verified": "nothing: no test run", "not_verified": "a.py: why"}))
     out = console.export_text()
-    assert "Verified: nothing: no test run" in out and "Not verified: a.py: why" in out
+    assert "Checked: nothing: no test run" in out and "✗ Not done" in out and "a.py: why" in out
 
 
 def test_the_prompts_ask_for_honest_outcomes_and_the_about_text_is_true():

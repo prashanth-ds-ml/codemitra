@@ -9,6 +9,7 @@ import typer
 from app import config
 
 from app import main as M
+from app.plural import counted
 
 
 def cmd_solve(
@@ -185,7 +186,7 @@ def cmd_harness(
         from app.core import signal_review as SR
         back = SR.reopen_after(version)  # D-098: their evidence can teach a better rule
         M.console.print(f"Reverted to the rules of v{version} (saved as v{current.version + 1})."
-                      + (f" {back} signal(s) the removed rules learned from are learnable again." if back else ""))
+                      + (f" {counted(back, 'signal')} the removed rules learned from are learnable again." if back else ""))
         return
     h = H.load()
     M.console.print(M.Text(f"Harness v{h.version} · {h.source}", style="m.tool"))

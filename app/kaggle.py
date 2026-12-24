@@ -128,9 +128,31 @@ def _timed(fn, *args, timeout: float = API_TIMEOUT_S, **kw):
     return box.get("value")
 
 
+def _load_quietly() -> None:
+    """E-347: `import kaggle` signs in by itself and prints its upgrade advice into the chat, before E-331's switch can
+    be set. Its own start file is skipped; the parts we use only need its version."""
+    import importlib.util
+    import sys
+    from importlib import metadata
+    if "kaggle" in sys.modules:
+        return
+    spec = importlib.util.find_spec("kaggle")
+    if spec is None or not spec.submodule_search_locations:
+        return
+    module = importlib.util.module_from_spec(spec)
+    module.__version__ = metadata.version("kaggle")
+    sys.modules["kaggle"] = module
+    try:
+        import kaggle.api.kaggle_api_extended  # noqa: F401
+    except BaseException:
+        sys.modules.pop("kaggle", None)
+        raise
+
+
 def client():
     """An authenticated KaggleApi, or KaggleError saying what to do."""
     try:
+        _load_quietly()
         from kaggle.api.kaggle_api_extended import KaggleApi
     except ImportError as exc:  # missing, or one of its own packages missing (E-065: six)
         raise KaggleError(f"The `kaggle` package cannot load ({exc}). With CodeMitra closed, reinstall CodeMitra: "

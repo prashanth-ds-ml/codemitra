@@ -16,6 +16,7 @@ from app.core import handoff_note as HN
 from app.core import libs
 from app.core import runlog
 from app.core import try_app as TA
+from app.plural import counted
 
 GIT_TIMEOUT_S = 30
 TEST_TIMEOUT_S = 120
@@ -228,7 +229,7 @@ def _run_note(w: TA.Watched, label: str, *, page=None) -> HN.Note:
     if page is not None and not getattr(page, "skipped", False):
         bad = len(getattr(page, "errors", []) or []) + len(getattr(page, "failed", []) or [])
         checked.append("the page in a hidden browser: " + ("no errors" if getattr(page, "ok", False) else
-                                                            f"{bad} problem(s)"))
+                                                            f"{counted(bad, 'problem')}"))
         if not getattr(page, "ok", True) and status == "done":
             status, nxt = "failed", "read the page problems above; describe one and I'll fix it"
     return HN.Note("run", status, title, checked=checked, next=nxt, facts=facts)

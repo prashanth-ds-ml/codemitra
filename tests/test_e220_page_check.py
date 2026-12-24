@@ -100,6 +100,6 @@ def test_try_checks_a_web_app_and_shows_the_server_error_the_page_caused(harness
     Inputs.script = ["/try", "exit"]
     main._chat()
     out = " ".join(capsys.readouterr().out.split())
-    assert "1 failed request(s)" in out and "/calculate 500" in out
+    assert "1 failed request" in out and "/calculate 500" in out
     assert "printed an error while the page loaded" in out and "ZeroDivisionError" in out
     assert asked == ["It printed an error. Fix it with the debug flow?"]

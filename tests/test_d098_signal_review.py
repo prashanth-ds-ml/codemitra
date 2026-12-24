@@ -109,7 +109,7 @@ def test_the_harness_revert_command_reopens_them(tmp_path, monkeypatch):
     monkeypatch.setattr(main.console, "print", lambda *a, **k: said.append(" ".join(str(x) for x in a)))
     main.cmd_harness("revert", 0)
     assert H.load().rules == [] and SR.status(bad["key"]) == "learn"
-    assert any("1 signal(s) the removed rules learned from are learnable again" in s for s in said)
+    assert any("1 signal the removed rules learned from are learnable again" in s for s in said)
 
 
 # ── 3. the review: you decide, quit keeps the rest ──────────────────────────────────────────────────────────────

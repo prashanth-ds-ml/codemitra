@@ -27,6 +27,8 @@ class EventPrinter:
     def __init__(self, console: Console):
         self.c = console
         self.reads = ui.Reads(console)  # files read one after another: one line (D-113)
+        self.step = ""  # the plan's step that runs now, "T1"
+        self.held: dict | None = None  # its last test run, shown only when work follows a failure
 
     def __call__(self, e: Event) -> None:
         self._live(e)
@@ -35,6 +37,10 @@ class EventPrinter:
             return
         if e.kind not in ("tool", "task_end"):
             self.reads.flush()
+        if e.kind in ("result", "say") and self.held is not None:
+            held, self.held = self.held, None
+            if not held["passed"]:
+                self._tests(held)
         self._print(e)
 
     def _live(self, e: Event) -> None:
@@ -54,6 +60,7 @@ class EventPrinter:
     def _print(self, e: Event) -> None:
         d = e.data
         if e.kind == "task":
+            self.step, self.held = d["id"], None
             self.c.print()
             self.c.print(Text(f"━━ {ui.words.steps(d['id'] + ': ' + d['title'])}", style="m.accent.b"))
         elif e.kind == "think":
@@ -64,20 +71,43 @@ class EventPrinter:
             if d["name"] != "run_tests":  # test runs are shown by the "tests" event
                 self.c.print(ui.step_line(_tool_name(d["name"]), d["args"], d["output"], d["ok"]))
         elif e.kind == "tests":
-            label = "Tests of the project" if d.get("final") else "Tests"
-            said = ui.words.plain(d["summary"])
-            word = "" if re.search(r"passed|failed|could not|no tests|timed out", said) else \
-                "passed · " if d["passed"] else "failed · "
-            self.c.print(ui.tool_line(label, ok=d["passed"], detail=word + said))
+            if d.get("final") or not self.step:
+                self._tests(d)
+            else:
+                self.held = d  # the step's last run is in its closing line
         elif e.kind == "note":
-            self.c.print(Text("  · " + ui.words.steps(ui.words.plain(d["text"])), style="m.dim" if d.get("ok", True) else "m.err"))
+            if not d.get("expected"):  # the check of a step fails before its work: that is how it should be
+                self.c.print(Text("  · " + ui.words.steps(ui.words.plain(d["text"])),
+                                  style="m.dim" if d.get("ok", True) else "m.err"))
         elif e.kind == "done":
-            ok = d["status"] == "passed"
-            self.c.print(ui.tool_line("Done" if ok else d["status"].capitalize(), ok=ok,
-                                      detail=f"{d['summary'][:160]} · {d['steps']} steps · {d['seconds']}s"))
-            for label, key in (("Verified", "verified"), ("Not verified", "not_verified")):  # D-104 B2
-                if d.get(key):
-                    self.c.print(Text(f"  {label}: {ui.words.plain(d[key])}", style="m.dim" if key == "verified" else "m.err"))
+            self._done(d)
+            self.step = ""
+
+    def _tests(self, d: dict) -> None:
+        said = ui.words.plain(d["summary"])
+        word = "" if re.search(r"passed|failed|could not|no tests|timed out", said) else \
+            "passed · " if d["passed"] else "failed · "
+        self.c.print(ui.tool_line("Tests of the project" if d.get("final") else "Tests", ok=d["passed"], detail=word + said))
+
+    def _done(self, d: dict) -> None:
+        """How it ended, in one line (D-118): "✓ Step 1 · 3 tests passed · 38s". A failure says why under it."""
+        ok, took = d["status"] == "passed", ui.render._took(d["seconds"])
+        proof, open_ = ui.words.plain(d.get("verified") or ""), ui.words.plain(d.get("not_verified") or "")
+        name = ui.words.steps(self.step) or ("Done" if ok else "Not done")
+        if ok:
+            line = ui.tool_line(name, ok=True)
+            line.append(f" · {proof or 'not tested'} · {took}", style="m.dim")
+            self.c.print(line)
+            if open_:
+                self.c.print(Text(f"  Not checked: {open_}", style="m.info"))
+            return
+        line = ui.tool_line(name + (" not done" if self.step else ""), ok=False)
+        line.append(f" · {took}", style="m.dim")
+        self.c.print(line)
+        why = [d["summary"][:160], *([open_] if open_ and open_ not in d["summary"] else [])]
+        self.c.print(Text("  ⎿  " + " · ".join(w for w in why if w), style="m.err"))
+        if proof:
+            self.c.print(Text(f"  Checked: {proof}", style="m.dim"))
 
 
 _NAMES = {"list_files": "list_directory", "write_file": "create_file", "search": "search_text"}
@@ -148,7 +178,7 @@ def cmd_solve(task: str = "", *, test: str = "python -m pytest -q", plan: str = 
                 built = all(r["status"] in ("passed", "you") for r in out["criteria"])
                 specs_mod.set_status(Path(plan), f"{'built' if built else 'in progress'}: {out['criteria_line']}")
             if not as_json:
-                console.print(Text(f"  criteria: {out['criteria_line']}", style="m.tool"))
+                console.print(Text(f"  Done when: {ui.words.steps(out['criteria_line'])}", style="m.tool"))
         runs.mkdir(parents=True, exist_ok=True)
         (runs / "result.json").write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
         ok = out["final_tests_passed"] and all(r["status"] in ("passed", "you") for r in out.get("criteria") or [])

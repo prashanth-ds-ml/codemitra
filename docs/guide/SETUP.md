@@ -39,8 +39,8 @@ Options: `--yes` takes every default without asking, `--model qwen3.5:latest` pi
 ## Update, remove
 - **Update:** when a new release is out, the chat says so in one line at start (it asks GitHub once a day; nothing
   about you is sent). Run `codemitra update`: it pulls the new version into your `codemitra` folder, shows what
-  changed, and the next `codemitra` you start runs it. It never overwrites files you changed there, and it tells you
-  when the install must run again. `codemitra update --check never` turns the daily check off. (Before 0.8.3:
+  changed, installs new packages when it needs them, and the next `codemitra` you start runs it. It never
+  overwrites files you changed there. If anything is wrong with the install, run the setup script again. `codemitra update --check never` turns the daily check off. (Before 0.8.3:
   `cd codemitra && git pull` once.)
 - **Remove:** `uv tool uninstall codemitra`. Your sessions and settings are in `~/.codemitra/`; delete that folder too
   if you want them gone. Models: `ollama rm qwen3.5:4b`.

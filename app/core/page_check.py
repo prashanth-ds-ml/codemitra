@@ -14,6 +14,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from app.plural import counted
 
 TIMEOUT_S = 60          # the whole check, browser start included
 LOAD_TIMEOUT_MS = 20_000
@@ -40,9 +41,9 @@ class PageCheck:
                 f"text" + (": **the page looks blank**" if self.blank else ""))
         lines = [head]
         if self.errors:
-            lines.append(f"**{len(self.errors)} error(s) in the page:** " + " · ".join(self.errors[:MAX_ITEMS]))
+            lines.append(f"**{counted(len(self.errors), 'error')} in the page:** " + " · ".join(self.errors[:MAX_ITEMS]))
         if self.failed:
-            lines.append(f"**{len(self.failed)} failed request(s):** " + " · ".join(self.failed[:MAX_ITEMS]))
+            lines.append(f"**{counted(len(self.failed), 'failed request')}:** " + " · ".join(self.failed[:MAX_ITEMS]))
         if self.ok:
             lines.append("No errors in the page.")
         if self.shot:

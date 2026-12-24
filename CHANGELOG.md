@@ -2,18 +2,24 @@
 
 All notable changes, newest first. Versions follow the plan in [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## [Unreleased] (draft for the next release)
+## [1.0.0] - 2026-12-24 · Five workflows, a calmer terminal, an update that does it all
 
-Everything since v0.8.9, the last published release. Version 0.9.0 (below) was never published as a release, so it is part of this one too. The next release is 1.0.0 (D-112).
+**Updating? Just start `codemitra` now.** It installs what is missing by itself; ignore a reinstall command printed above.
+
+Everything since v0.8.9, the last published release. Version 0.9.0 (below) was never published as a release, so it is part of this one too (D-112). The README's benchmark numbers are from the code of 2026-12-16/17; 1.0.0 itself was not benchmarked again.
 
 ### Upgrading from 0.8.x
-- Run `codemitra update`. The dependencies changed (LangChain and LangGraph added, numpy gone, httpx declared), so then run `uv tool install --reinstall -e . --python 3.12` in your clone, or the setup script again.
+- Run `codemitra update`. The dependencies changed; the next `codemitra` you start installs the new ones by itself, so ignore the reinstall command the old version prints. If it says it cannot, run the setup script again.
 - Python 3.12 is now required (0.8.x ran on 3.11).
 - Your settings, notes and sessions in `~/.codemitra` stay as they are. Nothing to move.
 - `CODEMITRA_LOOP_EXTRAS=1` now turns on only the diff review and the request re-read. It is off by default.
 - The model no longer calls MCP servers itself (`mcp_find` / `mcp_call` are gone). `/mcp` still lists and tests them.
 
 ### Changed in the terminal (D-113)
+- **✓ and ✗ say how each action went (D-118),** without needing the colour. "Done" is only for a tested change; otherwise it says "Changed 2 files · not tested".
+- **A build step is one line:** "✓ Step 1 · 3 tests passed · 38s". The spec question shows the everyday choices, the rest under "More". Shorter Kaggle and error messages.
+- **`codemitra update` installs new packages itself (D-117),** also while a chat is open, and an install with an older Python is made again. The setup script offers to close an open CodeMitra first.
+- Fixed: the text moves down with the input line when you make the window taller. Fixed: Kaggle's "outdated version" line.
 - **Your input line stays at the bottom of the window (D-116),** between its two lines, while you type, while CodeMitra works, under every question and during `/` and `!` commands. The chat scrolls above it. Answers you type go in the same place.
 - Esc is shown as the stop key everywhere, except for a `!` command, which has the keyboard (ctrl+c).
 - Fixed: `/undo` takes back what a stopped `/fix` changed. Fixed: a second input line after making the window narrower.

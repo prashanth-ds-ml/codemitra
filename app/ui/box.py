@@ -136,8 +136,10 @@ class LiveBox(Live):
         if wrapped:  # the window was made narrower: what is on the screen takes more rows now
             out[0] = Control(*out[0].segment.control, *((ControlType.CURSOR_UP, 1), (ControlType.ERASE_IN_LINE, 2)) * wrapped)
         top = max(0, row - max(0, self._live_render.last_render_height - 1) - wrapped)
+        n = bottom.lower(top, rows, max(5, len(self._drawn)))  # the window was made taller: the text goes down too
+        top += n
         seen = [0]
-        return [out[0], *(bottom.Counted(r, seen) for r in out[1:-1]),
+        return [out[0], *([_code(bottom.down(n))] if n else []), *(bottom.Counted(r, seen) for r in out[1:-1]),
                 bottom.Fill(self._live_render, lambda: rows - top - seen[0], self._drawn)]
 
     def process_renderables(self, renderables):

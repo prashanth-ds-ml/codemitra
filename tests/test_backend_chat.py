@@ -111,7 +111,7 @@ def test_switching_between_kaggle_and_the_laptop(harness, capsys):
     bases = [b for _, b, _ in state["llms"]]
     assert KAGGLE_URL in bases and "http://localhost:11434" in bases
     # Kaggle died: laptop, report, the message back in the input box
-    assert "the Kaggle GPU stopped answering" in out and "Kaggle ended ·" in out
+    assert "Kaggle ended (unused" in out and "Kaggle ended ·" in out
     reports = list((ws / ".codemitra" / "reports").glob("kaggle-ended-*.md"))
     assert len(reports) == 1 and "explain the code" in reports[0].read_text(encoding="utf-8")
     assert Inputs.defaults[-1] == "change the code"

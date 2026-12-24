@@ -5,6 +5,8 @@ on `app.main` still reaches it."""
 import typer
 
 from app import main as M
+from app.plural import counted
+from app import ui
 
 
 def cmd_share(
@@ -39,7 +41,7 @@ def cmd_share(
         return
     if pull_all:
         n, msg = SH.pull(repo or None)
-        M.console.print(M.Text(f"  {msg}" + ("  ·  `codemitra coach` reviews them" if n else ""), style="m.tool"))
+        M.console.print(ui.note_line(f"  {msg}" + ("  ·  `codemitra coach` reviews them" if n else ""), style="m.tool"))
         return
     todo = SH.unshared(D.run_files())
     if not todo:
@@ -49,7 +51,7 @@ def cmd_share(
     files = SH.export(chosen)
     for f in files:
         M.console.print(M.Text(SH.preview(f), style="m.text"))
-    M.console.print(M.Text(f"  {len(files)} session(s), light and scrubbed: messages, answers, which tools ran, labels. "
+    M.console.print(M.Text(f"  {counted(len(files), 'session')}, light and scrubbed: messages, answers, which tools ran, labels. "
                        "No file contents, tokens or paths.", style="m.faint"))
     where = (repo or SH.settings().get("repo") or SH.DEFAULT_REPO) if do_push else str(files[0].parent)
     if not yes and not typer.confirm(f"Share {'to ' + where if do_push else 'these (written to ' + where + ')'}?",

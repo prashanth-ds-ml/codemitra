@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 from app.core import harness as H
+from app.plural import counted
 
 STATUSES = ("learn", "bug", "skip", "used")
 DETECTED = ("rephrase", "interrupt", "undo", "unhappy")  # signals a rule or the model detected, not you
@@ -202,6 +203,6 @@ def describe(c: dict) -> str:
     if c.get("next"):
         lines.append(f"  then:  {one(c['next'], 160)}")
     if c.get("trouble"):
-        lines.append(f"  ! {c['trouble']} failure(s) in this turn or the one before ({c['trouble_text']}): "
+        lines.append(f"  ! {counted(c['trouble'], 'failure')} in this turn or the one before ({c['trouble_text']}): "
                      "probably CodeMitra's code, not its manner")
     return "\n".join(lines)

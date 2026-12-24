@@ -189,7 +189,7 @@ class TestRender:
         from app.agents.shell import ShellResult
         r = ShellResult(command="python --version", cwd=".", exit_code=0, output_lines=["Python 3.13.0"])
         out = _text_of(shell_agent.render(r))
-        assert "● Bash python --version" in out and "done · 1 line of output" in out
+        assert "● Run python --version" in out and "done · 1 line of output" in out
 
     def test_render_failed_panel(self):
         from app.agents.shell import ShellResult

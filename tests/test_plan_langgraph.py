@@ -66,7 +66,7 @@ def test_a_stopped_plan_resumes_at_its_next_task_without_redoing_the_done_ones(t
                      on_event=events.append)
     assert out["passed_tasks"] == 2 and out["resumed"]
     assert sum(1 for s in again.seen if "messages" in s) == 2, "T1 is not built again"
-    assert any("resuming the plan: 1 task(s) already done (T1), next T2" in e.data.get("text", "")
+    assert any("resuming the plan: 1 task already done (T1), next T2" in e.data.get("text", "")
                for e in events if e.kind == "note")
 
 

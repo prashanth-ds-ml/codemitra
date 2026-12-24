@@ -29,6 +29,7 @@ from langgraph.graph import END, START, StateGraph
 from app.core import change as CH
 from app.core import loop as L
 from app.core import tools as T
+from app.plural import counted
 
 
 MIN_RUN_RAM_GB = 3.0  # D-040: below this the laptop thrashes; a run on this machine pauses (PLAN 16 RAM guard)
@@ -228,7 +229,7 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
             before = T.run_tests(ws)
             emit(L.Event("note", {"text": f"{task.id} check before the work: "
                                           f"{'passes already' if before.passed else 'fails, as it should'}",
-                                  "ok": not before.passed}))
+                                  "ok": not before.passed, "expected": not before.passed}))
             if before.passed and CH.is_document(task.body):
                 # E-339 (live 2026-12-24): the check only looked for the headings the short version had, so the step
                 # that writes the document was never built
@@ -311,7 +312,7 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
         try:
             if resume and unfinished:
                 done = sorted((snap.values.get("results") or {}).keys())
-                emit(L.Event("note", {"text": f"resuming the plan: {len(done)} task(s) already done "
+                emit(L.Event("note", {"text": f"resuming the plan: {counted(len(done), 'task')} already done "
                                               f"({', '.join(done) or 'none'}), next {tasks[snap.values['idx']].id}"
                                               if snap.values.get("idx", 0) < len(tasks) else "resuming: final tests"}))
                 final_state = app.invoke(None, config)

@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from app.plural import counted
 
 GIT_TIMEOUT_S = 120        # fetch, push, pull over the network
 GH_TIMEOUT_S = 15          # gh auth token / status: local
@@ -162,17 +163,17 @@ def push_preview(st: dict, name: str) -> tuple[str, str]:
         return f"Could not reach `{st['remote']}`: {st.get('fetch_error', '')[:300]}", "stop"
     lines = []
     if st["dirty"]:
-        lines.append(f"{len(st['dirty'])} uncommitted change(s) stay here (only commits are pushed; `/commit` "
+        lines.append(f"{counted(len(st['dirty']), 'uncommitted change')} stay here (only commits are pushed; `/commit` "
                      f"first to include them): {', '.join(st['dirty'][:5])}{' …' if len(st['dirty']) > 5 else ''}")
     if st["behind"]:
-        return "\n".join(lines + [f"`{st['upstream']}` has {len(st['behind'])} commit(s) you don't have: `/pull` "
+        return "\n".join(lines + [f"`{st['upstream']}` has {counted(len(st['behind']), 'commit')} you don't have: `/pull` "
                                   "first, then push."]), "stop"
     if not st["ahead"]:
         return "\n".join(lines + [f"Nothing to push: `{st['branch']}` matches `{st['upstream']}`."]), "nothing"
     target = st["upstream"] or f"{st['remote']}/{st['branch']} (new on GitHub)"
     shown = "\n".join(f"  {c}" for c in st["ahead"][:10]) + (f"\n  … {len(st['ahead']) - 10} more"
                                                                if len(st["ahead"]) > 10 else "")
-    return "\n".join(lines + [f"Push {len(st['ahead'])} commit(s) from `{st['branch']}` to `{target}`"
+    return "\n".join(lines + [f"Push {counted(len(st['ahead']), 'commit')} from `{st['branch']}` to `{target}`"
                               f"{_who(name)} ({st['url']}):", "```", shown, "```"]), "go"
 
 
@@ -180,7 +181,7 @@ def push(root, st: dict, tok: str) -> tuple[bool, str]:
     args = ["push"] + (["-u", st["remote"], st["branch"]] if not st.get("tracking") else [])
     ok, out = git(root, args, tok)
     if ok:
-        return True, f"✓ pushed {len(st['ahead'])} commit(s) to `{st['remote']}/{st['branch']}`."
+        return True, f"✓ pushed {counted(len(st['ahead']), 'commit')} to `{st['remote']}/{st['branch']}`."
     hint = " (that account may not have write access to this repository: `/github use <account>`)" \
         if re.search(r"403|denied|not found|Authentication failed", out, re.I) else ""
     return False, f"Push failed{hint}:\n```\n{out[-1200:]}\n```"
@@ -202,13 +203,13 @@ def pull_preview(st: dict, name: str) -> tuple[str, str]:
                 "I only fast-forward, so I stopped: merging or rebasing is your call (`! git pull --rebase` or "
                 "`! git pull --no-rebase`)."), "stop"
     shown = "\n".join(f"  {c}" for c in st["behind"][:10])
-    return f"Pulling {len(st['behind'])} commit(s) from `{st['upstream']}`{_who(name)}:\n```\n{shown}\n```", "go"
+    return f"Pulling {counted(len(st['behind']), 'commit')} from `{st['upstream']}`{_who(name)}:\n```\n{shown}\n```", "go"
 
 
 def pull(root, st: dict, tok: str) -> tuple[bool, str]:
     ok, out = git(root, ["pull", "--ff-only", st["remote"], st["branch"]], tok)
     if ok:
-        return True, f"✓ pulled {len(st['behind'])} commit(s); `{st['branch']}` now matches `{st['upstream']}`."
+        return True, f"✓ pulled {counted(len(st['behind']), 'commit')}; `{st['branch']}` now matches `{st['upstream']}`."
     why = " Your uncommitted changes touch the same files: commit or stash them, then `/pull` again." \
         if re.search(r"would be overwritten|commit your changes or stash", out, re.I) else ""
     return False, f"Pull stopped, nothing changed.{why}\n```\n{out[-1200:]}\n```"

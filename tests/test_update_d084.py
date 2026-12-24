@@ -95,7 +95,7 @@ def test_update_pulls_the_new_release_and_shows_what_changed(clone):
     ok, msg = U.update(src=friend)
     assert ok and "v0.8.2 → v0.9.0" in msg and "setup finds a fresh Ollama" in msg
     assert "release 0.8.2" not in msg                                    # only what is new to them
-    assert "dependencies changed" not in msg
+    assert "packages" not in msg
     assert U.current_of(friend) == "0.9.0"
 
 
@@ -113,11 +113,15 @@ def test_your_own_edits_are_never_overwritten(clone):
     assert (friend / "CHANGELOG.md").read_text(encoding="utf-8") == "my notes" and U.current_of(friend) == "0.8.2"
 
 
-def test_new_dependencies_say_to_install_again(clone):
+def test_new_packages_are_installed_by_the_update(clone):
+    """E-345: the update only said which command to run, and that command failed while a CodeMitra was open."""
     origin, friend = clone
-    _release(origin, "0.9.0", deps='"typer", "httpx"')
-    ok, msg = U.update(src=friend)
-    assert ok and "dependencies changed" in msg and U.REINSTALL in msg
+    _release(origin, "0.9.0", deps='"typer", "not-there-yet>=1"')
+    got = []
+    ok, msg = U.update(src=friend, packages=lambda src: got.append(src) or (True, ""))
+    assert ok and got == [friend] and "installed its new packages: not-there-yet" in msg
+    ok, msg = U.update(src=friend, packages=lambda src: (False, "no network"))  # nothing pulled, still missing
+    assert not ok and "no network" in msg
 
 
 def test_a_copy_that_is_not_a_clone_points_to_the_releases(tmp_path):

@@ -137,7 +137,7 @@ def _build(harness, monkeypatch, **out):  # noqa: F811
         "final_tests_passed": out.get("passed", False), "final_tests": out.get("final", "1 warning, 2 errors in 6.37s"),
         "tests_before": out.get("before", {}), "needs_help": [], "check_passes": []})
     monkeypatch.setattr(main.ui.menu, "choose",
-                        lambda c, title, options, default=None: out.get("mine", "later") if "yours" in title else "go")
+                        lambda c, title, options, default=None: out.get("mine", "later") if "Does this hold" in title else "go")
     Inputs.script = ["build a new feature: a page that shows math functions with sliders and graphs, with tests", "exit"]
     main._chat()
     return handoff_note.last(ws), (ws / ".codemitra" / "resume.md").read_text(encoding="utf-8")
@@ -232,7 +232,7 @@ def test_a_known_problem_offers_the_fix_first(harness, monkeypatch):  # noqa: F8
     monkeypatch.setattr(main.ui.menu, "choose", choose)
     Inputs.script = ["build a new feature: a page that shows math functions with sliders and graphs, with tests", "exit"]
     main._chat()
-    assert asked[0] == (["fix", "change", "full", "go", "save", "cancel"], "fix")
+    assert asked[0] == (["fix", "change", "more", "cancel"], "fix")
     assert "no task makes AC-3 true" in said[1]
     assert asked[2][1] == "change" and "fix" not in asked[2][0]  # tried twice: now it is your call
     assert not list((ws / ".codemitra" / "runs").glob("plan-*"))

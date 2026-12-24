@@ -142,7 +142,8 @@ def choose(
 
 def _choose(console, question, options, default, runner) -> str | None:
     keys = [k for k, _ in options]
-    labels = [label for _, label in options]
+    labels = [label.replace("`", "") for _, label in options]
+    question = question.replace("`", "")
     start = keys.index(default) if default in keys else 0
     from app.ui import notify
 

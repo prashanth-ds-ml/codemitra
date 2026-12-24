@@ -26,6 +26,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass, field
 from typing import Any
+from app.plural import counted
 
 
 _MAX_DESCRIPTION_CHARS = 700
@@ -450,7 +451,7 @@ def handle_command(workspace: str, argline: str) -> str | None:
             if not rest:
                 return "Usage: `skills add <folder or git URL> [skill name] [--project] [--replace]`"
             names = add(rest[0], workspace, project=project, replace=replace, only=rest[1] if len(rest) > 1 else "")
-            return (f"✓ Added {len(names)} skill(s) to {where}: {', '.join(names)}. Nothing in them was run; "
+            return (f"✓ Added {counted(len(names), 'skill')} to {where}: {', '.join(names)}. Nothing in them was run; "
                     "CodeMitra reads them when a request matches.")
         if sub in {"remove", "rm"}:
             if not rest:
@@ -462,7 +463,7 @@ def handle_command(workspace: str, argline: str) -> str | None:
         added, skipped = import_claude(workspace)
         if not added and not skipped:
             return f"No Claude Code skills found in {claude_skills_dir()}."
-        msg = f"✓ Imported {len(added)} skill(s): {', '.join(added) or 'none'}."
+        msg = f"✓ Imported {counted(len(added), 'skill')}: {', '.join(added) or 'none'}."
         return msg + (f" Skipped (already there or no name/description): {', '.join(skipped)}." if skipped else "")
     except SkillError as exc:
         return f"✗ {exc}"

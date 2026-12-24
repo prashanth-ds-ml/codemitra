@@ -23,6 +23,7 @@ ROWS, COLS = 30, 80
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch):
     monkeypatch.setattr(box, "_status", lambda speed=None, width=None: [("class:status", "  STATUS")])
+    monkeypatch.setattr(bottom, "_rows", None)
     yield
     work.Working.active = None
     keys.use(None)
@@ -232,3 +233,13 @@ def test_a_stopped_fix_can_be_undone(tmp_path, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         main._cmd_fix("pytest -q", str(tmp_path), None)
     assert kept["entries"] == [{"path": "a.py"}]
+
+
+def test_a_taller_window_takes_the_text_down_with_the_box(monkeypatch):
+    """E-346: started small and then maximised, the text stayed in the middle of the window."""
+    monkeypatch.setattr(bottom, "_rows", 30)
+    assert bottom.lower(26, 41, 4) == 11                      # 11 new rows, all of them blank
+    assert bottom.lower(26, 41, 4) == 0                       # once
+    assert bottom.lower(10, 30, 4) == 0                       # smaller: nothing
+    assert bottom.lower(29, 31, 4) == 0                       # no room under the text
+    assert bottom.down(0) == "" and "\x1b[3L" in bottom.down(3)

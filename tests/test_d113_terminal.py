@@ -212,7 +212,7 @@ def test_a_stopped_build_never_says_it_passed(chat, monkeypatch, capsys):  # noq
     st = chat["talk"]("/do add a report")
     note = handoff_note.last(st["ws"])
     resume_md = (st["ws"] / ".codemitra" / "resume.md").read_text(encoding="utf-8")
-    assert note.status == "stopped" and note.changed[0] == "1 of 2 steps" and "stopped it at T2" in note.not_checked[0]
+    assert note.status == "stopped" and note.not_checked[1] == "1 of 2 steps finished" and "stopped it at T2" in note.not_checked[0]
     assert "all tasks passed" not in resume_md + capsys.readouterr().out and "T1 ✓" in resume_md
     assert "you stopped it at T2" in resume_md
 
@@ -228,7 +228,7 @@ def test_reads_become_one_line_and_come_before_what_follows():
     p(L.Event("result", {"name": "read_file", "args": {"path": "no.py"}, "output": "✗ No file", "ok": False}))
     out = c.export_text()
     assert "Read 2 files" in out and "a.py, b.py" in out and out.index("2 files") < out.index("no.py")
-    assert out.count("●") == 2
+    assert out.count("✓") == 1 and out.count("✗") == 1
 
 
 def test_the_chat_shows_held_reads_even_when_the_turn_breaks(harness, monkeypatch, capsys):  # noqa: F811

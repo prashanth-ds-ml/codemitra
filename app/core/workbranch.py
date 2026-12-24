@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 from app.core import proc as P
+from app.plural import counted
 
 TIMEOUT = 60
 PREFIX = "codemitra/"
@@ -180,7 +181,7 @@ def finish(root: Path, wb: WorkBranch | None, choice: str, journal: list[dict] |
         if not ok or not _move_base(root, wb, sha.strip()):
             return moved
         git(root, "branch", "-D", wb.name)
-        return f"kept: {n} commit(s) on {wb.base}"
+        return f"kept: {counted(n, 'commit')} on {wb.base}"
     if choice == "squash":
         ok, log = git(root, "log", "--reverse", "--format=%s", f"{wb.base_sha}..{wb.name}")
         title = (log.splitlines() or ["CodeMitra work"])[0]

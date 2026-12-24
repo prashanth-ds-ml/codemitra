@@ -167,7 +167,7 @@ def test_resume_brief_keeps_the_first_uncommitted_file_name(tmp_path, monkeypatc
     monkeypatch.setattr(resume.subprocess, "run", fake_run)
     assert resume.subprocess is subprocess
     text = resume.brief(tmp_path)
-    assert "2 file(s): foo.py, bar.py" in text, text
+    assert "2 files: foo.py, bar.py" in text, text
 
 
 # ── #9: `improve --chat` judge runs are not imported as your sessions ──────────────────────────────────────────────

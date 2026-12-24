@@ -24,6 +24,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
+from app.plural import counted
 
 PY_TIMEOUT_S = 30
 SQL_TIMEOUT_S = 10
@@ -367,7 +368,7 @@ def build(dest: Path | None = None, say=lambda t: None, fetch=_fetch) -> dict:
             dropped.append(t.id)
     sql = [t for t in sql_tasks(chosen, db_dir) if check_sql(t.db, t.gold, t.gold).passed]
     if dropped:
-        say(f"left out {len(dropped)} task(s) whose reference fails its own check: {', '.join(dropped)}")
+        say(f"left out {counted(len(dropped), 'task')} whose reference fails its own check: {', '.join(dropped)}")
     tasks = py + sql
     (dest / "tasks.jsonl").write_text("\n".join(json.dumps(asdict(t)) for t in tasks) + "\n", encoding="utf-8")
     (dest / "CREDITS.md").write_text(
