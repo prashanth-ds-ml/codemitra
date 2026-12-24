@@ -8,6 +8,7 @@ again.
 
 | ID | Date | Fixes | Title | Files | Regression test | Result |
 |---|---|---|---|---|---|---|
+| F-348 | 2026-12-24 | E-348 | "menu" has no background of its own | app/ui/theme.py | tests/test_d116_bottom.py::test_the_choices_have_no_background | fails before, passes after |
 | F-347 | 2026-12-24 | E-347 | The package's own start file is skipped; the parts we use only need its version | app/kaggle.py | tests/test_d117_install.py::test_the_kaggle_package_is_loaded_without_its_own_sign_in | fails before, passes after |
 | F-346 | 2026-12-24 | E-346 | The new rows are put in at the top of the window, so the text goes down with the box: idle, while it works, and before the input opens | app/ui/bottom.py, app/ui/box.py, app/ui/input.py | tests/test_d116_bottom.py::test_a_taller_window_takes_the_text_down_with_the_box | reproduced and checked in a real console, 120x30 to 159x41 |
 | F-345 | 2026-12-24 | E-345 | Missing packages are added to the install in use, by the update and at the start; setup offers to close an open CodeMitra; the version is read from the code | app/install.py, app/update.py, app/main.py, setup.ps1 | tests/test_d117_install.py, tests/test_update_d084.py::test_new_packages_are_installed_by_the_update | both errors reproduced on a v0.8.9 copy with one CodeMitra open; the same path passes now |

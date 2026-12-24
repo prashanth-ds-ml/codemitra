@@ -1,7 +1,7 @@
 """The box stays on the last rows of the window (D-116): the chat scrolls above it. It is still a normal terminal chat,
 no full screen and no scroll region, so the wheel, selecting and copying work as before.
 
-    start           the cursor goes to the last row, so the empty space is above the text
+    start           the text begins right under your command and fills the window downwards (D-120)
     a live part     (ui/box.py) blank rows above it fill what is left of the window
     input, question (prompt_toolkit) a blank part above them does the same
 
@@ -45,11 +45,15 @@ _rows: int | None = None  # the window's rows when something was last drawn
 
 
 def lower(row: int, rows: int, used: int) -> int:
-    """How far the text above moves down with the box when the window was made taller: by the new rows at most.
-    `row`: where the box's part begins, `used`: the rows it needs (E-346)."""
+    """How far the text above moves down with the box when the window was made taller: by the new rows at most, and
+    only when the text had reached the box (D-120: else it stays at the top). `row`: where the box's part begins,
+    `used`: the rows it needs (E-346)."""
     global _rows
     was, _rows = _rows, rows
-    return max(0, min(rows - was, rows - row - used)) if was else 0
+    if not was:
+        return 0
+    grown, gap = rows - was, rows - row - used
+    return max(0, min(grown, gap)) if gap - grown <= 1 else 0
 
 
 def down(n: int) -> str:
@@ -66,12 +70,9 @@ def settle() -> None:
 
 
 def start(console) -> None:
-    """After the screen was cleared: the next text is printed just above the bottom."""
-    if console.is_terminal and not console.is_dumb_terminal:
-        console.file.write("\n" * max(0, console.size.height - 1))
-        console.file.flush()
-        global _rows
-        _rows = console.size.height
+    """The window's size when CodeMitra starts; its text begins where the cursor is, right under your command."""
+    global _rows
+    _rows = console.size.height if console.is_terminal else None
 
 
 def one_at_a_time(console) -> None:

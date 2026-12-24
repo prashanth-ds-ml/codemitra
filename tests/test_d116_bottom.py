@@ -153,7 +153,7 @@ def test_a_live_part_ends_on_the_last_row_and_leaves_the_text_where_it_was(term)
 
 def test_a_full_window_keeps_the_box_and_loses_no_line(term):
     c, screen = term
-    bottom.start(c)
+    c.print(Text("\n" * (ROWS - 2)))
     with work.Working(c, "Reading", store=keys.TypeAhead()):
         for n in range(60):
             c.print(Text(f"line {n}"))
@@ -242,4 +242,29 @@ def test_a_taller_window_takes_the_text_down_with_the_box(monkeypatch):
     assert bottom.lower(26, 41, 4) == 0                       # once
     assert bottom.lower(10, 30, 4) == 0                       # smaller: nothing
     assert bottom.lower(29, 31, 4) == 0                       # no room under the text
+    assert bottom.lower(10, 50, 4) == 0                       # there was room under the text: it stays at the top
     assert bottom.down(0) == "" and "\x1b[3L" in bottom.down(3)
+
+
+def test_the_start_leaves_no_gap_under_your_command(term):
+    """D-120: 1.0.0 went to the bottom first, so a new terminal showed a hole between the command and CodeMitra."""
+    c, screen = term
+    c.print(Text("PS> codemitra"))
+    bottom.start(c)
+    c.print(Text("header"))
+    assert screen.rows[:2] == ["PS> codemitra", "header"]
+
+
+def test_the_choices_have_no_background():
+    """E-348: the library's default style put a grey block behind every question."""
+    from prompt_toolkit.styles import default_ui_style, merge_styles
+
+    from app.ui.theme import prompt_style
+    style = merge_styles([default_ui_style(), prompt_style()])
+    assert style.get_attrs_for_style_str("class:menu.option").bgcolor in ("", "default")
+
+
+def test_the_start_box_shows_the_version_not_a_commit(monkeypatch):
+    from app import update
+    monkeypatch.setattr(update, "current", lambda: "9.8.7")
+    assert "9.8.7" in main._header_extras({}, None, "m")

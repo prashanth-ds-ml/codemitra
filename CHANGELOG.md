@@ -2,6 +2,12 @@
 
 All notable changes, newest first. Versions follow the plan in [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## [1.0.1] - 2026-12-24 · Starts right under your command
+
+- **No empty space between your command and CodeMitra:** it starts right under it and the chat fills the window downwards; the input line stays at the bottom. The terminal is no longer cleared at the start.
+- Fixed: the grey block behind the choices of a question.
+- The start box shows the version (1.0.1), not a commit.
+
 ## [1.0.0] - 2026-12-24 · Five workflows, a calmer terminal, an update that does it all
 
 **Updating? Just start `codemitra` now.** It installs what is missing by itself; ignore a reinstall command printed above.

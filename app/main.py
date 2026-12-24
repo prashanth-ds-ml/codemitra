@@ -491,17 +491,6 @@ def _build_skills_reply(
     return "\n".join(lines)
 
 
-def _clear_terminal() -> None:
-    """Clear the terminal before rendering startup UI."""
-    try:
-        console.clear()
-    except Exception:
-        try:
-            os.system("cls" if os.name == "nt" else "clear")
-        except Exception:
-            pass
-
-
 def _print_progress_message(message: str, detail: str | None = None, *, color: str = "cyan") -> None:
 
     console.print(ui.tool_line(message, detail=_shorten_display(detail, 110) if detail else ""))
@@ -851,8 +840,8 @@ def _header_extras(cfg: dict, harness, model: str = "") -> tuple[str, str, str]:
     except Exception:
         pass
     try:
-        from app.core import runinfo
-        version = runinfo.code_version()
+        from app import update
+        version = update.current()  # the number a friend can tell you; the records keep the commit
     except Exception:
         pass
     try:
@@ -978,8 +967,8 @@ def _apply_session_mode(cfg: dict, session_mode: str) -> None:
 
 def _chat():
     global _LAST_SHELL_COMMAND
-    _clear_terminal()
-    ui.bottom.start(console)  # D-116: the empty space is above the text, never under it
+    ui.bottom.start(console)
+    console.print()  # right under your command (D-120)
     show_banner()
 
     cfg = config.load()

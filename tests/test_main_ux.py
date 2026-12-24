@@ -15,7 +15,6 @@ from app.main import (
     _build_resources_reply,
     _cmd_resume,
     _cmd_review,
-    _clear_terminal,
     _confirm_shell,
     _build_model_inventory_reply,
     _build_permissions_reply,
@@ -325,15 +324,6 @@ class TestTerminalSurfaceHelpers:
         assert "projects\\extra" in reply
         assert "`delete_file`" in reply
         assert "`python`" in reply
-
-class TestTerminalHelpers:
-    def test_clear_terminal_uses_console(self, monkeypatch):
-        calls = []
-        from app import main as main_module
-
-        monkeypatch.setattr(main_module.console, "clear", lambda: calls.append("clear"))
-        _clear_terminal()
-        assert calls == ["clear"]
 
 
 class TestSessionModes:

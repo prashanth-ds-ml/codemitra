@@ -176,6 +176,7 @@ def prompt_style() -> Style:
         "status.accent": f"noreverse {P['accent']}",
         "status.warn": f"noreverse {P['err']}",
         "status.rule": f"noreverse {P['faint']}",
+        "menu": "bg:default",  # E-348: the library gives every "menu" a grey block
         "completion-menu": f"bg:{P['panel']} {P['text']}",
         "completion-menu.completion.current": f"bg:{P['add_bg']} {P['accent']}",
         "completion-menu.meta.completion": f"bg:{P['panel']} {P['dim']}",

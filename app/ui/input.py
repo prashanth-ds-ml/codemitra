@@ -315,10 +315,9 @@ def make_key_bindings(state: UiState, *, print_folded: Callable[[], None] | None
 
         out = event.app.output
 
-        def wipe() -> None:  # the box and the next text start at the bottom again
+        def wipe() -> None:
             out.erase_screen()
             out.cursor_goto(0, 0)
-            out.write_raw("\n" * max(0, out.get_size().rows - 1))
             out.flush()
         run_in_terminal(wipe)
 
