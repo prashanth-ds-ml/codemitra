@@ -242,7 +242,7 @@ def test_approval_shows_tool_line_coloured_diff_and_question(monkeypatch):
     import app.main as main
     c = make_console()
     monkeypatch.setattr(main, "console", c)
-    monkeypatch.setattr(ui.menu, "_run_inline", lambda labels, start: 0)
+    monkeypatch.setattr(ui.menu, "_run_inline", lambda labels, start, question="": 0)
     choice = main._choose_approval_option(
         "File diff preview", "Edit file: a.py\n\n-old\n+new\n\nEdit file a.py?",
         [("approve", "Yes"), ("deny", "No, skip it")], fallback_default="approve")

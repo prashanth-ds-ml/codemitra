@@ -18,7 +18,7 @@ from rich.live import Live
 from rich.segment import ControlType, Segment
 from rich.text import Text
 
-from app.ui import keys
+from app.ui import bottom, keys
 
 TYPED_LINES = 3  # of a longer message the last lines are shown
 _STYLES = {"class:status": "m.dim", "class:status.accent": "m.accent", "class:status.warn": "m.err",
@@ -58,8 +58,8 @@ def queued_lines(store) -> list[Text]:
     return out
 
 
-def lines(store, width: int, speed: float | None = None) -> list[Text]:
-    """What stands under the live part: the messages lined up, then the box."""
+def lines(store, width: int, speed: float | None = None, hint: str = "") -> list[Text]:
+    """What stands under the live part: the messages lined up, then the box. `hint`: said in the empty input row."""
     out = queued_lines(store)
     typed = store.text if store is not None else ""
     parts = status_parts(speed, width)
@@ -77,7 +77,7 @@ def lines(store, width: int, speed: float | None = None) -> list[Text]:
                 row.append("▏", style="m.accent")
             out.append(row)
     else:
-        hint = "type your next message  ·  enter lines it up" if keys.can_read() else ""
+        hint = hint or ("type your next message  ·  enter lines it up" if keys.can_read() else "")
         out.append(Text.assemble(("› ", "m.accent.b"), (hint, "m.faint"), no_wrap=True, overflow="ellipsis"))
     if parts:
         out.append(rule)
@@ -104,10 +104,46 @@ class Above:
 
 class LiveBox(Live):
     """A Live whose redraw reaches the screen in one piece (synchronized output), so a bigger live part does not
-    flicker. Terminals that do not know the two codes ignore them."""
+    flicker. Terminals that do not know the two codes ignore them. With the box, it ends on the window's last row
+    (D-116)."""
+
+    _ending = False  # being taken off the screen
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._drawn: list[int] = []  # the width of each row drawn last
+        lock = getattr(self.console, "print_lock", None)
+        if lock is not None:  # one lock for both, or the redraw and a print could wait for each other
+            self._lock = lock
+
+    def get_renderable(self):
+        return "" if self._ending else super().get_renderable()
+
+    def stop(self) -> None:
+        """Taken off as one empty row: rich goes one row below a live part that ends on the last row, which moved the
+        whole chat up by a row each time."""
+        with self._lock:
+            self._ending = self._started and not self._nested
+            super().stop()
+
+    def _pinned(self, out: list) -> list:
+        """`out` (cursor back up, what is printed, the live part) with blank rows that push the live part down."""
+        at = None if self._ending or not status_parts() else bottom.cursor_row()
+        if at is None:
+            return out
+        row, rows = at
+        wrapped = bottom.wrapped_rows(self._drawn, self.console.width)
+        if wrapped:  # the window was made narrower: what is on the screen takes more rows now
+            out[0] = Control(*out[0].segment.control, *((ControlType.CURSOR_UP, 1), (ControlType.ERASE_IN_LINE, 2)) * wrapped)
+        top = max(0, row - max(0, self._live_render.last_render_height - 1) - wrapped)
+        seen = [0]
+        return [out[0], *(bottom.Counted(r, seen) for r in out[1:-1]),
+                bottom.Fill(self._live_render, lambda: rows - top - seen[0], self._drawn)]
 
     def process_renderables(self, renderables):
         out = super().process_renderables(renderables)
+        if out and out[-1] is self._live_render and self.console.is_terminal and not self.console.legacy_windows:
+            out = self._pinned(out)
         if not self.console.is_terminal or self.console.legacy_windows:
             return out
         return [_code("\x1b[?2026h"), *out, _code("\x1b[?2026l")]

@@ -219,6 +219,8 @@ def stream_reply(
                 show_thinking_line(live)
             say += piece
             done, current = split_blocks(say)
+            if len(done) > printed_blocks:  # printed for good now: not a second time in the live part
+                state["view"] = Text("")
             for block in done[printed_blocks:]:
                 part = block_part(block, cur_start)
                 if part.strip():
@@ -234,7 +236,7 @@ def stream_reply(
             state["view"] = Markdown(rest) if rest.strip() else Text("")
 
     live = box.LiveBox(_View(), console=console, refresh_per_second=10, transient=True)
-    live.start()
+    live.start(refresh=True)
     try:
         for chunk in chunks:
             if stop is not None and stop.is_set():

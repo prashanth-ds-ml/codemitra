@@ -8,6 +8,8 @@ that fails without it. Before fixing anything, search this file and [LESSONS.md]
 
 | ID | Date | Milestone | Severity | Found by | Title | Status | Fix |
 |---|---|---|---|---|---|---|---|
+| E-344 | 2026-12-24 | v1.0 terminal | Low | Claude, real console test for D-116 | Three older screen faults: making the window narrower left a second input line; a finished paragraph showed twice for a moment while the answer was written; every live part that ended on the last row moved the chat up by one row | fixed | F-344 |
+| E-343 | 2026-12-24 | v1.0 terminal | Medium | Claude, reading the code for D-116 | `/fix` stopped with ctrl+c left its changes in the files, and `/undo` did not know them | fixed | F-343 |
 | E-342 | 2026-12-24 | v1.0 replay | Medium | real-model replay of E-338 | "Complete the PRD" was answered "Let me start by reviewing ... I'll begin now." and the turn ended; and a true "Done!" after writing a document was marked Unverified | the promise rule knew no "begin" or "start by"; "done" asked for a test run, which a document has not | F-342 |
 | E-341 | 2026-12-24 | v1.0 live use | Low | user's session (math-viz PRD) | The closing card listed a skipped step with "2 tests passed", not why it was skipped, and named a reports folder that does not exist | D-115 took the step's test line, whatever its status | F-341 |
 | E-340 | 2026-12-24 | v1.0 live use | High | user's session (math-viz PRD) | "Here's the complete expanded PRD ... What I added" with nothing saved was not marked | the claim rule knew "I added", not "What I added", and an earlier turn's change made it "earlier" | F-340 |

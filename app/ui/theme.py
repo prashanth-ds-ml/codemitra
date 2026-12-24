@@ -157,7 +157,9 @@ def apply(console: Console) -> Console:
     """Push the CodeMitra theme onto an existing console (keeps every caller's Console object)."""
     load_saved()
     console.push_theme(THEME)
+    from app.ui.bottom import one_at_a_time
     from app.ui.wrap import Wrapping
+    one_at_a_time(console)
     if not any(isinstance(h, Wrapping) for h in console._render_hooks):
         console.push_render_hook(Wrapping(console))  # D-115: long lines wrap under their own text
     return console

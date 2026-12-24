@@ -61,16 +61,8 @@ def _amend_command(original: str) -> str | None:
     Pre-fills the prompt with the original command so the user can adjust it.
     Returns the edited command, or None if the user cancels (Ctrl+C / empty submit).
     """
-    from prompt_toolkit import prompt as pt_prompt
-    from prompt_toolkit.history import InMemoryHistory
-
-    M.console.print(
-        "\n  [m.tool]Amend command[/m.tool] — edit below, then press Enter to run. Ctrl+C to cancel.\n"
-    )
-    history = InMemoryHistory()
-    history.append_string(original)
     try:
-        amended = pt_prompt("  $ ", default=original, history=history).strip()
+        amended = ui.menu.ask(M.console, "Edit the command, then press Enter to run it", default=original)
     except (KeyboardInterrupt, EOFError):
         _print_approval_result("Cancelled", approved=False)
         return None

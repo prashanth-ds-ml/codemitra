@@ -1,3 +1,4 @@
+import contextlib
 import difflib
 import os
 import json
@@ -272,6 +273,8 @@ def main(
                       "It cannot draw its input box when input is piped or in an output pane. "
                       "Commands like `codemitra kaggle status` work anywhere.")
         raise typer.Exit(1)
+    finally:
+        ui.work.finish()
 
 
 
@@ -968,6 +971,7 @@ def _apply_session_mode(cfg: dict, session_mode: str) -> None:
 def _chat():
     global _LAST_SHELL_COMMAND
     _clear_terminal()
+    ui.bottom.start(console)  # D-116: the empty space is above the text, never under it
     show_banner()
 
     cfg = config.load()
@@ -1126,10 +1130,9 @@ def _chat():
         """The live part of a workflow (plan, fix): esc stops it the way ctrl+c does."""
         return ui.work.Working(console, label, steps=steps, on_esc=lambda: signal.raise_signal(signal.SIGINT))
 
-    def _ask_line(prompt: str) -> str:
-        """A typed answer, asked with the live part off the screen."""
-        with ui.work.hold():
-            return console.input(prompt)
+    def _ask_line(question: str) -> str:
+        """A typed answer, in the box (D-116)."""
+        return ui.menu.ask(console, question)
 
     _screen = {"tool": False, "card": ""}  # a tool's lines were the last thing shown; the file whose card was shown
 
@@ -1195,7 +1198,7 @@ def _chat():
         verb = "Create this file" if old is None else "Apply this edit"
         choice = ui.menu.choose(console, f"{verb}?", [("yes", "Yes"), ("all", "Yes to all for this request"),
                                                      ("no", "No, and tell CodeMitra why")], default="yes")
-        return _edit_answer(choice, lambda: _ask_line("[m.accent]  why? [/m.accent]"))
+        return _edit_answer(choice, lambda: _ask_line("Why not? CodeMitra works with your answer."))
 
     def _turn_live(call):
         """E-320: one live line from Enter to the end of the turn, so no step before, between or after the model calls
@@ -1209,8 +1212,6 @@ def _chat():
 
     def _asker():
         """W6 / W7: y/n, typed answers and picks for /try, /new, /add; with no terminal nothing is asked."""
-        from rich.markup import escape as _esc
-
         from app.commands.run_new import Asker
         try:
             _tty = bool(sys.stdin.isatty())
@@ -1219,7 +1220,7 @@ def _chat():
         return Asker(_tty,
                      yes_no=lambda q, d: ui.menu.choose(console, q, [("yes", "Yes"), ("no", "No")],
                                                         default="yes" if d else "no") == "yes",
-                     text=lambda q: _ask_line(f"[m.accent]  {_esc(q)} ›[/m.accent] "),
+                     text=_ask_line,
                      pick=lambda q, opts, d: ui.menu.choose(console, q, opts, default=d))
 
     def _show_note(text):
@@ -1615,7 +1616,7 @@ def _chat():
                            "    1. Phone verification: verify (Kaggle needs it for GPUs)\n"
                            "    2. API → Generate New Token, then copy it", style="m.text"))
         try:
-            token = console.input("[m.accent]  paste the token here (enter = later) ›[/m.accent] ", password=True).strip()
+            token = ui.menu.ask(console, "Paste the token here (enter = later)", password=True)
         except (EOFError, KeyboardInterrupt):
             token = ""
         if token and kaggle_mod.setup(token, echo=lambda s: _say_line(str(s)), next_hint=False):
@@ -1816,7 +1817,7 @@ def _chat():
             if choice != "change":
                 break
             try:
-                feedback = _ask_line("[m.accent]  what should change ›[/m.accent] ").strip()
+                feedback = _ask_line("What should change?").strip()
             except (EOFError, KeyboardInterrupt):
                 feedback = ""
             if not feedback:
@@ -2270,7 +2271,7 @@ def _chat():
                 _out = fixwf_mod.run(
                     task, ws, local_llm, num_ctx=num_ctx, on_event=printer, record_path=record,
                     ask=lambda q, d, opts=(): (ui.menu.choose(console, q, list(opts), default=d) if opts else
-                                               _ask_line(f"[m.accent]  {q} › [/m.accent]").strip()) or d,
+                                               _ask_line(q).strip()) or d,
                     say=lambda t: console.print(Text("  " + t, style="m.faint")), auto=session_mode == "auto",
                     unattended=not _has_tty())
             printer.reads.flush()
@@ -2345,6 +2346,7 @@ def _chat():
     console.print(ui.header.tip(ui.prefs.count_start()))
 
     while True:
+        ui.work.finish()
         _set_current_task("Ready")
         ui_state.mode = session_mode
         ui.notify.ready(console)
@@ -2377,6 +2379,8 @@ def _chat():
             console.print(Text("  " + chat.feedback(_verdict, via="key")
                                + ("  ·  `/bad <why>` adds a reason" if _verdict == "bad" else ""), style="m.faint"))
             continue
+        if user_input.strip() not in ("/exit", "exit", "quit", "/quit"):
+            ui.work.begin(console)  # D-116: the box is there until the next prompt
         if ui_state.mode != session_mode:   # shift+tab while typing
             session_mode = ui_state.mode
             _apply_session_mode(cfg, session_mode)
@@ -2423,7 +2427,7 @@ def _chat():
             if _is_bang_command(user_input):
                 bang_command = _extract_bang_command(user_input)
                 _set_current_task(f"Running {bang_command}")
-                _cmd_run(bang_command, folded=ui_state.folded, rec=chat.rec)  # W9: logged, run as typed
+                _cmd_run(bang_command, folded=ui_state.folded, rec=chat.rec, live=True)  # W9: logged, run as typed
                 continue
 
             if try_running is not None and not user_input.strip().startswith("/"):
@@ -2572,7 +2576,8 @@ def _chat():
                 continue
 
             if cmd == "/mcp" or cmd.startswith("/mcp "):
-                ai_reply = _build_mcp_reply(cfg["workspace"], cfg, user_input.strip()[len("/mcp"):].strip())
+                with _busy("Asking the MCP servers"):
+                    ai_reply = _build_mcp_reply(cfg["workspace"], cfg, user_input.strip()[len("/mcp"):].strip())
                 _say(ai_reply)
                 memory.append_activity(cfg["workspace"], user_input, ai_reply)
                 memory.update_context(cfg["workspace"], user_input)
@@ -2581,7 +2586,8 @@ def _chat():
             if cmd.startswith("/test"):
                 target = user_input.strip()[5:].strip() or (  # D-100: in a folder of projects, the one you work on
                     f"python -m pytest -q {chat.focus}" if chat.focus and chat._projects() else "pytest")
-                ai_reply = _cmd_test(target, cfg["workspace"])
+                with _busy("Running the tests"):
+                    ai_reply = _cmd_test(target, cfg["workspace"])
                 memory.append_activity(cfg["workspace"], user_input, ai_reply)
                 memory.update_context(cfg["workspace"], user_input)
                 continue
@@ -2735,7 +2741,8 @@ def _chat():
                 review_target = _parse_review_target(user_input)
                 detail = "Checking the staged git diff and status." if review_target == "staged" else "Checking the current git diff or last CodeMitra change set."
                 _print_progress_message("Reviewing current changes", detail)
-                ai_reply = _cmd_review(cfg["workspace"], review_llm, target=review_target)
+                with _busy("Reviewing the changes"):
+                    ai_reply = _cmd_review(cfg["workspace"], review_llm, target=review_target)
                 memory.append_activity(cfg["workspace"], user_input, ai_reply)
                 memory.update_context(cfg["workspace"], user_input)
                 continue
@@ -2805,18 +2812,20 @@ def _chat():
                 if _kept is not None:
                     try_kept.append(_kept)
                 try_running = None
-                _res = _rn.cmd_try(pathlib.Path(cfg["workspace"]), _focus, user_input.strip()[len("/try"):], _asker(),
-                                   choice=try_choice, say=_say, line=lambda t: console.print(Text("  " + t, style="m.tool")),
-                                   on_report=_try_report, debug=_debug_first, rec=chat.rec, show_note=_show_note,
-                                   offer_fix=session_mode != "auto", can_pick=session_mode != "auto")
+                with _busy("Starting your app"):
+                    _res = _rn.cmd_try(pathlib.Path(cfg["workspace"]), _focus, user_input.strip()[len("/try"):], _asker(),
+                                       choice=try_choice, say=_say, line=lambda t: console.print(Text("  " + t, style="m.tool")),
+                                       on_report=_try_report, debug=_debug_first, rec=chat.rec, show_note=_show_note,
+                                       offer_fix=session_mode != "auto", can_pick=session_mode != "auto")
                 try_running = _res.running
                 continue
 
             if cmd.startswith("/new") and cmd.split()[0] == "/new":  # W7: a new project, then the chat moves into it
                 from app.commands import run_new as _rn
-                _made = _rn.cmd_new(pathlib.Path(cfg["workspace"]), user_input.strip()[len("/new"):].strip(), _asker(),
-                                    rec=chat.rec, show_note=(_notes := []).append,
-                                    line=lambda t: console.print(Text("  " + t, style="m.tool")))
+                with _busy("Making the project"):
+                    _made = _rn.cmd_new(pathlib.Path(cfg["workspace"]), user_input.strip()[len("/new"):].strip(), _asker(),
+                                        rec=chat.rec, show_note=(_notes := []).append,
+                                        line=lambda t: console.print(Text("  " + t, style="m.tool")))
                 _reply = _made.text
                 if _made.ok and _made.folder is not None:
                     _ws = pathlib.Path(cfg["workspace"]).resolve()
@@ -2836,9 +2845,10 @@ def _chat():
             if cmd.startswith("/add") and cmd.split()[0] == "/add":  # W7: a library into the project's .venv
                 from app.commands import run_new as _rn
                 _focus = chat.focus if chat.focus and chat._projects() else ""
-                _reply = _rn.cmd_add(pathlib.Path(cfg["workspace"]), _focus, user_input.strip()[len("/add"):].strip(),
-                                     _asker(), rec=chat.rec, show_note=(_notes := []).append,
-                                     line=lambda t: console.print(Text("  " + t, style="m.tool")))
+                with _busy("Adding the library"):
+                    _reply = _rn.cmd_add(pathlib.Path(cfg["workspace"]), _focus, user_input.strip()[len("/add"):].strip(),
+                                         _asker(), rec=chat.rec, show_note=(_notes := []).append,
+                                         line=lambda t: console.print(Text("  " + t, style="m.tool")))
                 _say(_reply)
                 for _t in _notes:  # W9: the handoff note after the reply
                     _show_note(_t)
@@ -2853,12 +2863,13 @@ def _chat():
                     _rn.answered(chat.rec.write, q, "yes" if said else "no", default="no", about=cmd.split()[0])
                     return said
 
-                if cmd in ("/push", "/pull"):  # change something: logged; /push ends with a handoff note
-                    ai_reply = _rn.logged_command(chat.rec, cmd, lambda: _cmd_github(
-                        cfg["workspace"], user_input.strip(), ask=_gh_ask), root=pathlib.Path(cfg["workspace"]),
-                        note=_rn.push_note if cmd == "/push" else None, show=(_notes := []).append)
-                else:
-                    ai_reply, _notes = _cmd_github(cfg["workspace"], user_input.strip(), ask=_gh_ask), []
+                with _busy("Talking to GitHub"):
+                    if cmd in ("/push", "/pull"):  # change something: logged; /push ends with a handoff note
+                        ai_reply = _rn.logged_command(chat.rec, cmd, lambda: _cmd_github(
+                            cfg["workspace"], user_input.strip(), ask=_gh_ask), root=pathlib.Path(cfg["workspace"]),
+                            note=_rn.push_note if cmd == "/push" else None, show=(_notes := []).append)
+                    else:
+                        ai_reply, _notes = _cmd_github(cfg["workspace"], user_input.strip(), ask=_gh_ask), []
                 _say(ai_reply)
                 for _t in _notes:  # W9: the handoff note after the reply
                     _show_note(_t)
@@ -2870,13 +2881,15 @@ def _chat():
                 fix_command =_extract_fix_command(user_input, last_command=_LAST_SHELL_COMMAND)
                 if fix_command:  # D-111 W3: a failing command is a bug report for the one Fix workflow
                     from app.core import fix_workflow as fixwf_mod
-                    _ran = fixwf_mod.run_command(fix_command, pathlib.Path(cfg["workspace"]))
+                    with _busy(f"Running {fix_command}"):
+                        _ran = fixwf_mod.run_command(fix_command, pathlib.Path(cfg["workspace"]))
                     if _ran is None:
                         _say(f"`{fix_command}` passes: nothing to fix.")
                         continue
                     if _debug_first(_ran):
                         continue
-                ai_reply = _cmd_fix(fix_command or "", cfg["workspace"], codegen_llm)
+                with _busy("Fixing"):
+                    ai_reply = _cmd_fix(fix_command or "", cfg["workspace"], codegen_llm)
                 _say(ai_reply)
                 memory.append_activity(cfg["workspace"], user_input, ai_reply)
                 memory.update_context(cfg["workspace"], user_input)
@@ -2935,7 +2948,7 @@ def _chat():
                 def _walk() -> bool:  # I-34: the setup checklist, the first open step guided
                     import webbrowser
                     return kaggle_mod.guide(echo=_kaggle_echo,
-                                            ask=lambda q: console.input(f"[m.accent]{q}[/m.accent]"),
+                                            ask=lambda q: ui.menu.ask(console, q.strip(" ›:")),
                                             open_url=webbrowser.open)
                 try:
                     if sub == "start":
@@ -3391,7 +3404,7 @@ def _chat():
 # ── Guided Builder (/create) ──────────────────────────────────────────────────
 
 
-def _cmd_run(command: str, workspace: str | None = None, *, folded=None, rec=None) -> None:
+def _cmd_run(command: str, workspace: str | None = None, *, folded=None, rec=None, live: bool = False) -> None:
     """`! <command>`: run a command the user typed, in their shell, inside the workspace. W9: logged on `rec` (a
     `command` run with a `command` row: the command and its exit code)."""
     if not command:
@@ -3401,8 +3414,10 @@ def _cmd_run(command: str, workspace: str | None = None, *, folded=None, rec=Non
     _LAST_SHELL_COMMAND = command
     console.print(ui.shell_start(command))
     from app.commands.run_new import shell_logged
-    result = shell_logged(rec, command, lambda c: shell_agent.execute(command=c, cwd=workspace, console=console,
-                                                                       typed_by_user=True))
+    with ui.work.Working(console, ui.work.label_for("run_command", {"command": command}), watch=False) if live else \
+            contextlib.nullcontext():  # D-116: the box stays; the keyboard is the command's
+        result = shell_logged(rec, command, lambda c: shell_agent.execute(command=c, cwd=workspace, console=console,
+                                                                           typed_by_user=True))
     console.print(ui.shell_done(result))
     if folded is not None:
         folded.remember(f"Output of {command}", result.output)
@@ -3430,15 +3445,17 @@ def _cmd_fix(command: str, workspace: str, codegen_llm) -> str:
     fails = T.failures(first.raw)
     # E-217: a failing pytest run that leads to project code takes the fix flow (D-096), as a pasted error does;
     # any other failure (not pytest, a crash outside a test) takes the loop, as before
-    if fails and FF.locate(ws, fails):
-        console.print(Text("  → fix flow: the failing tests, the code they reach, fix, run again", style="m.faint"))
-        res = FF.fix(task, ws, codegen_llm, first=first, on_event=EventPrinter(console), record_path=record)
-        how = "fix flow"
-    else:
-        res = solve(task, ws, codegen_llm, on_event=EventPrinter(console), record_path=record)
-        how = "loop"
-    if journal:
-        memory.record_last_change_set(workspace, {"entries": journal})
+    try:
+        if fails and FF.locate(ws, fails):
+            console.print(Text("  → fix flow: the failing tests, the code they reach, fix, run again", style="m.faint"))
+            res = FF.fix(task, ws, codegen_llm, first=first, on_event=EventPrinter(console), record_path=record)
+            how = "fix flow"
+        else:
+            res = solve(task, ws, codegen_llm, on_event=EventPrinter(console), record_path=record)
+            how = "loop"
+    finally:  # E-343: stopped with esc or ctrl+c too: /undo takes back what it changed
+        if journal:
+            memory.record_last_change_set(workspace, {"entries": journal})
     status = "fixed" if res.status == "passed" else f"not fixed ({res.status})"
     return f"`{command}`: {status} ({how}). {res.summary}"
 

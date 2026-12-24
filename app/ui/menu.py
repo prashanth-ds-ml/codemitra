@@ -5,6 +5,8 @@
       2. Yes, and don't ask again
       3. No
       ↑↓ to move · enter to pick · esc to cancel
+
+In the chat the box stays under a question (D-116): the keys stand in the input row, and a typed answer is typed there.
 """
 from __future__ import annotations
 
@@ -16,7 +18,11 @@ from app.ui import work
 from app.ui.theme import prompt_style
 
 
-def menu_lines(options: list[str], selected: int) -> list[tuple[str, str]]:
+PICK_KEYS = "↑↓ to move · enter to pick · esc to cancel"
+TICK_KEYS = "↑↓ move · space or 1-9 tick · enter confirms · esc cancels"
+
+
+def menu_lines(options: list[str], selected: int, hint: bool = True) -> list[tuple[str, str]]:
     """prompt_toolkit formatted text for the options with the cursor on `selected`."""
     out: list[tuple[str, str]] = []
     for i, label in enumerate(options):
@@ -24,12 +30,13 @@ def menu_lines(options: list[str], selected: int) -> list[tuple[str, str]]:
             out.append(("class:menu.selected", f"  ❯ {i + 1}. {label}\n"))
         else:
             out.append(("class:menu.option", f"    {i + 1}. {label}\n"))
-    out.append(("class:menu.hint", "    ↑↓ to move · enter to pick · esc to cancel"))
+    if hint:
+        out.append(("class:menu.hint", "    " + PICK_KEYS))
     return out
 
 
-def _status_rows() -> list:
-    """The rule and the status line under a question, as under your input (D-114); nothing outside the chat."""
+def _status_rows(keys: str = PICK_KEYS) -> list:
+    """The box under a question, with the question's keys in the input row; nothing outside the chat."""
     from prompt_toolkit.layout.containers import Window
     from prompt_toolkit.layout.controls import FormattedTextControl
 
@@ -38,17 +45,40 @@ def _status_rows() -> list:
 
     if not box.status_parts():
         return []
-    return [Window(FormattedTextControl(lambda: [("class:status.rule", _rule() + "\n")] + box.status_parts()), height=2)]
+    return [Window(FormattedTextControl(lambda: [
+        ("class:status.rule", _rule() + "\n"), ("class:prompt", "› "), ("class:placeholder", keys + "\n"),
+        ("class:status.rule", _rule() + "\n"), *box.status_parts()]), height=4)]
 
 
-def _run_inline(options: list[str], default: int) -> int | None:
-    from prompt_toolkit.application import Application
-    from prompt_toolkit.key_binding import KeyBindings
+def _layout(question: str, control, rows: int, box_rows: list):
+    """The question, its options and the box; in the chat on the window's last rows."""
     from prompt_toolkit.layout import Layout
     from prompt_toolkit.layout.containers import HSplit, Window
     from prompt_toolkit.layout.controls import FormattedTextControl
+
+    from app.ui import bottom
+
+    ask = Window(FormattedTextControl([("class:menu.question", _indented(question))]), dont_extend_height=True)
+    body = HSplit([ask, Window(control, height=rows), *box_rows])
+    return Layout(bottom.blank_above(body) if box_rows else body, focused_element=control)
+
+
+def _indented(question: str) -> str:
+    import shutil
+    import textwrap
+
+    width = max(20, shutil.get_terminal_size((100, 24)).columns - 1)
+    return "\n".join(textwrap.fill(line, width, initial_indent="  ", subsequent_indent="  ", break_long_words=True,
+                                   break_on_hyphens=False) for line in question.split("\n"))
+
+
+def _run_inline(options: list[str], default: int, question: str = "") -> int | None:
+    from prompt_toolkit.application import Application
+    from prompt_toolkit.key_binding import KeyBindings
+    from prompt_toolkit.layout.controls import FormattedTextControl
     from prompt_toolkit.styles import Style, merge_styles
 
+    from app.ui import bottom
     from app.ui.theme import P
 
     state = {"i": default}
@@ -79,14 +109,17 @@ def _run_inline(options: list[str], default: int) -> int | None:
         def _(event, n=n):
             event.app.exit(result=n - 1)
 
-    control = FormattedTextControl(lambda: menu_lines(options, state["i"]), show_cursor=False)
+    box_rows = _status_rows(PICK_KEYS)
+    control = FormattedTextControl(lambda: menu_lines(options, state["i"], not box_rows), show_cursor=False, focusable=True)
     style = merge_styles([prompt_style(), Style.from_dict({
         "menu.selected": f"bold {P['accent']} bg:{P['add_bg']}",
         "menu.option": P["text"],
         "menu.hint": P["faint"],
+        "menu.question": f"bold {P['accent']}",
     })])
-    app = Application(layout=Layout(HSplit([Window(control, height=len(options) + 1), *_status_rows()])),
+    app = Application(layout=_layout(question, control, len(options) + (not box_rows), box_rows),
                       key_bindings=kb, style=style, full_screen=False, erase_when_done=True, refresh_interval=1)
+    bottom.clean_resize(app)
     return app.run()
 
 
@@ -114,11 +147,16 @@ def _choose(console, question, options, default, runner) -> str | None:
     from app.ui import notify
 
     console.print()
-    console.print(Text("  " + question, style="m.tool"))
+
+    def shown() -> None:
+        """While it is open the question stands with its options; after it, it stays in the chat with your answer."""
+        console.print(Text("  " + question, style="m.tool"))
     notify.waiting(console)
     try:
-        picked = (runner or _run_inline)(labels, start)
+        picked = runner(labels, start) if runner else _run_inline(labels, start, question)
+        shown()
     except Exception:
+        shown()
         for i, label in enumerate(labels, 1):
             console.print(Text(f"    {i}. {label}", style="m.text"))
         try:
@@ -136,25 +174,25 @@ def _choose(console, question, options, default, runner) -> str | None:
     return keys[picked]
 
 
-def tick_lines(options: list[str], cursor: int, ticked: set[int]) -> list[tuple[str, str]]:
+def tick_lines(options: list[str], cursor: int, ticked: set[int], hint: bool = True) -> list[tuple[str, str]]:
     """prompt_toolkit formatted text for a tick list (I-21 /free)."""
     out: list[tuple[str, str]] = []
     for i, label in enumerate(options):
         box = "[x]" if i in ticked else "[ ]"
         style = "class:menu.selected" if i == cursor else "class:menu.option"
         out.append((style, f"  {'❯' if i == cursor else ' '} {box} {i + 1}. {label}\n"))
-    out.append(("class:menu.hint", "    ↑↓ move · space or 1-9 tick · enter confirms · esc cancels"))
+    if hint:
+        out.append(("class:menu.hint", "    " + TICK_KEYS))
     return out
 
 
-def _run_ticks(options: list[str], ticked: set[int]) -> set[int] | None:
+def _run_ticks(options: list[str], ticked: set[int], question: str = "") -> set[int] | None:
     from prompt_toolkit.application import Application
     from prompt_toolkit.key_binding import KeyBindings
-    from prompt_toolkit.layout import Layout
-    from prompt_toolkit.layout.containers import HSplit, Window
     from prompt_toolkit.layout.controls import FormattedTextControl
     from prompt_toolkit.styles import Style, merge_styles
 
+    from app.ui import bottom
     from app.ui.theme import P
 
     state = {"i": 0, "t": set(ticked)}
@@ -193,14 +231,17 @@ def _run_ticks(options: list[str], ticked: set[int]) -> set[int] | None:
     def _(event):
         event.app.exit(result=None)
 
-    control = FormattedTextControl(lambda: tick_lines(options, state["i"], state["t"]), show_cursor=False)
+    box_rows = _status_rows(TICK_KEYS)
+    control = FormattedTextControl(lambda: tick_lines(options, state["i"], state["t"], not box_rows), show_cursor=False, focusable=True)
     style = merge_styles([prompt_style(), Style.from_dict({
         "menu.selected": f"bold {P['accent']} bg:{P['add_bg']}",
         "menu.option": P["text"],
         "menu.hint": P["faint"],
+        "menu.question": f"bold {P['accent']}",
     })])
-    app = Application(layout=Layout(HSplit([Window(control, height=len(options) + 1), *_status_rows()])),
+    app = Application(layout=_layout(question, control, len(options) + (not box_rows), box_rows),
                       key_bindings=kb, style=style, full_screen=False, erase_when_done=True, refresh_interval=1)
+    bottom.clean_resize(app)
     return app.run()
 
 
@@ -217,11 +258,16 @@ def _tick(console, question, options, ticked, runner) -> list[int] | None:
 
     ticked = set(ticked or ())
     console.print()
-    console.print(Text("  " + question, style="m.tool"))
+
+    def shown() -> None:
+        """While it is open the question stands with its options; after it, it stays in the chat with your answer."""
+        console.print(Text("  " + question, style="m.tool"))
     notify.waiting(console)
     try:
-        picked = (runner or _run_ticks)(options, ticked)
+        picked = runner(options, ticked) if runner else _run_ticks(options, ticked, question)
+        shown()
     except Exception:
+        shown()
         for i, label in enumerate(options, 1):
             console.print(Text(f"    {'[x]' if i - 1 in ticked else '[ ]'} {i}. {label}", style="m.text"))
         try:
@@ -242,3 +288,52 @@ def _tick(console, question, options, ticked, runner) -> list[int] | None:
         console.print(Text(f"    ❯ {options[i]}", style="m.accent"))
     notify.working(console)
     return sorted(picked)
+
+
+def ask(console, question: str, *, default: str = "", password: bool = False) -> str:
+    """A typed answer, in the box where you always type (D-116). Ctrl+C raises KeyboardInterrupt, as `input` does."""
+    from rich.markup import escape
+
+    from app.ui import box, notify
+
+    with work.hold():
+        notify.waiting(console)
+        try:
+            if not (console.is_terminal and _console_input() and box.status_parts()):
+                return console.input(f"[m.accent]  {escape(question)} ›[/m.accent] ",
+                                     **({"password": True} if password else {})).strip() or default
+            console.print()
+            said = _run_line(question, default, password).strip()
+        finally:
+            notify.working(console)
+        console.print(Text("  " + question, style="m.tool"))
+        console.print(Text("    › " + ("•" * min(len(said), 8) if password else said or "(nothing)"), style="m.you"))
+        return said
+
+
+def _console_input() -> bool:
+    import sys
+    try:
+        return bool(sys.stdin.isatty())
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
+def _run_line(question: str, default: str, password: bool) -> str:
+    from prompt_toolkit import PromptSession
+    from prompt_toolkit.history import InMemoryHistory
+
+    from app.ui import bottom, box, status
+    from app.ui.input import keep_together, make_input
+
+    inp = make_input()
+    session = PromptSession(
+        message=lambda: [("class:prompt", _indented(question) + "\n"), *status.prompt_message()[1:]],
+        bottom_toolbar=lambda: status.framed_status(box.status_parts()), style=prompt_style(), is_password=password,
+        history=InMemoryHistory(), reserve_space_for_menu=0, refresh_interval=1,
+        placeholder=[("class:placeholder", "type your answer  ·  enter sends it  ·  ctrl+c cancels")],
+        **({"input": inp} if inp is not None else {}))
+    session.app.erase_when_done = True
+    bottom.clean_resize(session.app)
+    keep_together(session)
+    return session.prompt(default=default)

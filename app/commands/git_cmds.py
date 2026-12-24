@@ -140,7 +140,7 @@ def _generate_commit_message(workspace: str, llm, *, staged: bool = True) -> str
     )
 
     from langchain_core.messages import HumanMessage
-    with M.console.status("[m.dim]Generating commit message...[/m.dim]", spinner_style="m.accent"):
+    with ui.work.Working(M.console, "Writing the commit message"):
         response = llm.invoke([HumanMessage(content=prompt)])
     msg = (response.content or "").strip()
     return msg if msg else None
@@ -231,7 +231,7 @@ def _cmd_commit(workspace: str, llm, message: str | None = None, *, staged: bool
         if choice == "yes":
             message = suggested
         elif choice == "edit":
-            message = M.console.input("[m.dim]Enter custom message: [/m.dim]").strip()
+            message = ui.menu.ask(M.console, "Your commit message")
             if not message:
                 return "Commit cancelled: empty message."
         else:

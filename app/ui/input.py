@@ -35,6 +35,7 @@ from prompt_toolkit.key_binding.bindings.named_commands import get_by_name
 from prompt_toolkit.keys import Keys
 from prompt_toolkit.styles import DynamicStyle
 
+from app.ui import bottom
 from app.ui.theme import prompt_style
 
 # CodeMitra's session modes, in shift+tab order, with the names the user sees.
@@ -310,7 +311,16 @@ def make_key_bindings(state: UiState, *, print_folded: Callable[[], None] | None
 
     @kb.add("c-l")
     def _(event):
-        event.app.renderer.clear()
+        from prompt_toolkit.application import run_in_terminal
+
+        out = event.app.output
+
+        def wipe() -> None:  # the box and the next text start at the bottom again
+            out.erase_screen()
+            out.cursor_goto(0, 0)
+            out.write_raw("\n" * max(0, out.get_size().rows - 1))
+            out.flush()
+        run_in_terminal(wipe)
 
     @kb.add("c-left")
     def _(event):
@@ -349,10 +359,9 @@ def placeholder(state: UiState) -> list[tuple[str, str]]:
 
 
 def keep_together(session: PromptSession) -> None:
-    """E-048 / E-329: the status line right under the input. prompt_toolkit gives all the room down to the end of the
-    window to the input, so the toolbar stood at the very bottom with a gap above it, and the box jumped when work
-    started. The room goes to an empty part under the toolbar; the menus float over all of it."""
-    from prompt_toolkit.layout.containers import FloatContainer, HSplit, Window
+    """The input and the status line together on the window's last rows (D-116; E-048 / E-329: prompt_toolkit put the
+    gap between them). The blank part is above the input, and the menus open over it, so the box never moves."""
+    from prompt_toolkit.layout.containers import Float, FloatContainer, HSplit, Window
     from prompt_toolkit.layout.dimension import Dimension
     from prompt_toolkit.layout.layout import walk
 
@@ -360,13 +369,26 @@ def keep_together(session: PromptSession) -> None:
     inner = next((c for c in walk(layout.container) if isinstance(c, FloatContainer)), None)
     if inner is None:  # another version of the library: its own layout stays
         return
-    layout.current_window.dont_extend_height = Condition(lambda: True)
-    menus, inner.floats = inner.floats[:2], inner.floats[2:]
+    typed = layout.current_window
+    typed.dont_extend_height = Condition(lambda: True)
 
-    def room() -> Dimension:
-        # the toolbar's rows are covered by the menu too: with little space left the window scrolls up for it
-        return Dimension(min=0, preferred=MENU_ROWS if session.default_buffer.complete_state else 0)
-    layout.container = FloatContainer(HSplit([layout.container, Window(height=room)]), floats=menus)
+    def found() -> int:
+        state = session.default_buffer.complete_state
+        return len(state.completions) if state else 0
+
+    def last(window, default: int) -> int:
+        return window.render_info.window_height if window.render_info else default
+    # with little space left the window scrolls up for the menu
+    blank = Window(height=lambda: Dimension(min=0, preferred=min(found(), MENU_ROWS)))
+
+    class Menu(Float):
+        """Over the blank part: its last row is right above the rule, however many lines you typed."""
+        bottom = property(lambda self: last(typed, 1) + 1, lambda self, value: None)
+
+    inner.content = HSplit([blank, inner.content])
+    if inner.floats:
+        inner.floats[0] = Menu(content=inner.floats[0].content, xcursor=True, transparent=True,
+                               height=lambda: max(1, min(found(), 16, max(MENU_ROWS, last(blank, 0)))))
 
 
 MENU_ROWS = 8
@@ -419,6 +441,7 @@ class InputBox:
         # D-115: the box goes when you press Enter and the chat prints your message, whole words per line
         self.session.app.erase_when_done = True
         self.shown = ""
+        bottom.clean_resize(self.session.app)
         keep_together(self.session)
 
     def remember(self, text: str) -> None:

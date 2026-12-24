@@ -84,8 +84,10 @@ class Working:
     active: "Working | None" = None
 
     def __init__(self, console, label: str, *, steps: Steps | None = None, store=None, on_esc: Callable | None = None,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 watch: bool = True, clock: Callable[[], float] = time.monotonic) -> None:
         self.console, self.label, self.steps, self.on_esc, self.clock = console, label, steps, on_esc, clock
+        self.quiet_s = 0.0  # so long only the box shows, without the line (a quick command would flash it)
+        self.watch = watch  # False: a command you typed has the keyboard, so esc and typing are not ours
         self.store = store if store is not None else keys.current()
         self.started = clock()
         self.spinner = Spinner("dots", style="m.accent")
@@ -100,17 +102,21 @@ class Working:
     def __rich__(self):
         line = Text(f"{self.label} · {took(self.clock() - self.started)}", style="m.accent", no_wrap=True,
                     overflow="ellipsis")
-        line.append("  esc to stop" if self.on_esc else "  ctrl+c to stop", style="m.faint")
+        asked = self.on_esc is None and self.store is not None and self.store.stop_asked
+        line.append("  ctrl+c to stop" if not self.watch else "  stopping after this · ctrl+c stops now" if asked else
+                    "  esc to stop", style="m.faint")
         self.spinner.text = line
-        return box.Above(Group(*(self.steps.lines() if self.steps else []), self.spinner),
-                         box.lines(self.store, self.console.width))
+        quiet = self.clock() - self.started < self.quiet_s
+        return box.Above(Group(*(self.steps.lines() if self.steps else []), *([] if quiet else [self.spinner])),
+                         box.lines(self.store, self.console.width,
+                                   hint="" if self.watch else "the command has the keyboard"))
 
     def _start(self) -> None:
         if self._held or self._live is not None:
             return
         self._live = box.LiveBox(self, console=self.console, refresh_per_second=8, transient=True)
-        self._live.start()
-        if self.store is not None:
+        self._live.start(refresh=True)  # at once: the first timed redraw is 1/8 s away
+        if self.store is not None and self.watch:
             on_esc = self.on_esc or (lambda: setattr(self.store, "stop_asked", True))
             self._watch = keys.KeyWatcher(self.store, on_esc=on_esc, late_stop=False)
             self._watch.__enter__()
@@ -143,6 +149,22 @@ class Working:
             Working.active, self._outer = self._outer, None
         if Working.active is not None and exc[0] is None:
             Working.active._start()
+
+
+def begin(console, label: str = "Working") -> Working:
+    """From your Enter to the next prompt (D-116): what runs in between shows over it, and the box never leaves."""
+    w = Working(console, label)
+    w.quiet_s = 0.4
+    return w.__enter__()
+
+
+def finish() -> None:
+    """Everything live off the screen: before the input opens, and when the chat ends however it ends."""
+    while Working.active is not None:
+        active = Working.active
+        active.__exit__(None, None, None) if active._outer is None else active._stop()
+        if Working.active is active:
+            Working.active = active._outer
 
 
 @contextmanager
