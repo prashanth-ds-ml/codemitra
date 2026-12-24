@@ -24,7 +24,7 @@ MAX_TARGET = 60
 
 _VERBS = {"read_file": "Reading", "search": "Searching", "list_files": "Looking in", "run_tests": "Running the tests",
           "write_file": "Writing", "edit_file": "Editing", "append_file": "Writing", "run_command": "Running",
-          "check_code": "Checking", "make_dir": "Creating", "finish": "Finishing"}
+          "check_code": "Checking", "make_dir": "Creating", "delete_file": "Deleting", "finish": "Finishing"}
 _MARKS = {"done": ("✓", "m.ok"), "failed": ("✗", "m.err"), "skipped": ("–", "m.faint"), "now": ("◐", "m.accent"),
           "": ("○", "m.faint")}
 

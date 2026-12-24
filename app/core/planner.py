@@ -38,7 +38,8 @@ Rules: Kind is behaviour (it changes what the code does: its test is written fir
 (only text, colours, comments or names: Done when is the project's whole test command, no new test). Each task
 touches at most 3 files, all listed on its Files line, and can be done in a few edits; every task has ONE Done-when command in
 backticks (no && or pipes; python -m pytest ...); paths are relative to the project folder (as in the file tree);
-reuse existing files and names from the outlines; Needs names earlier tasks or -. No text outside the plan."""
+reuse existing files and names from the outlines; Needs names earlier tasks or -. To delete a file or folder, say
+"delete `<path>` with delete_file" in Do; never put a test inside it. No text outside the plan."""
 
 SPEC_PROMPT = """You write a feature spec for a small coding model that builds it one task at a time. You get the
 request and the project's context. Write the spec in exactly this format and nothing else:
@@ -70,11 +71,13 @@ request and the project's context. Write the spec in exactly this format and not
 - Needs: -
 
 Rules: 2-7 criteria; each criterion is checked by its own NEW test file that its task writes first, so the check
-fails before the work and passes after (a check that passes already proves nothing); a docs or config change is
-checked by a test that reads the file (e.g. asserts the README contains the link); never use the existing test suite
+fails before the work and passes after (a check that passes already proves nothing). Tests are for code only: a
+README, PRD, plan or other document, a folder layout, or something deleted gets NO test file; its criterion says
+"check: you check" and the work is part of a task that changes code. Never use the existing test suite
 as a check. Each task touches at most 3 files, names its criteria, and has ONE Done-when command in backticks (no &&
 or pipes; python -m pytest ...). Paths are relative to the project folder; reuse existing files and names from the
-outlines; Needs names earlier tasks or -. No text outside the spec."""
+outlines; Needs names earlier tasks or -. To delete a file or folder, say "delete `<path>` with delete_file" in Do;
+never put a test inside it. No text outside the spec."""
 
 REPLAN_PROMPT = """These tasks of the plan failed. Rewrite ONLY them as smaller, clearer tasks (same format, new ids
 T101, T102, ...; '- Needs: -'), using what the failure says. No text outside the tasks."""
@@ -306,7 +309,7 @@ def make_spec(llm, task: str, pack: str, *, feedback: str = "", previous: str = 
 
     def problems(t: str) -> str:
         spec, p = specs.check(t)
-        found = [x.rstrip(".") for x in (p, folder_problem(t, root), old_checks(spec, root)) if x]
+        found = [x.rstrip(".") for x in (p, folder_problem(t, root), old_checks(spec, root), needless_tests(t, spec)) if x]
         return "; ".join(found) + "." if found else ""
 
     ask = f"Request:\n{task}\n\nProject:\n{pack}"
@@ -321,6 +324,34 @@ def make_spec(llm, task: str, pack: str, *, feedback: str = "", previous: str = 
         text = place_in_project(extract_spec(_invoke(llm, msgs)), root)
         problem = problems(text)
     return text, problem
+
+
+_DOC_TEST = re.compile(r"test_(?:ac\d+_)?(?:readme|prd|docs?|documentation|changelog|folders?|structure|layout|deleted?|"
+                       r"removed?|removal|deletion)(?:_\w+)?\.py$", re.I)
+_DELETES = re.compile(r"\b(?:delete|remove)\s+(?:the\s+)?`([^`]+)`", re.I)
+
+
+def needless_tests(text: str, spec) -> str:
+    """E-354 (the user: "codemitra is writing unnecessary test"): a test file for a document, a folder layout or a
+    deletion; E-353: a check inside the folder the plan deletes. '' when fine."""
+    out = []
+    checks = {c.id: _PATH.findall(c.check) for c in spec.criteria if not c.by_you}
+    code = [p for p in spec_paths(text) if re.search(r"\.(py|js|ts|tsx|jsx|html|css)$", p) and not re.match(r"test_", Path(p).name)]
+    for cid, paths in checks.items():
+        for p in paths:
+            if code and _DOC_TEST.search(p):
+                out.append(f"{cid} needs no test file ({p}): documents, folders and deletions are not tested; write "
+                           "`check: you check` and drop that test")
+    listed = {p for p in spec_paths(text) if _DOC_TEST.search(p)} - {p for paths in checks.values() for p in paths}
+    for p in sorted(listed) if code else []:  # live 2026-12-24: "you check", and still a README test in the step's files
+        out.append(f"{p} is a test file for a document, a folder or a deletion: drop it, and do that work in the task "
+                   "that changes the code")
+    for gone in _DELETES.findall(text):
+        folder = gone.replace("\\", "/").rstrip("/") + "/"
+        inside = sorted({p for paths in checks.values() for p in paths if p.startswith(folder)})
+        if inside:
+            out.append(f"{inside[0]} is inside {folder}, which this spec deletes: it cannot check anything after that")
+    return "; ".join(out[:3])
 
 
 def old_checks(spec, root: Path | None) -> str:

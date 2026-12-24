@@ -302,11 +302,13 @@ class ChatStep(AgentMiddleware):
                 switch_to = name  # E-114: a phase switch called inside a phase
                 out, ok = f"ok: switching to the {name.replace('_', ' ')} phase; its tools come next.", True
             elif (s.path == "phased" and s.last_phase in ("look_at_code", "look_up") and not refused
-                  and name in C.CHANGE_TOOLS + ("make_dir", "run_command") and s.mode not in ("plan", "read-only")
+                  and name in C.CHANGE_TOOLS + ("make_dir", "delete_file", "run_command") and s.mode not in ("plan", "read-only")
                   and s.may_change()):
                 switch_to = "make_change"  # E-126: a change tool called in the look phase
                 if str(args.get("path", "")).lower().endswith(C.NO_TEST_EXT):
                     s._doc_direct = True
+                if name == "delete_file":
+                    s._delete_direct = True  # D-121: asked on its own, not planned
                 if s._edit_route("make_change", s._prev_user_full) == "make_change":
                     # E-338 (live 2026-12-24): it wrote 22,000 characters four times and each was refused: the write
                     # it has in hand runs now (you are asked as for every change), nothing is written twice
@@ -334,6 +336,7 @@ class ChatStep(AgentMiddleware):
                 res.tests_run += 1
                 res.last_test_ok = ok
                 res.last_test_summary = (out.strip().splitlines() or [""])[0][:200]
+                s._note_tests(args, ok, res.last_test_summary)
             s.hooks.show(name, args, out, ok)
             s.turn_tools.append((name, ok, out))
             s._tool_row(step, name, args, ok, out)

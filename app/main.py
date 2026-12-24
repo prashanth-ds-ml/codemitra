@@ -1197,6 +1197,22 @@ def _chat():
                                                      ("no", "No, and tell CodeMitra why")], default="yes")
         return _edit_answer(choice, lambda: _ask_line("Why not? CodeMitra works with your answer."))
 
+    def _chat_confirm_delete(ask):
+        """D-121: what goes, what still uses it, and the names it could be mistaken for; "no" is the default."""
+        reads.flush()
+        console.print()
+        console.print(ui.tool_line("Run" if ask.kind == "script" else "Delete", ask.what))
+        for line in ask.detail():
+            console.print(Text("  ⎿  " + line, style="m.err" if line.startswith("⚠") else "m.dim"))
+        script = ask.kind == "script"
+        options = [("no", "No, do not run it" if script else "No, keep it"),
+                   ("yes", "Yes, run it" if script else f"Yes, delete {ask.what}"),
+                   *((s, f"No, I meant {s}") for s in ask.similar[:2])]
+        choice = ui.menu.choose(console, ask.question(), options, default="no") or "no"
+        if choice in ("yes", "no"):
+            return choice
+        return f"no: They meant {choice}: call delete_file for that one."
+
     def _turn_live(call):
         """E-320: one live line from Enter to the end of the turn, so no step before, between or after the model calls
         leaves the screen without a sign of life. The answer and other live parts take its place while they show."""
@@ -1285,6 +1301,7 @@ def _chat():
             skill_note=lambda request, phase: _skill_note(cfg["workspace"], available_skills, request, phase),
             on_plan_event=EventPrinter(console),
             confirm_write=_chat_confirm_write,
+            confirm_delete=_chat_confirm_delete,
             working=_chat_working,
             planner=True,  # Stage 2.1: a propose_plan decide goes to the real planner and the step runner
         ),
@@ -2553,6 +2570,10 @@ def _chat():
                                    f"{auto_compact_threshold:,} tokens · Ollama reloads the model on the next message",
                                    style="m.tool"))
                 _print_memory_fit(model, num_ctx, cfg.get("ollama_local_base_url") or "http://127.0.0.1:11434")
+                from app.core import runinfo
+                if num_ctx > 131072 and runinfo.small_machine():  # E-357: the model fits, a build may still pause
+                    console.print(Text("  a build needs 3 GB of free memory and may pause at this size; /context 128k "
+                                       "leaves more", style="m.dim"))
                 continue
 
             if cmd == "/context":
@@ -3328,7 +3349,9 @@ def _chat():
                 console.print(ui.turn_summary(
                     seconds=time.monotonic() - turn_started, steps=turn.steps,
                     files=len({e["path"] for e in turn.journal}), tests_run=turn.tests_run,
-                    last_test_ok=turn.last_test_ok, stopped=turn.stopped, uncovered=turn.uncovered))
+                    last_test_ok=turn.last_test_ok, stopped=turn.stopped, uncovered=turn.uncovered,
+                    deleted=[pathlib.Path(e["path"]).name + ("/" if e.get("folder") else "")
+                             for e in turn.journal if e.get("trash")]))
                 ui_state.suggestion = ui.suggest.after_turn(
                     files_changed=len(turn.journal), tests_run=turn.tests_run, last_test_ok=turn.last_test_ok,
                     has_tests=(pathlib.Path(cfg["workspace"]) / "tests").is_dir()) if not turn.stopped else ""

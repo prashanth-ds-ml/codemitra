@@ -85,7 +85,7 @@ def check_script(script: str, ws: Path, timeout_s: float = PY_TIMEOUT_S) -> Chec
     return Check(p.returncode == 0, "" if p.returncode == 0 else _tail(p.stdout + p.stderr), time.monotonic() - t0)
 
 
-CHANGE_TOOLS = {"edit_file", "write_file", "append_file", "make_dir"}
+CHANGE_TOOLS = {"edit_file", "write_file", "append_file", "make_dir", "delete_file"}
 CHECK_TOOLS = {"run_tests", "run_command"}
 
 

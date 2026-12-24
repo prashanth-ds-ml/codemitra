@@ -96,6 +96,7 @@ local-codex review and this project's planning. Add a lesson whenever an error c
 | L-042 | Process | A report states what actually happened, checked in code, never what was meant to happen: the night report said "rolled back" after a kill that skips the rollback. Stopping a run means stopping its whole process tree; a sub-workspace shares the parent's journal and records | E-053, E-064 |
 | L-041 | Process | A running CodeMitra keeps the code it started with, but `/run` starts a child process that loads the code on disk: editing CodeMitra while it runs gives two versions at once (the chat's old plan check said ✓, the night's new one refused). Change code only with CodeMitra and nights stopped; restart CodeMitra after every change; the header shows the commit it runs | E-049, E-050 |
 | L-040 | Model | A model or server error the model caused (a broken or cut-off tool call) goes back to the model as a note and a retry, like a failed tool, never a crashed turn; cap the retries. Small models write huge single tool calls: steer long files into parts (E-044) |
+| L-091 | Safety | A step that cannot be taken back is run by code once the target is known, and its result is read from the disk: a 9B that was told to call the delete tool said "deleted successfully" and called nothing, while the unit tests passed. Try such a step with the real model on a copy before calling it done | E-364 / F-364 |
 
 ## Template
 `| L-0nn | <area> | <the rule, one or two lines, written as an instruction> | <E-nnn / F-nnn / source> |`

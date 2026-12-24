@@ -12,7 +12,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-SKIP = {".git", ".venv", "venv", "node_modules", "__pycache__", "worktrees", "site-packages", "AppData", "Library", "traces"}  # traces are not run records (D-041)
+SKIP = {".git", ".venv", "venv", "node_modules", "__pycache__", "worktrees", "site-packages", "AppData", "Library", "traces", "trash"}  # traces are not run records (D-041)
 
 # what each pattern means, and the kind of harness change that could help (the improve loop reads this)
 PATTERNS = {

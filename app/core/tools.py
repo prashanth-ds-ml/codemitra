@@ -41,6 +41,8 @@ class Workspace:
     changed: set[str] = field(default_factory=set)
     # before_write(rel, old_text_or_None, new_text): raise ToolError to refuse (the chat's ask mode uses it)
     before_write: object = None
+    # D-121: (deletes.Ask) -> "yes" or "no: <why>", asked before anything is deleted; None = nobody to ask: no delete
+    before_delete: object = None
     journal: list | None = None  # undo entries in the /undo format, when the caller wants them
     # must-have 12: (absolute path) -> bool, asked before reading anything outside the project; None = never
     before_read_outside: object = None
@@ -297,7 +299,14 @@ def list_files(ws: Workspace, path: str = ".") -> str:
         if len(lines) > 300:
             lines.append("… (more files not shown)")
             break
-    return "\n".join(lines) if lines else "(empty)"
+    if lines:
+        return "\n".join(lines)
+    if base == ws.root:
+        return "(empty)"  # a new project: CodeMitra's own .codemitra is always there
+    hidden = sorted(d.name + "/" for d in base.iterdir() if d.is_dir() and d.name in SKIP_DIRS)
+    # E-359: "(empty)" for a folder that still held .git was read as "the folder is deleted"
+    return (f"(the folder is there, with no files to show; not shown: {', '.join(hidden)})" if hidden
+            else "(the folder is there and empty)")
 
 
 def read_file(ws: Workspace, path: str, start: int = 1, end: int = 0) -> str:
@@ -1294,6 +1303,10 @@ def run_script(ws: Workspace, path: str, args: str = "") -> str:
     full = ws.path(path)
     if full.suffix != ".py" or not full.is_file():
         raise ToolError(f"{path} is not a Python file of the project. Write the script first, then run it.")
+    from app.core import deletes
+    if deletes.is_delete_command(args or ""):
+        raise ToolError(f"Nothing ran: `{args}` is not an argument of {path}. " + deletes.USE_TOOL.split(": ", 1)[1])
+    deletes.check_script(ws, full)  # E-349: a script that deletes files never runs unasked
     from app.core import proc as P
     from app.core import shell_backup
     from app.core.scrub import child_env
@@ -1330,6 +1343,9 @@ TOOL_SPECS = [
     {"name": "package_info", "description": "An installed library's version and names; check before using its API.",
      "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
     {"name": "make_dir", "description": "Create a folder (and parent folders) in the project.",
+     "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
+    {"name": "delete_file", "description": "Delete a file or a whole folder (asks the user; /undo brings it back). "
+     "Never delete with a script or a command.",
      "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
     {"name": "write_file", "description": "Create a file, or replace a file you have read, with the full content.",
      "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}},

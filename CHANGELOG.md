@@ -2,6 +2,16 @@
 
 All notable changes, newest first. Versions follow the plan in [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## Unreleased
+
+- **Deleting works, and is safe:** "delete X" asks first, always, and shows how many files go, whether the folder has its own Git history and what still uses it. The whole folder goes or nothing does, and `/undo` brings it back. If two names fit, CodeMitra asks which one.
+- A script that deletes files no longer runs without your yes.
+- "Deleted" is checked on the disk before you see it; the report says "deleted", not "made by a command".
+- No more test files for documents, folders and deletions.
+- "Check which one ..." and "first tell me ..." are answered, not turned into work.
+- "Tests passed" is not said while another test run of the same turn failed.
+- `/context` above 128K says when builds may pause for memory.
+
 ## [1.0.1] - 2026-12-24 · Starts right under your command
 
 - **No empty space between your command and CodeMitra:** it starts right under it and the chat fills the window downwards; the input line stays at the bottom. The terminal is no longer cleared at the start.

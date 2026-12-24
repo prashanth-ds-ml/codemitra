@@ -197,7 +197,7 @@ def detail_block(text: str, *, indent: str = "    ", max_lines: int = 80) -> Tex
 
 
 def turn_summary(*, seconds: float, steps: int, files: int, tests_run: int, last_test_ok, stopped: bool = False,
-                 uncovered: list | None = None) -> Text:
+                 uncovered: list | None = None, deleted: list[str] | None = None) -> Text:
     """The end of a turn at a glance (D-113): what changed, whether tests back it, how long. "Done" is said only for
     a change whose tests did not fail and that was not stopped."""
     took = _took(seconds)
@@ -209,6 +209,9 @@ def turn_summary(*, seconds: float, steps: int, files: int, tests_run: int, last
         t.append(("stopped · " if stopped else "") + f"{steps} step{'s' if steps != 1 else ''} · {took}",
                  style="m.faint")
         return t
+    if deleted and len(deleted) == files and not tests_run and not stopped:  # D-121: only a delete, checked on the disk
+        return Text.assemble(("  ✓ Deleted", "m.ok"), (f" {', '.join(deleted[:3])}" + (" …" if files > 3 else ""), "m.text"),
+                             (f" · /undo brings {'it' if files == 1 else 'them'} back · {took}", "m.faint"))
     failing = bool(tests_run) and last_test_ok is False
     mark, word, style = ("✗", "Not done yet", "m.err") if failing else ("–", "Stopped", "m.info") if stopped else \
         ("✓", "Done", "m.ok") if tests_run and last_test_ok and not uncovered else ("–", "Changed", "m.info")

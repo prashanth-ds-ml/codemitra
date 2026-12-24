@@ -257,6 +257,9 @@ def journal_changes(snap: Snapshot, command: str) -> tuple[list[dict], list[str]
 
 def restore(entry: dict) -> bool:
     """Put back a command entry's old bytes exactly; False when the entry has none (a write tool's entry)."""
+    from app.core import deletes
+    if deletes.put_back(entry):  # D-121: a delete is a move into the trash: moved back whole
+        return True
     raw = entry.get("before_b64")
     if not raw or not entry.get("existed"):
         return False

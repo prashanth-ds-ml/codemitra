@@ -84,7 +84,7 @@ def copy_enabled() -> bool:
 
 
 # what CodeMitra writes for itself in a project's .codemitra; rules/, skills/, memory.md and plans stay yours to commit
-PRIVATE = (".gitignore", "runs/", "output/", "reports/", "logs/", "backup/", "mcp-output/", "handoffs.jsonl",
+PRIVATE = (".gitignore", "runs/", "output/", "reports/", "logs/", "backup/", "trash/", "mcp-output/", "handoffs.jsonl",
            "fixes.jsonl", "project.json", "edit_trial.jsonl", "git_offer.json", "checkpoints.sqlite*", "debug.md",
            "resume.md", "errors.log", "execution_trace.jsonl", "last_change.json", "session.json", "memory.sqlite*",
            "local.toml")

@@ -294,6 +294,14 @@ class _Run:
             self.emit(L.Event("note", {"text": f"the task names {', '.join(named[:3])}, which does not exist: sent "
                                                "back once", "ok": False}))
             return FG.task_files_note(named)
+        from app.core import deletes  # D-121: "deleted" in a build is checked on the disk too
+        there = deletes.still_there(said, ws.root) if "not_deleted" not in self.gate_asked else []
+        if there:
+            self.gate_asked.add("not_deleted")
+            self.rec.write("gate", check="not_deleted", step=self.result.steps, files=[p for _, p in there[:6]])
+            self.emit(L.Event("note", {"text": f"the answer says {there[0][1]} was deleted, but it is still there: "
+                                               "sent back once", "ok": False}))
+            return deletes.still_there_note(there)
         claimed = (FG.named_unchanged(said, journal, ws.root, since=self.t_wall)
                    if "named_unchanged" not in self.gate_asked else [])
         if claimed:  # D-104 B1 (b): "I updated utils.py" with no change to it

@@ -44,7 +44,7 @@ TOOLS: dict[str, tuple[str, ...] | None] = {
     "chat": None,  # everything
     "planner": _READ + ("web_search", "fetch_url"),
     "tester": _READ + ("write_file", "append_file", "edit_file", "make_dir", "run_tests"),
-    "builder": _READ + ("write_file", "append_file", "edit_file", "make_dir", "check_code", "run_tests",
+    "builder": _READ + ("write_file", "append_file", "edit_file", "make_dir", "delete_file", "check_code", "run_tests",
                         "run_command"),
     "debugger": _READ + ("edit_file", "check_code", "run_tests", "run_command"),
     "reviewer": _READ + ("check_code",),

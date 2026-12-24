@@ -75,13 +75,15 @@ def test_no_correction_when_you_change_nothing_and_private_files_keep_no_diff(tm
 
 def test_declined_edit_and_command_are_recorded_as_yours(tmp_path):
     model = _Model([_write_call("a.py", "x = 1\n"),
-                    AIMessage(content="", tool_calls=[{"name": "run_command", "args": {"command": "rm -r x"}, "id": "c2"}]),
+                    AIMessage(content="", tool_calls=[{"name": "run_command", "args": {"command": "npm install x"}, "id": "c2"}]),
+                    AIMessage(content="", tool_calls=[{"name": "delete_file", "args": {"path": "old.py"}, "id": "c3"}]),
                     AIMessage(content="ok")])
+    (tmp_path / "old.py").write_text("y = 1\n", encoding="utf-8")
     s = _session(tmp_path, model, confirm=False)
     s.turn([SystemMessage(content="s"), HumanMessage(content="go")])
     declined = [r for r in _rows(_record(tmp_path)) if r["kind"] == "declined"]
-    assert [d["tool"] for d in declined] == ["edit", "run_command"] and declined[0]["path"] == "a.py"
-    assert all(d["author"] == "user" for d in declined)
+    assert [d["tool"] for d in declined] == ["edit", "run_command", "delete_file"] and declined[0]["path"] == "a.py"
+    assert all(d["author"] == "user" for d in declined) and (tmp_path / "old.py").exists()
 
 
 def test_feedback_marks_the_last_turn(tmp_path):

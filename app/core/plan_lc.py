@@ -209,7 +209,8 @@ def run_plan(plan_text: str, ws: T.Workspace, llm, *, full_test_command: str, ma
         floor = MIN_RUN_RAM_GB if min_ram_gb is None else min_ram_gb
         if not engine_lc.is_remote(llm) and free is not None and free < floor:
             raise PlanPaused(f"only {free} GB RAM is free on this machine (at least {floor:.0f} GB while a "
-                             f"model runs here); paused before {task.id}")
+                             f"model runs here); paused before {task.id}. `/context 128k` or closing other "
+                             "programs frees memory")
         results = dict(state.get("results") or {})
         kept = [tuple(x) for x in state.get("kept") or []]
         _kept_box["kept"] = kept

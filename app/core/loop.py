@@ -284,6 +284,9 @@ def _run_tool(ws: T.Workspace, name: str, args: dict) -> tuple[str, T.TestRun | 
             return T.append_file(ws, args.get("path", ""), args.get("content", "")), None
         if name == "check_code":
             return T.check_code(ws, args.get("path", ".") or "."), None
+        if name == "delete_file":  # D-121
+            from app.core import deletes
+            return deletes.delete(ws, str(args.get("path", ""))), None
         if name == "run_script":  # D-111 W4 / E-284
             return T.run_script(ws, str(args.get("path", "")), str(args.get("args", "") or "")), None
         if name == "run_tests":
@@ -294,6 +297,11 @@ def _run_tool(ws: T.Workspace, name: str, args: dict) -> tuple[str, T.TestRun | 
                     path = full.relative_to(base).as_posix()
                 except ValueError:
                     folder = ""  # a file outside the project folder: run from the workspace root
+            named = ws.path(str(args.get("path"))) if args.get("path") else None
+            if (named is not None and named.is_file() and named.suffix == ".py"
+                    and not re.match(r"test_|conftest|.*_test\.py$", named.name)):
+                from app.core import deletes
+                deletes.check_script(ws, named)  # E-361: pytest runs the code of any file it is given
             extra = T.test_args(ws, "", str(args.get("keyword") or ""), bool(args.get("first_failure")))
             if path:
                 extra = [path if folder else ws.rel(ws.path(path))] + extra
@@ -302,7 +310,7 @@ def _run_tool(ws: T.Workspace, name: str, args: dict) -> tuple[str, T.TestRun | 
             scope = f" ({' '.join(([f'in {folder}/'] if folder else []) + extra)})" if extra or folder else ""
             return f"{head}{scope}: {run.summary}\n\n{run.output}", run
         return (f"✗ Unknown tool '{name}'. Tools: list_files, read_file, search, make_dir, write_file, edit_file, "
-                "append_file, check_code, run_tests, finish."), None
+                "append_file, delete_file, check_code, run_tests, finish."), None
     except T.ToolError as exc:
         return f"✗ {exc}", None
     except Exception as exc:  # a crash in a tool is reported, never fatal (E-018)

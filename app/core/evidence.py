@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import re
 
+from app.plural import counted
+
 MAX_FILES = 6
 _HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
 CODE_EXT = (".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".go", ".rs", ".c", ".cpp", ".h", ".cs", ".rb", ".php")
@@ -55,8 +57,30 @@ def _is_test(rel: str) -> bool:
     return name.startswith("test_") or name.endswith("_test.py") or "/tests/" in "/" + rel.replace("\\", "/")
 
 
+def _deleted(rows: list[dict]) -> list[str]:
+    """E-360: what is gone comes first, and every one counts: "deleted 13 files in `calculator/`"."""
+    gone = [r for r in rows if r.get("deleted")]
+    by_top: dict[str, list[str]] = {}
+    out = []
+    for r in gone:
+        rel = str(r.get("rel") or r.get("path", ""))
+        if "files" in r:
+            out.append(f"deleted `{rel}/` ({counted(r['files'], 'file')})")
+        else:
+            by_top.setdefault(rel.split("/")[0] if "/" in rel else "", []).append(rel)
+    for top, names in by_top.items():
+        if top and len(names) > 3:
+            out.append(f"deleted {counted(len(names), 'file')} in `{top}/`")
+        else:
+            out += [f"deleted `{n}`" for n in names[:MAX_FILES]]
+            if len(names) > MAX_FILES:
+                out.append(f"deleted {len(names) - MAX_FILES} more")
+    return out
+
+
 def changed_line(rows: list[dict]) -> str:
-    parts, made = [], []
+    parts, made = _deleted(rows), []
+    rows = [r for r in rows if not r.get("deleted") and not r.get("passing")]
     for r in rows[:MAX_FILES]:
         rel = r.get("rel") or r.get("path", "")
         if r.get("via") == "command":
@@ -127,7 +151,7 @@ def not_checked(rows: list[dict], tools: list[tuple[str, bool, str]], claims: li
                 has_tests: bool = True, ran_after_last_change: bool = True,
                 uncovered: list[str] | None = None) -> list[str]:
     out = []
-    changed = [r for r in rows if r.get("via") != "command"]
+    changed = [r for r in rows if r.get("via") != "command" and not r.get("deleted") and not r.get("passing")]
     if changed and not ran_after_last_change:
         out.append("nothing ran after the last change")
     tests = [(ok, o) for n, ok, o in tools if n == "run_tests"]

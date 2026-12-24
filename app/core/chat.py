@@ -27,6 +27,7 @@ from app.core import evidence as EV
 from app.core import finish_gate as FG
 from app.core import turnfacts as TF
 from app.core import shell_backup
+from app.core import deletes
 from app.core.parse import for_model, text_tool_calls
 from app.core import runinfo
 from app.llm import STREAM_STALL_S, is_stalled, set_stall, stall_for
@@ -216,9 +217,20 @@ _CODE_WORK = re.compile(r"\b(code|app|game|function|class|page|endpoint|api|bug|
                         r"[\w./\\-]+\.(py|js|ts|html|css|toml|json|xlsx?|csv|docx?|pptx?|pdf))\b", re.IGNORECASE)
 
 
+# E-355 (live 2026-12-24): "i need you to check which is the one we are working on ... which one we should keep and
+# remove" asks; "check why it fails and fix it" asks for the change too
+_LOOK_FIRST = re.compile(r"^\s*(?:(?:please|can you|could you|now|ok|i (?:need|want|would like) you to)[\s,]+)*(?:check|see|look|"
+                         r"tell me|find out|figure out)\s+(?:\w+\s+){0,2}?(?:which|what|whether|if|why|how|where)\b", re.I)
+_THEN_DO = re.compile(r"(?:\b(?:and|then|so)|[,.;?])\s+(?:then\s+|please\s+)*(?:fix|change|update|add|implement|delete|remove|"
+                      r"rename|edit|write|create|build|make|apply|repair)\s+\w+", re.I)
+_TELL_ME = re.compile(r"\b(?:first|just|only) tell me\b", re.I)
+
+
 def only_a_question(text: str) -> bool:
     """"how would you do it" asks; "what is wrong with the count? fix it" asks for the change too."""
     t = text or ""
+    if _LOOK_FIRST.search(t):
+        return not _THEN_DO.search(t)
     return bool(_WH_QUESTION.search(t)) and not ("?" in t and _ASKS_CHANGE.search(t[t.rfind("?") + 1:]))
 
 
@@ -802,6 +814,7 @@ class Hooks:
     skill_note: Callable[[str, str], tuple[list[str], str]] | None = None
     # (rel, old text or None, new text) -> "yes" | "all" | "no: <reason>"; None = use `confirm` with a plain diff
     confirm_write: Callable[[str, str | None, str], str] | None = None
+    confirm_delete: Callable[[object], str] | None = None  # D-121: (deletes.Ask) -> "yes" | "no: <why>"; None = `confirm`
     working: Callable[[str], object] = _no_activity  # (label) -> context manager shown while a tool runs
     # Stage 2.1: the real planner (runnable plan, Go / Change / Save, then the step runner) is there; a propose_plan
     # decide hands the request to it (TurnResult.plan_goal) instead of writing a plan as chat text
@@ -856,6 +869,7 @@ class ChatSession:
         self.keep_memory, self.memory_llm = False, None
         self.check_claims = False  # E-327: run the tests when an answer says they pass unchecked (the chat: on)
         self.ws.before_read_outside = self._before_read_outside  # must-have 12 (every path, explain included)
+        self.ws.before_delete = self._before_delete  # D-121: in every mode, in the chat and in its builds
         self.ws.spill_dir = self.ws.root / ".codemitra" / "output"
         # every step of every turn, scrubbed, one file per day: follow a session live, replay it later (D-022)
         self.rec = core_loop.Recorder(self.ws.root / ".codemitra" / "runs" / f"chat-{time.strftime('%Y%m%d')}.jsonl",
@@ -873,6 +887,9 @@ class ChatSession:
         self.work = {"spec": "", "feature": "", "task_id": ""}  # Stage 1.2: what the turn belongs to (filled in Stage 2)
         self._used = {"skills": [], "lessons": []}  # Stage 1.6, per turn
         self._gate_done: set = set()  # Stage 2.4, per turn (reset at turn start)
+        self._open_fails: dict = {}  # E-356: this turn's failed test runs nothing has cleared
+        self._just_asks = False
+        self._delete_pending: list[str] = []  # D-121: the names that fit "delete ...", until you say which
         self._turn_args: list = []
         self.last_evidence = ""
         self._snap_cache: dict = {}   # Stage 1.4: file hashes by (size, mtime), so a snapshot rereads only changes
@@ -1031,6 +1048,9 @@ class ChatSession:
             earlier = {"changed": bool(self._session_changed), "tests_ok": self._session_tests_ok}
             found = grounding.claims(text, self.turn_tools, changed=bool(rows), earlier=earlier, recalled=recalled,
                                      documents=bool(rows) and all(r["rel"].lower().endswith(NO_TEST_EXT) for r in rows)) if text.strip() else []
+            for s, _path in deletes.still_there(text, self.ws.root):  # D-121: the disk decides, in every phase
+                found = [c for c in found if c["text"] != s[:300]] + [{"kind": "deleted", "text": s[:300],
+                                                                       "verdict": "false"}]
             self._last_found = found
             tests_now = [ok for n, ok, _ in self.turn_tools if n == "run_tests"]
             if tests_now:  # the session's last test result, and whether anything changed after it
@@ -1048,7 +1068,8 @@ class ChatSession:
                 self.last_evidence = EV.report(rows, tools_run, found, args_of=runs,
                                                has_tests=T.has_tests(self.ws.root),
                                                uncovered=T.uncovered(self.ws.root, [r["rel"] for r in rows
-                                                                                   if r.get("via") != "command"]),
+                                                                                   if r.get("via") != "command"
+                                                                                   and not r.get("deleted")]),
                                                ran_after_last_change=last_run > last_change or last_change < 0)
                 if self.last_evidence:
                     self.rec.write("evidence", turn=self.turn_no, text=self.last_evidence)
@@ -1262,6 +1283,22 @@ class ChatSession:
         self.rec.write("outside_read", turn=self.turn_no, path=path, allowed=ok, author="user")
         return ok
 
+    def _before_delete(self, ask) -> str:
+        """D-121: a delete is always asked, also in auto mode and after "yes to all"."""
+        if self.mode in ("plan", "read-only"):
+            return "no: This mode only reads."
+        if self.hooks.confirm_delete is not None:
+            answer = self.hooks.confirm_delete(ask) or "no"
+        else:
+            title = f"Run {ask.what}" if ask.kind == "script" else f"Delete {ask.what}"
+            answer = "yes" if self.hooks.confirm(title, "\n".join(ask.detail()), ask.question()) is True else "no"
+        self.rec.write("approval", turn=self.turn_no, what="delete", path=ask.what, how=ask.kind, files=ask.files,
+                       used_by=ask.used_by[:8], similar=ask.similar[:5], lines=ask.lines[:5], answer=answer[:200])
+        if answer != "yes":
+            self.rec.write("declined", turn=self.turn_no, tool="delete_file" if ask.kind != "script" else "run_script",
+                           path=ask.what, reason=answer[3:].strip()[:200], author="user")
+        return answer
+
     # approval for edits in ask mode
     def _before_write(self, rel: str, old: str | None, new: str) -> None:
         if self.mode != "approve" or self.approve_all:
@@ -1316,7 +1353,15 @@ class ChatSession:
             return (f"✗ {name} is not available to the {self.role} role. "
                     f"Available: {', '.join(self.allowed_tools) or 'none'}."), False
         try:
+            if name == "run_command" and deletes.is_delete_command(str(args.get("command", ""))):
+                return deletes.USE_TOOL, False  # E-363: `rm` was refused with no way left to delete
             if name == "run_command":
+                script = deletes.script_of(str(args.get("command", "")), self.ws.root)
+                if script is not None:  # E-349: also when `python` is trusted or the mode is auto
+                    try:
+                        deletes.check_script(self.ws, script)
+                    except T.ToolError as exc:
+                        return f"✗ {exc}", False
                 # D-104 B4: a backup first, so /undo can take back the files the command changes
                 out, ok = shell_backup.run_with_backup(self.ws, str(args.get("command", "")), self.hooks.run_shell)
                 if not ok:
@@ -1378,7 +1423,8 @@ class ChatSession:
             self.ws.journal = []
         # the same journal (absolute paths): /undo and the corrections check see the plan's changes too (E-064)
         ws = self.ws if folder == self.ws.root else T.Workspace(folder, read_only=self.ws.read_only,
-                                                                  spill_dir=self.ws.spill_dir, journal=self.ws.journal)
+                                                                  spill_dir=self.ws.spill_dir, journal=self.ws.journal,
+                                                                  before_delete=self.ws.before_delete)
         saved_hook, ws.before_write = ws.before_write, None
         try:
             with self.hooks.working("Building the plan"):
@@ -1444,7 +1490,11 @@ class ChatSession:
         offered = offered_phase(before)
         go_note = ""
         self._doc_direct = is_document(self._prev_user_full or user)
-        if self.hooks.planner and self.request_kind == "big" and not (offered and is_go_ahead(user)) \
+        self._just_asks = only_a_question(self._prev_user_full or user) and bool(
+            _LOOK_FIRST.search(self._prev_user_full or user)) or bool(
+            _TELL_ME.search(self._prev_user_full or user) and not _THEN_DO.search(self._prev_user_full or user))
+        gone, targets = self._delete_targets(self._prev_user_full or user, before)
+        if self.hooks.planner and not gone and self.request_kind == "big" and not (offered and is_go_ahead(user)) \
                 and not self._doc_direct:
             # E-150 (Stage 2.1 live check, qwen3.5 9B): for "add PDF export with a download button and tests" and
             # "build a pac-man game with tests" the decide picked look_at_code, never propose_plan, and both ran as
@@ -1454,7 +1504,11 @@ class ChatSession:
             self.deciding = False
             self.rec.write("phase", turn=self.turn_no, step=0, name="propose_plan", to_planner=True, by="kind")
             return res
-        if offered and is_go_ahead(user):  # E-125: a yes to work CodeMitra offered starts it, no decide call
+        if gone:  # D-121: what to do is known: no decide call that only says "I'll delete it"
+            self.deciding = False
+            self.phase_request = {"name": "make_change", "args": {"what": user[:300]}, "id": None}
+            self.rec.write("phase", turn=self.turn_no, step=0, name="make_change", args={"delete": gone}, by="delete")
+        elif offered and is_go_ahead(user):  # E-125: a yes to work CodeMitra offered starts it, no decide call
             self.deciding = False
             name, offer = offered
             self._doc_direct = is_document(offer)
@@ -1520,10 +1574,19 @@ class ChatSession:
         if name not in PHASES:  # it called a real tool by name: the phase that has it
             # E-126: a read to start a change ("fix it" -> read_file) is the change phase, which reads too
             wants_change = (asks_change(user) and not only_a_question(user)) or bool(go_note) or (is_go_ahead(user) and asks_change(before[-300:]))
-            name = ("make_change" if name in ("edit_file", "write_file", "append_file", "make_dir", "run_command",
+            name = ("make_change" if name in ("edit_file", "write_file", "append_file", "make_dir", "delete_file", "run_command",
                                               "run_plan") or (wants_change and name not in ("web_search",
                                                                                             "fetch_url"))
                     else "look_up" if name in ("web_search", "fetch_url") else "look_at_code")
+        self._delete_direct = bool(gone) or asked == "delete_file" or (
+            asked == "run_command" and deletes.is_delete_command(
+                str((self.phase_request.get("args") or {}).get("command", ""))))
+        if self._delete_direct and self.may_change():
+            name = "make_change"  # D-121: a delete is one asked step, not a plan with a test (E-353, E-354)
+        if self._just_asks and name in ("make_change", "propose_plan") and not self._delete_direct:
+            # E-355 / E-361: a question ends in an answer, also right after a stopped piece of work
+            name = "look_at_code"
+            self.rec.write("phase_override", turn=self.turn_no, asked=asked, to=name)
         name = self._edit_route(name, user)
         if name == "propose_plan" and self.hooks.planner:
             # Stage 2.1 (SPEC_DRIVEN S0): a bigger build goes to the real planner and the step runner (one task at a
@@ -1548,6 +1611,8 @@ class ChatSession:
             self._run_decided(messages, asked)  # E-109: the query it asked for runs, it is not dropped
         elif name == "look_up":
             self._search_first(messages, user)  # E-271: the search this phase exists for is run by code
+        if gone and name == "make_change":  # E-351: two that fit: the user says which
+            note = deletes.done_note(self._delete_first(targets, res)) if targets else deletes.request_note(gone)
         focus = self.focus_note()  # E-126: stay on the project being worked on
         skills_text = self._turn_skills(name)
         knowledge = self._knowledge_note()  # D-104 C
@@ -1592,6 +1657,8 @@ class ChatSession:
         phase, once per turn."""
         if name != "make_change" or not self.hooks.planner:
             return name
+        if getattr(self, "_delete_direct", False):
+            return name  # D-121
         if self._doc_direct:
             self._last_arm = "direct"
             return name  # E-339: a document needs no tests and no plan of steps
@@ -1640,6 +1707,9 @@ class ChatSession:
                 self.rec.write(legacy, turn=self.turn_no, step=step, **detail)
             return note
 
+        there = deletes.still_there(text, self.ws.root) if "not_deleted" not in done else []
+        if there:  # D-121: "X has been deleted" with X on the disk
+            return refuse("not_deleted", deletes.still_there_note(there), files=[p for _, p in there[:6]])
         if "no_work" not in done and not res.journal and (
                 promises_action(text) or claims_made(text) or says_cannot(text)):
             # E-133: "I'll create query.sql now" with nothing written; E-143: "I've created marks.xlsx" / "I can't"
@@ -1763,6 +1833,43 @@ class ChatSession:
             messages[:] = [m for m in messages if m is not reminder]
         return res
 
+    def _delete_targets(self, said: str, before: str = "") -> tuple[list[str], list[str]]:
+        """D-121: (the names a delete request or your answer to "which one?" can mean, the ones it surely means)."""
+        pending, self._delete_pending = self._delete_pending, []
+        if self.mode in ("plan", "read-only") or only_a_question(said) or asks_only(said):
+            return [], []
+        picked = deletes.chosen(said, pending) or (deletes.offered(before, self.ws.root) if is_go_ahead(said) else [])
+        if picked:
+            return picked, picked
+        found = deletes.asked_for(said, self.ws.root) or []
+        low = said.lower().replace("\\", "/")
+        named = len(found) == 1 or all(f.lower() in low or (re.search(r"[/._-]", f.rstrip("/"))
+                                                            and f.rstrip("/").lower() in low) for f in found)
+        if found and not named:
+            self._delete_pending = found
+        return found, found if named else []
+
+    def _delete_first(self, targets: list[str], res: TurnResult) -> list[str]:
+        """D-121 (live 2026-12-24: "The calculator/ folder has been deleted successfully", no tool called): code runs
+        delete_file, which asks you; the model only tells the result. "No, I meant X" asks about X."""
+        self.ws.journal = res.journal  # this turn's own list, set before the first model step, so /undo finds it
+        results, todo, seen = [], list(targets), set()
+        while todo and len(seen) < 10:
+            path = todo.pop(0)
+            if path in seen:
+                continue
+            seen.add(path)
+            args = {"path": path}
+            out, ok = self._run("delete_file", args, self._run_plan)
+            meant = re.search(r"They meant (\S+): call", out)
+            if meant:
+                todo.insert(0, meant.group(1))
+            self.hooks.show("delete_file", args, out, ok)
+            self.turn_tools.append(("delete_file", ok, out))
+            self._tool_row(1, "delete_file", args, ok, out, from_decide=True)
+            results.append(out)
+        return results
+
     def _run_decided(self, messages: list, name: str) -> None:
         """E-109 (live 2026-11-11): the decide step called web_search with "DPDP Act India SME compliance deadline";
         the switch answered "ok" without running it, the look-up phase never searched it, and the answer said
@@ -1826,6 +1933,7 @@ class ChatSession:
         summary = (T.test_summary(out) or out.strip().splitlines()[0] if out.strip() else "no output")[:200]
         res.tests_run += 1
         res.last_test_ok, res.last_test_summary = ok, summary
+        self._note_tests({"folder": folder} if folder else {}, ok, summary)
         self.hooks.show("run_tests", {"after_change": True}, out, ok)
         self.turn_tools.append(("run_tests", ok, out))
         self._tool_row(step, "run_tests", {"folder": folder} if folder else {}, ok, out, after_change=True)
@@ -1980,6 +2088,7 @@ class ChatSession:
         user = next((m.content for m in reversed(messages) if isinstance(m, HumanMessage)), "")
         self._new_turn(str(user))
         self.turn_tools, self.deep = [], None
+        self._open_fails = {}
         self._test_fails, self._no_tests_said, self._last_auto = 0, False, None
         self._best_fails, self._no_gain = None, 0
         self._journal, self._fail_first_done = None, False
@@ -2018,6 +2127,8 @@ class ChatSession:
             self._keep_memory(res, str(user), "interrupted", where=False)
             raise
         self._check_test_claim(messages, res)
+        if res.last_test_ok and self._open_fails:  # E-356: one run failed, another one passed: not "tests passed"
+            res.last_test_ok, res.last_test_summary = False, next(iter(self._open_fails.values()))
         facts = self._end_facts(res.text or "", res.journal, last_test_ok=res.last_test_ok,
                                 stop_reason=res.stop_reason, outcome=turn_outcome(res),
                                 recalled=recalled_text(messages))
@@ -2093,6 +2204,21 @@ class ChatSession:
                 pass
         return out
 
+    def _note_tests(self, args: dict, ok: bool, summary: str) -> None:
+        """E-356: a failed run stays open until the same tests, or all tests of that folder or project, pass."""
+        folder, path = str(args.get("folder") or "").strip("/"), str(args.get("path") or "").strip("/")
+        if not path and not args.get("keyword"):
+            path = ""
+        else:
+            path = f"{path}|{args.get('keyword') or ''}"
+        if not ok:
+            self._open_fails[(folder, path)] = summary[:200]
+        elif not path:
+            for key in [k for k in self._open_fails if not folder or k[0] == folder or k[1].startswith(folder + "/")]:
+                del self._open_fails[key]
+        else:
+            self._open_fails.pop((folder, path), None)
+
     def _check_test_claim(self, messages: list, res: TurnResult) -> None:
         """E-327 (live 2026-12-23: "all tests passing" twice, 12 were failing): an answer that says the tests pass in a
         turn that ran none is checked now: the tests run once, with a short limit, and their result is shown and
@@ -2117,6 +2243,7 @@ class ChatSession:
                 self.allowed_tools, self.ws.test_timeout_s = allowed, 0
             res.tests_run += 1
             res.last_test_ok, res.last_test_summary = ok, (T.test_summary(out) or "")[:200]
+            self._note_tests(args, ok, res.last_test_summary)
             self.hooks.show("run_tests", {"claim_check": True}, out, ok)
             self.turn_tools.append(("run_tests", ok, out))
             self._tool_row(res.steps, "run_tests", args, ok, out, claim_check=True)

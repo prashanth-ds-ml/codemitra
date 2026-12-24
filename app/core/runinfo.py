@@ -24,6 +24,15 @@ def code_version() -> str:
         return "unknown"
 
 
+def small_machine() -> bool:
+    """Under 32 GB of RAM in all: a very large context leaves little for a build (E-357, measured at 24 GB)."""
+    try:
+        import psutil
+        return psutil.virtual_memory().total < 31 * 2**30
+    except Exception:
+        return False
+
+
 def ram_free_gb() -> float | None:
     try:
         import psutil

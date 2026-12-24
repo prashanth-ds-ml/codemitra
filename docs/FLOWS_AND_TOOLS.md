@@ -123,6 +123,7 @@ Guards on the loops (code, not prompts):
 |---|---|---|---|---|
 | `list_files`, `read_file`, `search`, `package_info` | ✓ | ✓ | ✓ | read the project (big files as an outline); which version of a library the project's Python has |
 | `make_dir`, `write_file`, `edit_file`, `append_file` | ✓ | | ✓ | change files (ask mode asks first; `/undo` takes them back) |
+| `delete_file` | ✓ | | ✓ | delete a file or a whole folder: always asks (also in auto mode), a move into `.codemitra/trash/`, checked on the disk, `/undo` moves it back; nobody to ask = nothing deleted (D-121) |
 | `check_code` | ✓ | | ✓ | lint before running (undefined names, syntax) |
 | `run_tests` | ✓ | | ✓ | the project's tests, structured result |
 | `run_command` | ✓ | | | one command in the project folder (no pipes); risky ones ask; a command that may write is backed up first, so `/undo` takes it back (D-104 B4: git snapshot + copies of untracked files; over 2,000 files or 20 MB no backup, and the result says so; read-only commands skip it) |
@@ -263,6 +264,11 @@ E-284). The planner asks for the Kind line and a Files line that lists every fil
 
 The tiers in section 1 stay (tier 1 commands, tier 2 rules in `intent.py`, tier 3 the decide call). New in
 `core/router.py`:
+- **Deletes (D-121, `core/deletes.py`):** "delete X" skips the decide call and the plan. One name fits: code runs
+  `delete_file`, the model only tells the result. Several fit: the model asks which one, and code reads your answer.
+  `rm`/`del` commands point to the tool; a Python script that deletes runs only after your yes (found by reading it, so
+  an unusual one can be missed). "X was deleted" with X on the disk is sent back once, then marked Unverified.
+- **Questions (E-355, E-361):** "check which ...", "first tell me ..." stay in the look step.
 - **Documents (E-338, E-339):** a request that names a document and no code goes straight to the chat's change step, with
   no plan and outside the trial. In a plan, a step whose files are all documents is built even when its check passes
   already, and is done only when one of them changed. A write called in the look step runs at once in the change step

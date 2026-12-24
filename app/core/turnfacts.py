@@ -104,6 +104,14 @@ def changed_between(before: dict, after: dict) -> list[str]:
     return sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p))
 
 
+def _gone(first: dict, last: dict, path: Path) -> dict:
+    """E-360: a file that was there and is not any more is `deleted`; one made and removed again is `passing`."""
+    if last.get("after") is not None or path.exists():
+        return {}
+    there = first.get("existed", first.get("before") is not None)
+    return {"deleted": True, **({"files": last["files"]} if last.get("folder") else {})} if there else {"passing": True}
+
+
 def change_rows(journal: list[dict], root: Path, before: dict | None = None, after: dict | None = None) -> list[dict]:
     """One row per file the turn changed. Tool writes (the journal) carry a diff; files changed by a command
     (in the snapshots, not in the journal) carry before / after hashes and `via: command`."""
@@ -130,13 +138,15 @@ def change_rows(journal: list[dict], root: Path, before: dict | None = None, aft
         created = not first[path]["existed"] if "existed" in first[path] else old is None  # binary: before is None
         rows.append({"path": str(path), "rel": rel, "via": via, "created": created,
                      "before": text_hash(old), "after": text_hash(new), "diff": diff[:DIFF_CHARS],
-                     "diff_chars": len(diff)})
+                     "diff_chars": len(diff), **_gone(first[path], e, Path(path))})
+    whole = tuple(r["rel"] + "/" for r in rows if "files" in r)
     if before is not None and after is not None:
         for rel in changed_between(before, after):
-            if rel in seen:
-                continue
+            if rel in seen or any(rel.startswith(d) for d in whole):
+                continue  # a file of a folder deleted whole is in that folder's row
             rows.append({"path": str(root / rel), "rel": rel, "via": "command", "created": rel not in before,
-                         "before": before.get(rel), "after": after.get(rel), "diff": ""})
+                         "before": before.get(rel), "after": after.get(rel), "diff": "",
+                         **({} if rel in after else {"deleted": True})})
     return rows
 
 

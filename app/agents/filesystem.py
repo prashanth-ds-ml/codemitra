@@ -256,6 +256,9 @@ def undo_last_change_set(workspace: str) -> str:
                 src.parent.mkdir(parents=True, exist_ok=True)
                 shutil.move(str(dest), str(src))
         memory.clear_last_change_set(workspace)
+        back = ", ".join(f"`{pathlib.Path(e['path']).name}`" for e in entries if e.get("trash"))
+        if back and all(e.get("trash") for e in entries):
+            return f"Brought back {back}, as it was."
         return f"Undid {len(entries)} change step{'s' if len(entries) != 1 else ''} from the last change set."
     except Exception as exc:
         return f"Undo failed: {exc}"
