@@ -72,6 +72,17 @@ use and the live checks are mine. (Author: confirm or rewrite this line.)
 
 ## Sprint log
 
+### 2026-12-24 · 1.0.0 and 1.0.1 (D-116 to D-120)
+- **Trigger:** the user wanted the input line at the bottom of the window, always; then a friend's update from v0.8.9
+  ended in "No module named 'langchain'" and "Access is denied".
+- **What worked:** driving the real chat in a real Windows console with key presses; repeating the friend's exact path
+  on a v0.8.9 copy with one CodeMitra open, which gave the same two errors, and then passed.
+- **What did not:** the resize check looked only at the box, so the text left in the middle was missed (E-346). Going to
+  the bottom at the start left a hole under the command (D-120). A grey block behind every question had been there since
+  v0.1; the first screenshot in colour showed it (E-348).
+- **Built:** updates that install their own packages, ✓ and ✗, one line per build step. Released before the W9 benchmark
+  at the user's word (D-119); the README says so.
+
 ### 2026-12-22 · the v1.0 review (D-112)
 - **Trigger:** "lets do a detailed review and lets plan to complete this version 1": the workflows were built, shipped and green, and had not been used once.
 - **What it found:** 28 bugs that 2,124 passing tests had missed. The clearest: every piece of the "work on a branch" design was built and tested, but the chat called the step runner with git off, so no plan ever got a branch. Others needed the user's own state to show: unsaved edits, staged files, a `.env`, Ctrl+C in the middle.

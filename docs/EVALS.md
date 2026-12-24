@@ -7,6 +7,16 @@ Method and every result, whatever it shows. Raw results live in `results/` and a
 baseline. Every result below dated before 2026-11-30 ran on the classic loop (and, for roles, the D-051 models): kept
 as history, not compared against. The next spec benchmark, Polyglot and personal runs set the baseline numbers.
 
+## 256K context on the laptop, loaded directly in Ollama (2026-12-24, Ollama 0.40.25, flash attention + q8_0 KV, one run each)
+
+| Model | Loaded | On the GPU | Free RAM before / after / lowest | Writes (short prompt) | Long prompt: read, then written |
+|---|---|---|---|---|---|
+| qwen3.5:4b | 9.9 GB in 17 s | 5.2 GB (52%) | 8.5 / 3.8 / 3.5 GB | 15.1 tok/s | 24,943 tokens at 1,373 tok/s, 11.2 tok/s |
+| qwen3.5:latest (9B) | 12.1 GB in 19 s | 5.2 GB (43%) | 9.2 / 2.2 / 1.8 GB | 9.0 tok/s | 12,327 tokens at 852 tok/s, 8.4 tok/s |
+
+The 9B again the same day, after BlueStacks was removed: free RAM 9.9 / 2.9 / 2.5 GB, 8.8 and 8.1 tok/s.
+Both found a code hidden a third of the way into the long prompt. Not tested: a prompt near 256K tokens, and quality at that length.
+
 ## Method
 - **Benchmark v0 (2026-10-24):** `bench/base` is a small FastAPI shop (`shop/`) on a fake internal payments SDK
   (`paysdk/`: integer paise, `Result` type, idempotency keys, raised rate limits, cursor pagination, a deprecated

@@ -81,9 +81,9 @@ tests, and measured where it can change results.
 | R2 | Docs match the code | see STATUS | Claude |
 | R2b | The terminal experience (D-113, D-114): queue, live steps, welcome, suggestions, themes, `/rewind`, quick exit | built, pushed and in the daily install 2026-12-23; your checks open | Claude, you |
 | R3 | 2-3 days of real use of all 5 workflows on the daily install; root fixes only | shipped 2026-12-23 (d19efa1); the use has started | you, Claude |
-| R4 | W9 on the fixed code (the 1.0.0 copy is made again from it): not worse than 0.9.0 beyond the noise | open: needs a free Kaggle GPU, 8-10 h | Claude |
-| R5 | Demo (U9), a friend's install (U10), case study and article (U11), GitHub settings (U5) | open | you; drafts by Claude |
-| R6 | Release check (U12), tag, GitHub release, post | open | you approve |
+| R4 | W9 on the fixed code (the 1.0 copy is made again from it): not worse than 0.9.0 beyond the noise | open: moved after the release (D-119); needs your OK and a free Kaggle GPU, 8-10 h | Claude |
+| R5 | Demo (U9), a friend's install (U10), case study and article (U11), GitHub settings (U5) | open; U10: a friend's update from v0.8.9 failed 2026-12-24 and is fixed (D-117), their result is awaited | you; drafts by Claude |
+| R6 | Release check (U12), tag, GitHub release, post | v1.0.0 and v1.0.1 released 2026-12-24; the post is still a draft | you |
 
 Left for 1.0.x: CodeMitra lessons are reviewed and shown but nothing proposes one yet; the README progress chart comes
 with the first kept change of the improvement loop.

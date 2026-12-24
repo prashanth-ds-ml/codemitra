@@ -41,7 +41,7 @@ Claude embeds the file at the top of the README once you send it (B6).
 ### D-113: the terminal (before it ships; about 10 minutes)
 - [ ] Start it in a project you worked in: "Last time …" is true, and Tab takes the grey suggestion.
 - [~] The box and the status line stay at the bottom while it thinks, writes and builds (D-114); no flicker? Make the window narrow: still one line? (superseded by the next check)
-- [ ] The box is on the last rows of the window all the time (D-116): at the start, while it thinks, writes and builds, under a question, during `! <command>`. No flicker? Scroll up, select and copy still work? Resize the window while it works
+- [ ] The box is on the last rows of the window all the time (D-116), and the welcome box starts right under your command (D-120): at the start, while it thinks, writes and builds, under a question, during `! <command>`. No flicker? Scroll up, select and copy still work? Resize the window while it works
 - [ ] Ask something long; type a second message and Enter while it answers: you see it, and it is sent when the answer ends.
 - [ ] Type half a message while it works, then let it finish: the text waits in the input box.
 - [ ] `/plan <small task>`, Go: the steps tick off, the live line says what it does; esc stops it, and the note says where.
@@ -92,8 +92,10 @@ Each item keeps its date and decision in brackets, so you can find where it came
 
 ### Install and setup
 
-- [ ] With CodeMitra closed: `uv tool install --reinstall -e <path to your clone>`
-      (adds the kaggle package) (2026-11-10, D-061)
+- [~] With CodeMitra closed: `uv tool install --reinstall -e <path to your clone>`
+      (adds the kaggle package) (2026-11-10, D-061) (superseded: missing packages are installed by themselves, D-117)
+- [ ] A friend on 0.8.9 or 1.0.0 runs `codemitra update`, then `codemitra`: the start box says 1.0.1 or newer, and "hi"
+      gets an answer, with nothing pasted (2026-12-24, D-117)
 - [ ] A friend (or a spare Windows user account) clones and runs `setup.ps1`: Ollama, the model, Kaggle guidance,
       "Ready" at the end, without your help (2026-11-14, D-083)
 - [ ] Check `~/.codemitra/me.md` (seeded with your name, signature, tone, stack): change anything that is not you

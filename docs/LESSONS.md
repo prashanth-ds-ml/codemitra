@@ -6,6 +6,7 @@ local-codex review and this project's planning. Add a lesson whenever an error c
 
 | ID | Area | Rule | Learned from |
 |---|---|---|---|
+| L-090 | Release | Before a release, walk the update from the last published version, as a user has it: its old updater, an older Python, and one CodeMitra still open. A fresh clone and the test suite never show what an update leaves out | E-345 / F-345 |
 | L-089 | Design | A list of words that opens a door fails closed on the next word ("expand"). List what is only talk and let the rest through to a step that asks you; and what the model has already written is used, never refused and written again | E-338, E-339 |
 | L-088 | Context | A short answer ("yes", "ok", "continue") is never passed on alone: whoever gets it next gets what it answers, and the folder it is about | E-325, E-332 |
 | L-087 | Honesty | "Ready", "done" and "passed" are said only after the thing itself was tried and answered; a failed self-test that prints a warning and goes on is a lie to the next step | E-327, E-330 |

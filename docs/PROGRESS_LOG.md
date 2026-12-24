@@ -47,6 +47,7 @@ Filled from EVALS.md at each milestone.
 | 2026-12-22 | v1.0 | Review of W1-W8 against the design: 28 bugs fixed with tests (E-286..E-296, E-300..E-316); plans in the chat now get their own branch; no public 0.9.0 (D-112); docs and CHANGELOG brought up to the code; 2,264 tests pass | - |
 | 2026-12-23 | v1.0 terminal | The v1.0 review shipped to the daily install (d19efa1, CI green). Then the terminal experience (D-113), from a look at Claude Code, Antigravity CLI and Qwen Code: queue, live steps, welcome, suggestions, themes, `/rewind`, quick exit. Tried in a real console with real key events, which showed E-318; E-317 and E-319 found by reading | - |
 | 2026-12-24 | v1.0 | The input box stays at the bottom (D-116); a friend's update from v0.8.9 failed and showed three faults (E-345..E-347), so updates now install their own packages (D-117); nine screen fixes (D-118); 1.0.0 released before W9 (D-119) | v1.0.0 |
+| 2026-12-24 | v1.0.1 | It starts right under your command (D-120), no grey block behind the choices (E-348), the version in the start box; the full suite ran on GitHub because a live chat was open here | v1.0.1 |
 
 ## STATUS.md history (moved here 2026-12-10)
 

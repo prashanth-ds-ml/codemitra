@@ -149,6 +149,9 @@ Changes and git: `/diff` · `/undo [all]` · `/rewind` (D-113, `core/rewind.py`)
 Feedback: `/good [note]` · `/bad [why]` · `/rate <1-5>` · `+` / `-` on the empty prompt.
 Session: `/help` (the 12 most used; `/help all` every command, W7) · `/status` · `/doctor` · `/free` · `/model` · `/model use <m>` · `/context [128k|256k|auto]` ·
 `/think on|off` · `/mode` · `/project [name|off]` (D-115: the project worked on, in a folder of several) · `/role` · `/compact` · `/clear` · `/resume` · `/copy` · `/logs` · `/report` · `/theme [name]` · `?` (keys) · `exit`.
+Starting and updating (D-117, `app/install.py`): the `codemitra` command first compares pyproject.toml with what is installed
+and adds what is missing (`uv pip install`, nothing deleted); an install with an older Python is made again by the setup
+script. `codemitra update` pulls, then does the same. The chat begins right under your command (D-120).
 Leaving (D-113, `core/after_exit.py`): in a terminal, `exit` starts a small background process and closes; it labels how
 the answers went, saves the conversation's threads, rebuilds the dashboard and counts the signals to review. With no
 terminal the same work runs before leaving. If it cannot run, the next start catches the threads up.
